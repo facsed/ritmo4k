@@ -1,0 +1,112 @@
+## Filtro, ordinamento e raggruppamento della lista brani (logica pura, testata).
+## Lavora solo su BeatmapInfo: nessun autoload, così gira anche nel runner dei test.
+class_name SongListLogic
+extends RefCounted
+
+## Filtro modalità: -1 = tutte (solo le modalità giocabili: 4K e Tamburo).
+const FILTER_ALL := -1
+
+const SORT_KEYS: Array[String] = ["title", "bpm", "duration", "nps"]
+const SORT_LABELS: Array[String] = ["Titolo", "BPM", "Durata", "NPS"]
+
+
+## True se la modalità della mappa si può giocare in Ritmo4K.
+static func is_playable(info: BeatmapInfo) -> bool:
+	return info.mode == BeatmapData.Mode.MANIA or info.mode == BeatmapData.Mode.TAIKO
+
+
+## NPS medio della mappa (dal grafico di densità se c'è, altrimenti note / durata).
+static func nps_of(info: BeatmapInfo) -> float:
+	if info.density != null and info.density.bucket_count > 0:
+		return info.density.average_nps
+	var secs: float = maxf(0.001, (info.duration_ms - info.first_object_ms) / 1000.0)
+	return info.object_count / secs
+
+
+## Ricerca istantanea: ogni parola della query deve comparire in titolo, artista,
+## mapper, difficoltà o tag (maiuscole indifferenti). Query vuota = tutto.
+static func matches(info: BeatmapInfo, query: String) -> bool:
+	var q: String = query.strip_edges().to_lower()
+	if q == "":
+		return true
+	var hay: String = info.search_text()
+	for word in q.split(" ", false):
+		if not word in hay:
+			return false
+	return true
+
+
+## Filtra per testo e modalità (FILTER_ALL oppure un valore di BeatmapData.Mode).
+static func filter(infos: Array[BeatmapInfo], query: String, mode_filter: int) -> Array[BeatmapInfo]:
+	var out: Array[BeatmapInfo] = []
+	for info in infos:
+		if not is_playable(info):
+			continue
+		if mode_filter != FILTER_ALL and int(info.mode) != mode_filter:
+			continue
+		if matches(info, query):
+			out.append(info)
+	return out
+
+
+## Copia ordinata secondo la chiave ("title", "bpm", "duration", "nps").
+## A parità si ordina per titolo e poi per NPS, così l'ordine è sempre stabile.
+static func sorted(infos: Array[BeatmapInfo], key: String) -> Array[BeatmapInfo]:
+	var out: Array[BeatmapInfo] = infos.duplicate()
+	out.sort_custom(func(a: BeatmapInfo, b: BeatmapInfo) -> bool: return _less(a, b, key))
+	return out
+
+
+static func _less(a: BeatmapInfo, b: BeatmapInfo, key: String) -> bool:
+	var va: float = 0.0
+	var vb: float = 0.0
+	match key:
+		"bpm":
+			va = a.bpm_dominant
+			vb = b.bpm_dominant
+		"duration":
+			va = a.duration_ms
+			vb = b.duration_ms
+		"nps":
+			va = nps_of(a)
+			vb = nps_of(b)
+	if not is_equal_approx(va, vb):
+		return va < vb
+	var ta: String = a.display_title().to_lower()
+	var tb: String = b.display_title().to_lower()
+	if ta != tb:
+		return ta < tb
+	var na: float = nps_of(a)
+	var nb: float = nps_of(b)
+	if not is_equal_approx(na, nb):
+		return na < nb
+	return a.version.to_lower() < b.version.to_lower()
+
+
+## Raggruppa per set (cartella della mappa) mantenendo l'ordine del primo elemento di
+## ogni gruppo. Dentro il gruppo le difficoltà vanno dalla più facile (NPS) alla più difficile.
+## Ogni gruppo: { "key": String, "title": String, "artist": String, "infos": Array[BeatmapInfo] }.
+static func group_by_set(infos: Array[BeatmapInfo]) -> Array[Dictionary]:
+	var groups: Array[Dictionary] = []
+	var index_of: Dictionary = {}
+	for info in infos:
+		var key: String = info.folder_path if info.folder_path != "" else info.osu_path
+		if not index_of.has(key):
+			index_of[key] = groups.size()
+			var list: Array[BeatmapInfo] = []
+			groups.append({"key": key, "title": info.display_title(), "artist": info.display_artist(), "infos": list})
+		(groups[index_of[key]]["infos"] as Array[BeatmapInfo]).append(info)
+	for g in groups:
+		var list: Array[BeatmapInfo] = g["infos"]
+		list.sort_custom(func(a: BeatmapInfo, b: BeatmapInfo) -> bool:
+			var na: float = nps_of(a)
+			var nb: float = nps_of(b)
+			if not is_equal_approx(na, nb):
+				return na < nb
+			return a.version.to_lower() < b.version.to_lower())
+	return groups
+
+
+## Tutto il percorso in un colpo: filtro → ordinamento → gruppi.
+static func build(infos: Array[BeatmapInfo], query: String, mode_filter: int, sort_key: String) -> Array[Dictionary]:
+	return group_by_set(sorted(filter(infos, query, mode_filter), sort_key))
