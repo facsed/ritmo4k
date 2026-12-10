@@ -45,7 +45,7 @@ nell'output.
 Dalla cartella del progetto, in PowerShell:
 
 ```powershell
-$godot = "$env:LOCALAPPDATA\RitmoTools\godot\Godot_v4.8-stable_win64_console.exe"
+$godot = "..\strumenti\godot\Godot_v4.8-stable_win64_console.exe"
 
 # Test del parser (tabella "File di prova" della Fase 1)
 & $godot --headless --path . --script res://tools/test_parser.gd
@@ -64,8 +64,28 @@ $godot = "$env:LOCALAPPDATA\RitmoTools\godot\Godot_v4.8-stable_win64_console.exe
 - Fase 6: schermata di calibrazione dell'offset, finestre di giudizio più strette.
 - Fase 7: menu vero, lettura diretta degli `.osz`, grafica, APK firmato in release.
 
+## APK per Android
+
+Doppio clic su `esporta_apk.bat`: crea `build\ritmo4k-debug.apk` e, se c'è un
+telefono collegato via USB con il debug USB attivo, lo installa da solo.
+Altrimenti copia l'APK sul telefono e aprilo (Android chiederà di permettere
+l'installazione da origini sconosciute). L'APK è firmato con una chiave di
+**debug**: va bene per provare, non per pubblicare (Fase 7).
+
 ## Strumenti installati
 
-Tutto in `%LOCALAPPDATA%\RitmoTools`, senza permessi di amministratore:
-Godot 4.8, JDK 17 (Temurin), Git portatile, Android SDK.
-I template di esportazione Android sono in `%APPDATA%\Godot\export_templates\4.8.stable`.
+Tutto in `..\strumenti` (accanto a questa cartella), senza permessi di amministratore:
+
+- `godot\` Godot 4.8 in modalità "self-contained" (il file `._sc_` fa sì che
+  impostazioni dell'editor e template Android stiano in `godot\editor_data\`)
+- `jdk17\` Java 17 (Temurin), `android-sdk\` (platform-tools, build-tools 36.1, Android 36)
+- `git\` Git portatile: da PowerShell `..\strumenti\git\cmd\git.exe status`
+  (oppure apri `..\strumenti\git\git-bash.exe`)
+- `debug.keystore` chiave di debug per firmare gli APK di prova
+
+Prima di fare commit, mettete i vostri nomi nel repo:
+
+```powershell
+..\strumenti\git\cmd\git.exe config user.name "Il tuo nome"
+..\strumenti\git\cmd\git.exe config user.email "tua@email"
+```

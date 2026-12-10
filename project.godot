@@ -9,6 +9,7 @@ config/name="Ritmo4K"
 config/description="Prototipo di gioco ritmico a 4 colonne che legge mappe .osu (mania 4K)."
 run/main_scene="res://scene/menu.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://icon.svg"
 
 [autoload]
 
