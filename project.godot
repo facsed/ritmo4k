@@ -1,0 +1,34 @@
+; File di configurazione del progetto Godot.
+; Si può modificare anche dall'editor: Progetto > Impostazioni progetto.
+
+config_version=5
+
+[application]
+
+config/name="Ritmo4K"
+config/description="Prototipo di gioco ritmico a 4 colonne che legge mappe .osu (mania 4K)."
+run/main_scene="res://scene/menu.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+
+[autoload]
+
+Globale="*res://scripts/globale.gd"
+
+[display]
+
+window/size/viewport_width=720
+window/size/viewport_height=1280
+window/size/window_width_override=450
+window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=1
+
+[input_devices]
+
+pointing/emulate_touch_from_mouse=false
+
+[rendering]
+
+renderer/rendering_method="mobile"
+textures/vram_compression/import_etc2_astc=true

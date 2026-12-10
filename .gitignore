@@ -1,0 +1,7 @@
+# Cache di Godot (si rigenera da sola)
+.godot/
+# APK esportati
+build/
+# Chiavi di firma: MAI nel repository
+*.keystore
+*.jks

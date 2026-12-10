@@ -1,0 +1,23 @@
+﻿osu file format v14
+
+[General]
+AudioFilename: audio.mp3
+Mode: 3
+
+[Metadata]
+Title:Test
+Artist:Test
+Version:Lunghe
+
+[Difficulty]
+CircleSize:4
+
+[TimingPoints]
+0,500,4,1,0,60,1,0
+1000,-50,4,1,0,60,0,0
+
+[HitObjects]
+448,192,1500,128,0,2000:0:0:0:0:
+64,192,1000,1,0,0:0:0:0:
+192,192,1000,5,0,0:0:0:0:
+320,192,1250,1,0,0:0:0:0:

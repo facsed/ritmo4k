@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.wav binary
+*.mp3 binary
+*.ogg binary
+*.png binary
+# I file di prova del parser hanno apposta fine riga Windows e BOM: non toccarli
+test/parser/*.osu -text
