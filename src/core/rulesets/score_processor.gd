@@ -1,6 +1,6 @@
 ## Punteggio, combo e accuracy. Riceve gli HitEvent del ruleset.
-## Interfaccia CONGELATA. Versione base dell'Orchestrator; Agent A implementa
-## ManiaScoreProcessor (CLASSIC/V1 con Bonus 0..100 e MODERN/V2) e TaikoScoreProcessor.
+## Interfaccia CONGELATA. Implementazioni: ManiaScoreProcessor (CLASSIC = ScoreV1, MODERN = lazer)
+## e TaikoScoreProcessor (CLASSIC = ScoreV1, MODERN = lazer).
 class_name ScoreProcessor
 extends RefCounted
 
@@ -18,6 +18,8 @@ var max_combo: int = 0
 ## Judgement.Type (int) -> conteggio
 var counts: Dictionary = {}
 var events: Array[HitEvent] = []
+## Parte "bonus" del punteggio (MODERN: rulli, girandole, note grandi a due mani), già dentro score.
+var bonus_score: int = 0
 
 
 static func create(b: BeatmapData, s: PlaySettings, judgeable: int) -> ScoreProcessor:
@@ -33,6 +35,7 @@ func setup(b: BeatmapData, s: PlaySettings, judgeable: int) -> void:
 	score = 0
 	combo = 0
 	max_combo = 0
+	bonus_score = 0
 	counts.clear()
 	events.clear()
 
@@ -40,14 +43,20 @@ func setup(b: BeatmapData, s: PlaySettings, judgeable: int) -> void:
 func apply(e: HitEvent) -> void:
 	events.append(e)
 	counts[int(e.judgement)] = int(counts.get(int(e.judgement), 0)) + 1
-	if Judgement.is_basic(e.judgement):
-		if Judgement.breaks_combo(e.judgement):
-			combo = 0
-		else:
-			combo += 1
-			max_combo = maxi(max_combo, combo)
+	var effect: int = _combo_effect(e)
+	if effect > 0:
+		combo += 1
+		max_combo = maxi(max_combo, combo)
+	elif effect < 0:
+		combo = 0
+	_accumulate(e)
 	_update_score()
 	changed.emit()
+
+
+## True se il punteggio è in modalità CLASSIC.
+func is_classic() -> bool:
+	return settings.scoring_mode == PlaySettings.ScoringMode.CLASSIC
 
 
 ## Accuracy 0..1 sui giudizi ricevuti finora.
@@ -61,6 +70,10 @@ func judged_count() -> int:
 		if Judgement.is_basic(j):
 			n += counts[j]
 	return n
+
+
+func count(j: Judgement.Type) -> int:
+	return int(counts.get(int(j), 0))
 
 
 func grade() -> String:
@@ -100,5 +113,26 @@ func build_result(health: HealthProcessor) -> PlayResult:
 	return r
 
 
+## Effetto sulla combo: +1 aumenta, -1 azzera, 0 niente. Default: i giudizi base
+## aumentano la combo, il MISS la azzera, i tick non la toccano.
+func _combo_effect(e: HitEvent) -> int:
+	if not Judgement.is_basic(e.judgement):
+		return 0
+	return -1 if Judgement.breaks_combo(e.judgement) else 1
+
+
+## Aggiorna le somme interne (chiamato dopo l'aggiornamento della combo).
+func _accumulate(_e: HitEvent) -> void:
+	pass
+
+
 func _update_score() -> void:
 	pass
+
+
+## Parte "combo" del punteggio lazer per un giudizio: base × clamp(log4(combo), 0.5, log4(400)).
+## Fonte: ppy/osu ManiaScoreProcessor/TaikoScoreProcessor.GetComboScoreChange (combo_base = 4).
+static func lazer_combo_factor(combo_after: int) -> float:
+	if combo_after <= 0:
+		return 0.5
+	return clampf(log(float(combo_after)) / log(4.0), 0.5, log(400.0) / log(4.0))
