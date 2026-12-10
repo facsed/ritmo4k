@@ -1,0 +1,53 @@
+## Tutto ciò che serve per avviare una partita: mod, rate, velocità, offset, pratica.
+## Lo crea la UI (Song Select) e lo legge il gameplay. CONTRATTO CONGELATO.
+class_name PlaySettings
+extends RefCounted
+
+enum ScoringMode {
+	CLASSIC,  ## stile ScoreV1 (nota lunga = un solo giudizio combinato)
+	MODERN,   ## stile ScoreV2/lazer (testa e coda giudicate separatamente)
+}
+
+## Mod attive (valori di ModId.Id).
+var mods: Array[int] = []
+## Rate personalizzato 0.50..2.00 (moltiplicato per quello delle mod HT/DT, vedi ModSystem.effective_rate()).
+var custom_rate: float = 1.0
+## Mantieni l'intonazione quando il rate != 1 (AudioEffectPitchShift).
+var keep_pitch: bool = false
+## Velocità di scorrimento 4K, scala 1..40 (vedi ManiaPlayfield per la formula del tempo a schermo).
+var scroll_speed: float = 20.0
+## Moltiplicatore di scorrimento del Tamburo.
+var taiko_scroll_multiplier: float = 1.0
+var scoring_mode: ScoringMode = ScoringMode.MODERN
+## Seed per la mod RANDOM (deterministico nei test).
+var random_seed: int = 0
+
+## Offset in ms, positivi = le note vengono giudicate/mostrate più tardi.
+var audio_offset_ms: float = 0.0
+var visual_offset_ms: float = 0.0
+var map_offset_ms: float = 0.0
+
+## Modalità pratica: sezione A-B in loop (ms), -1 = disattivata. Il punteggio non si salva.
+var practice: bool = false
+var loop_start_ms: int = -1
+var loop_end_ms: int = -1
+
+
+func has_mod(id: int) -> bool:
+	return id in mods
+
+
+func toggle_mod(id: int) -> void:
+	if id in mods:
+		mods.erase(id)
+	else:
+		mods.append(id)
+
+
+func duplicate_settings() -> PlaySettings:
+	var s := PlaySettings.new()
+	for p in get_property_list():
+		if p["usage"] & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			var v: Variant = get(p["name"])
+			s.set(p["name"], v.duplicate() if v is Array else v)
+	return s

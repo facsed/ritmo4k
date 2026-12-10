@@ -1,35 +1,48 @@
 ; File di configurazione del progetto Godot.
-; Si può modificare anche dall'editor: Progetto > Impostazioni progetto.
+; Proprietario: Orchestrator. Gli agenti chiedono modifiche nel proprio rapporto.
 
 config_version=5
 
 [application]
 
 config/name="Ritmo4K"
-config/description="Prototipo di gioco ritmico a 4 colonne che legge mappe .osu (mania 4K)."
-run/main_scene="res://scene/menu.tscn"
+config/description="Gioco ritmico a 4 colonne e tamburo, compatibile con le mappe .osu."
+run/main_scene="res://src/ui/screens/main_hub.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://icon.svg"
 
+[audio]
+
+driver/mix_rate=48000
+driver/output_latency=15
+
 [autoload]
 
-Globale="*res://scripts/globale.gd"
+Settings="*res://src/app/user_settings.gd"
+Game="*res://src/app/game_state.gd"
+Router="*res://src/app/router.gd"
+Library="*res://src/runtime/beatmap_library.gd"
+Sfx="*res://src/runtime/audio_pool_manager.gd"
 
 [display]
 
-window/size/viewport_width=720
-window/size/viewport_height=1280
-window/size/window_width_override=450
-window/size/window_height_override=800
+window/size/viewport_width=1280
+window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
-window/handheld/orientation=1
+window/handheld/orientation=6
+window/vsync/vsync_mode=1
 
 [input_devices]
 
 pointing/emulate_touch_from_mouse=false
 
+[physics]
+
+common/max_physics_steps_per_frame=8
+
 [rendering]
 
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.0431, 0.0549, 0.0784, 1)
