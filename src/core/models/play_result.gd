@@ -45,7 +45,8 @@ func count(t: Judgement.Type) -> int:
 func compute_offset_stats() -> void:
 	var valori: PackedFloat32Array = []
 	for e in hit_events:
-		if e.has_offset():
+		# Solo i tocchi: i rilasci delle note lunghe hanno finestre diverse e falserebbero lo scarto medio.
+		if e.has_offset() and not e.is_tail:
 			valori.append(e.offset_ms)
 	if valori.is_empty():
 		unstable_rate = 0.0

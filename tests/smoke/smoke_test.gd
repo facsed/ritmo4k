@@ -54,12 +54,21 @@ func _ready() -> void:
 	get_tree().current_scene = holder
 
 	print("\n=== Smoke test ===")
+	# Il test usa gli autoload veri e cambia alcune impostazioni: salviamo il file
+	# dell'utente e lo rimettiamo com'era alla fine.
+	var saved_cfg: PackedByteArray = FileAccess.get_file_as_bytes(Settings.PATH) if FileAccess.file_exists(Settings.PATH) else PackedByteArray()
 	Library.scan_now()  # sincrona: scan_async vedrebbe solo la cache
 	print("  libreria: %d mappe" % Library.get_all().size())
 	_prepare_fake_result()
 	await _phase_instantiate()
 	await _phase_anchors()
 	await _phase_flow()
+	if saved_cfg.is_empty():
+		DirAccess.remove_absolute(Settings.PATH)
+	else:
+		var f := FileAccess.open(Settings.PATH, FileAccess.WRITE)
+		f.store_buffer(saved_cfg)
+		f.close()
 	print("=== smoke: %d problemi ===" % _failures)
 	get_tree().quit(0 if _failures == 0 else 1)
 

@@ -36,7 +36,7 @@ static func definitions() -> Array[Dictionary]:
 	var T := BeatmapData.Mode.TAIKO
 	return [
 		{"id": ModId.Id.EASY, "acronym": "FA", "name": "Facile", "description": "Finestre di giudizio più larghe.", "multiplier_mania": 0.5, "multiplier_taiko": 0.5, "modes": [M, T], "incompatible": [ModId.Id.HARD]},
-		{"id": ModId.Id.NO_FAIL, "acronym": "NF", "name": "Immortale", "description": "Non si fallisce mai.", "multiplier_mania": 0.5, "multiplier_taiko": 0.5, "modes": [M, T], "incompatible": [ModId.Id.SUDDEN_DEATH, ModId.Id.PERFECT_ONLY, ModId.Id.AUTOPLAY]},
+		{"id": ModId.Id.NO_FAIL, "acronym": "IM", "name": "Immortale", "description": "Non si fallisce mai.", "multiplier_mania": 0.5, "multiplier_taiko": 0.5, "modes": [M, T], "incompatible": [ModId.Id.SUDDEN_DEATH, ModId.Id.PERFECT_ONLY, ModId.Id.AUTOPLAY]},
 		{"id": ModId.Id.HALF_TIME, "acronym": "LE", "name": "Lento", "description": "Canzone a 0,75×.", "multiplier_mania": 0.5, "multiplier_taiko": 0.3, "modes": [M, T], "incompatible": [ModId.Id.DOUBLE_TIME, ModId.Id.NIGHTCORE, ModId.Id.DAYCORE]},
 		{"id": ModId.Id.DAYCORE, "acronym": "GR", "name": "Grave", "description": "0,75× con tono abbassato.", "multiplier_mania": 0.5, "multiplier_taiko": 0.3, "modes": [M, T], "incompatible": [ModId.Id.DOUBLE_TIME, ModId.Id.NIGHTCORE, ModId.Id.HALF_TIME]},
 		{"id": ModId.Id.HARD, "acronym": "DU", "name": "Duro", "description": "Finestre di giudizio più strette.", "multiplier_mania": 1.0, "multiplier_taiko": 1.06, "modes": [M, T], "incompatible": [ModId.Id.EASY]},
@@ -51,7 +51,7 @@ static func definitions() -> Array[Dictionary]:
 		{"id": ModId.Id.RANDOM, "acronym": "CA", "name": "Caso", "description": "Colonne mescolate a caso.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.MIRROR]},
 		{"id": ModId.Id.HOLD_OFF, "acronym": "SL", "name": "Senza lunghe", "description": "Le note lunghe diventano singole.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.INVERT]},
 		{"id": ModId.Id.INVERT, "acronym": "IN", "name": "Inverso", "description": "Gli spazi diventano note lunghe.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.HOLD_OFF]},
-		{"id": ModId.Id.CONSTANT_SPEED, "acronym": "CS", "name": "Velocità costante", "description": "Ignora i cambi di velocità della mappa.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M, T], "incompatible": []},
+		{"id": ModId.Id.CONSTANT_SPEED, "acronym": "VC", "name": "Velocità costante", "description": "Ignora i cambi di velocità della mappa.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M, T], "incompatible": []},
 		{"id": ModId.Id.AUTOPLAY, "acronym": "AU", "name": "Automatico", "description": "Gioca da solo. Punteggio non salvato.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M, T], "incompatible": [ModId.Id.NO_FAIL, ModId.Id.SUDDEN_DEATH, ModId.Id.PERFECT_ONLY]},
 	]
 

@@ -87,6 +87,7 @@ Revisione incrociata, controllo dei livelli (nessun Node in `src/core`), smoke t
   medio positivo, si corregge AUMENTANDO l'offset di quel valore).
 - `visual_offset_ms`: positivo = le note vengono disegnate più tardi (più in alto/a destra).
   La calibrazione visiva salva −mediana degli scarti (ragionamento in `src/ui/logic/calibration_math.gd`).
+- Gli offset sono in ms REALI: SongClock e il playfield li convertono in tempo mappa moltiplicandoli per il rate.
 - `compute_mania_zones(size)` in layout verticale riceve la dimensione del viewport ruotato
   (es. 720×1280). I raggi del tamburo DRUM sono frazioni dell'altezza del viewport.
 - Voci DRUM di `compute_taiko_zones`: `inner`..`outer` = intervallo di distanza dal centro della voce.
