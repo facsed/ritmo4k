@@ -61,6 +61,18 @@ func test_tamburo_una_sola_scritta_giudizio() -> void:
 	assert_eq(TaikoPlayfield.label_effect_index(fx, now), 1, "gli effetti scaduti non contano")
 
 
+## Finestra su un secondo monitor (fuori dall'area di lavoro dello schermo principale):
+## su PC nessun margine extra; su mobile i margini restano (notch, barre).
+func test_safe_area_pc_senza_margini_extra() -> void:
+	var work := Rect2i(0, 0, 1920, 1040)
+	var v: Vector4 = UiSafeArea.insets_for(Vector2(1280, 720), work, Vector2i(2100, 100), Vector2i(1280, 720), false)
+	assert_eq(v, Vector4.ZERO, "PC su secondo monitor")
+	v = UiSafeArea.insets_for(Vector2(1280, 720), work, Vector2i(0, 0), Vector2i(1920, 1080), false)
+	assert_eq(v, Vector4.ZERO, "PC a schermo intero sopra la barra delle applicazioni")
+	var notch := Rect2i(80, 0, 2240, 1080)
+	v = UiSafeArea.insets_for(Vector2(1280, 576), notch, Vector2i(0, 0), Vector2i(2400, 1080), true)
+	assert_true(v.x > 0.0, "mobile: margine a sinistra per il notch")
+
 ## SongClock fuori dall'albero: il player interno non è ancora suo figlio, va liberato a mano.
 func _free_clock(c: SongClock) -> void:
 	c._player.free()
