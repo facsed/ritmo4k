@@ -31,6 +31,7 @@ var _mania_zones: Array[Rect2] = []
 var _taiko_zones: Array[Dictionary] = []
 var _key_lanes: Dictionary = {}   # keycode -> corsia
 var _mouse_down: bool = false
+var _input_mode := ImmediateInputMode.new()  # Input.use_accumulated_input = false finché siamo nell'albero
 
 
 ## Prepara il router: clock per i timestamp, modalità (BeatmapData.Mode) e tasti da Settings.
@@ -49,8 +50,18 @@ func setup(clock: SongClock, mode: int, lanes: int = 4) -> void:
 	refresh_layout()
 
 
+## In partita gli eventi d'input devono arrivare uno per uno, subito (non raggruppati a fine frame:
+## costerebbe in media mezzo frame di ritardo, 8 ms a 60 Hz). All'uscita si rimette com'era.
+## project.godot ha anche input_devices/buffering/agile_event_flushing = true (Android).
+func _enter_tree() -> void:
+	_input_mode.engage()
+
+
+func _exit_tree() -> void:
+	_input_mode.release()
+
+
 func _ready() -> void:
-	Input.use_accumulated_input = false  # ogni evento arriva subito, non raggruppato per frame
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
 

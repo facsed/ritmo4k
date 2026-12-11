@@ -97,3 +97,80 @@ Revisione incrociata, controllo dei livelli (nessun Node in `src/core`), smoke t
 ## Autoload (proprietario Orchestrator, `project.godot`)
 `Settings` (src/app/user_settings.gd), `Game` (src/app/game_state.gd), `Router` (src/app/router.gd),
 `Library` (src/runtime/beatmap_library.gd, implementazione Agent A), `Sfx` (src/runtime/audio_pool_manager.gd, Agent B).
+
+## Wave 1 – Audio (Agente Audio & Offset, branch `v03/audio`)
+API per la schermata di calibrazione della Wave 2 e per chi tocca orologio e offset.
+Convenzione di segno invariata: **offset positivo = giudizi/note più tardi**.
+
+### Orologio: `SongClock` (src/runtime/song_clock.gd), aggiunte compatibili
+- Formule (documentate in testa al file):
+  `judge = audio_filtrato − audio_offset_ms × rate − map_offset_ms − (is_mp3 ? mp3_offset_ms : 0)`,
+  `visual = judge − visual_offset_ms × rate`.
+- `raw_time_ms() -> float`: audio filtrato SENZA offset (fase "ascolto" della calibrazione).
+- `judge_time_ms() -> float` (= `time_ms()`, che resta il punto da ridefinire nei clock finti),
+  `visual_time_ms() -> float`, `visual_time_at(judge_ms) -> float` (stesso istante senza seconda lettura).
+- Campi: `audio_offset_ms` (profilo dispositivo, ms reali), `visual_offset_ms` (ms reali),
+  `map_offset_ms` (ms di brano), `mp3_offset_ms` (ms di brano), `is_mp3` (da `load_stream`),
+  `diagnostics: ClockDiagnostics`. `configure_offsets(device, visual, map, mp3)`, `judge_offset_ms()`.
+- `signal device_changed(device_name: String, output_latency_ms: float)`: controllo ogni 0,5 s
+  di `AudioServer.output_device` e della latenza; scatta se il nome cambia o la latenza si sposta
+  di oltre 10 ms. Il gameplay va in pausa e chiama `Settings.refresh_audio_profile()`.
+- Diagnostica filtro: `filter_frequency_ppm()`, `filter_last_error_ms()`, `filter_resync_count()`.
+- Per la calibrazione: `clock.load_stream(CalibrationTrack.generate())`, `clock.configure_offsets(...)`
+  con gli offset da provare, `clock.start(0.0, true)`; i tocchi si leggono con `raw_time_ms()`
+  (fase audio) o `judge_time_ms()` (verifica), il playfield si disegna con `visual_time_ms()`.
+
+### Filtro: `ClockSmoother` (src/runtime/clock_smoother.gd)
+Stessa API (`reset`, `set_rate`, `freeze`, `unfreeze`, `predicted_at`, `time_at`, `feed_audio`).
+Filtro alfa-beta simmetrico con clipping di Huber (±8 ms), aggancio 1/n, integratore di frequenza
+limitato a ±2000 ppm, resync oltre 100 ms × max(rate,1) confermato da 3 campioni, monotonia solo
+in uscita. `feed_audio` restituisce false solo in pausa (nessun campione scartato).
+
+### Offset a 3 livelli: `OffsetConfig` (src/core/audio/offset_config.gd, puro)
+- Profili `PROFILE_SPEAKERS | PROFILE_WIRED | PROFILE_BLUETOOTH | PROFILE_CUSTOM` (`PROFILE_IDS`,
+  `profile_label(id)` in italiano), `audio_offset_ms(profile="")`, `set_audio_offset_ms(ms, profile="")`,
+  `set_active_profile(id)`, `profile_for_device(name)`, `assign_device(name, id)`, `select_for_device(name)`,
+  `guess_profile(name)`.
+- Visivo per frequenza: `refresh_bucket(hz)`, `visual_offset_ms(hz)` (frequenza esatta, altrimenti
+  la più vicina salvata, altrimenti 0), `set_visual_offset_ms(ms, hz)`, `has_visual_offset_for(hz)`.
+- Formule statiche: `judge_time_ms(...)`, `visual_time_ms(...)`, `judge_offset_song_ms(...)`,
+  `map_offset_after_mean(current_map_ms, mean_real_ms, rate)` (per "applica scarto medio").
+- `to_dict()`, `from_dict(d)`, `migrated_from_legacy(audio, visual, hz, profile)`.
+
+### Settings (chiavi nuove, solo offset/audio)
+`audio_profile`, `audio_profile_offsets`, `audio_device_profiles`, `visual_offsets_by_hz`,
+`mp3_offset_ms`, `offset_model_version`, `audio_output_device`, `debug_clock_overlay`.
+`audio_offset_ms` / `visual_offset_ms` restano come copie del profilo attivo / della frequenza
+attuale; `set_value()` su queste due chiavi scrive nel modello (compatibilità col vecchio wizard).
+Funzioni: `offset_config()`, `store_offset_config(c, key="offsets")`, `device_audio_offset_ms()`,
+`visual_offset_now_ms()`, `set_device_audio_offset(ms, profile="")`, `set_visual_offset(ms, hz=0)`,
+`set_active_audio_profile(id)` (su PC memorizza anche dispositivo → profilo),
+`refresh_audio_profile()` (PC: profilo dal dispositivo; Android: manuale), `current_refresh_hz()`,
+`apply_offsets_to(clock, osu_path)`. Migrazione automatica dei vecchi valori al primo avvio.
+`PlaySettings.mp3_offset_ms` aggiunto; `audio_offset_ms` ora è l'offset del profilo attivo.
+
+### Calibrazione (solo logica e audio)
+- `CalibrationStats` (src/core/audio/calibration_stats.gd): `compute(deltas_ms) -> CalibrationStats.Estimate`
+  con `offset_ms` (media troncata 10% degli inlier: il valore da salvare), `median_ms`,
+  `mad_sigma_ms` (1,4826×MAD), `ci95_half_ms` (Tukey–McLaughlin, t di Student), `sample_count`,
+  `inlier_count`, `outlier_count`, `inliers`, `is_reliable` (inlier ≥ 12, σ_MAD ≤ 18, IC ≤ 10),
+  `reason` (italiano). Outlier oltre max(2,5 σ_MAD, 15 ms).
+  `taps_to_deltas(taps_ms, beats_ms, discard_beats=4)`: battito più vicino in (−250, +250], un tocco per battito.
+- `CalibrationChart` (src/core/audio/calibration_chart.gd): `BPM`, `BEAT_INTERVAL_MS` (500),
+  `FIRST_BEAT_MS` (1000), `DURATION_MS` (60000), `beat_times_ms(...)`,
+  `make_beatmap(mode, duration_ms, interval_ms, first_ms, lanes=4, column=-1) -> BeatmapData`
+  (4K: colonne a giro o fissa; Tamburo: colpi al centro).
+- `CalibrationTrack` (src/runtime/calibration_track.gd): `generate(...) -> AudioStreamWAV` mono 16 bit
+  48 kHz, 120 BPM, accento (1200 Hz) ogni 4 battiti, 880 Hz sugli altri, 60 s senza loop; click
+  a fase 0 esattamente sui battiti di `CalibrationChart.beat_times_ms()`.
+- Segni per il wizard: fase audio → `Settings.set_device_audio_offset(estimate.offset_ms)` (tocchi in
+  ritardo = offset positivo); il visivo resta "positivo = note più tardi".
+
+### Diagnostica e input
+- `ClockDiagnostics` (src/runtime/clock_diagnostics.gd, Node): `attach_if_requested(clock, parent)`
+  (argomento `--diag-clock` o `Settings.debug_clock_overlay`), `record(...)` (chiamata da SongClock),
+  `stats(window_s) -> {count, err_mean, err_std, err_p99, freq_ppm, latency_ms, rate_hz}`,
+  `export_csv(path="") -> String` (default `user://diagnostica/orologio_*.csv`, anche con F8 e
+  all'uscita), riquadro in sovraimpressione.
+- `ImmediateInputMode` (src/runtime/immediate_input_mode.gd): `engage()`/`release()` di
+  `Input.use_accumulated_input = false`; `TouchInputRouter` lo usa in `_enter_tree`/`_exit_tree`.

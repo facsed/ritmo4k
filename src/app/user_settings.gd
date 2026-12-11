@@ -22,14 +22,35 @@ var taiko_snap_hit_effects: bool = true    ## Tamburo: gli effetti di colpo scat
 var debug_mouse_touch: bool = false        ## PC: il mouse si comporta come un dito (per provare i layout touch)
 var music_volume: float = 0.8
 
-# --- Offset (ms) ---
+# --- Offset (ms) --- modello a 3 livelli, vedi src/core/audio/offset_config.gd e le formule in SongClock.
+## Offset audio del PROFILO ATTIVO (ms reali). Copia di comodo per chi legge il valore unico della
+## v0.2: la fonte vera è audio_profile_offsets. Scriverlo con set_value() aggiorna il profilo attivo.
 var audio_offset_ms: float = 0.0
+## Offset visivo della FREQUENZA ATTUALE dello schermo (ms reali). Copia di comodo come sopra:
+## la fonte vera è visual_offsets_by_hz; set_value("visual_offset_ms", v) aggiorna quella frequenza.
 var visual_offset_ms: float = 0.0
-## Offset per singola mappa: osu_path -> ms
+## Offset per singola mappa: osu_path -> ms di BRANO (non scalati col rate).
 var map_offsets: Dictionary = {}
+## Profilo audio attivo: "speakers" | "wired" | "bluetooth" | "custom" (OffsetConfig.PROFILE_*).
+## Su PC lo sceglie il dispositivo d'uscita; su Android lo sceglie l'utente.
+var audio_profile: String = OffsetConfig.DEFAULT_PROFILE
+## Offset audio per profilo: id -> ms reali.
+var audio_profile_offsets: Dictionary = {}
+## PC: nome del dispositivo d'uscita -> id del profilo.
+var audio_device_profiles: Dictionary = {}
+## Offset visivo per frequenza dello schermo: Hz (int) -> ms reali.
+var visual_offsets_by_hz: Dictionary = {}
+## Offset aggiuntivo dei file .mp3 (ms di brano, default 0: Godot decodifica gli mp3 senza ritardo).
+var mp3_offset_ms: float = 0.0
+## Versione del modello degli offset salvato (0 = v0.2, da migrare).
+var offset_model_version: int = 0
 
 # --- Audio di sistema ---
 var output_latency_ms: int = 15            ## buffer richiesto (ProjectSettings audio/driver/output_latency)
+## PC: dispositivo d'uscita scelto ("Default" = quello di sistema). Vedi AudioServer.output_device.
+var audio_output_device: String = "Default"
+## Debug: riquadro di diagnostica dell'orologio in partita (come l'argomento --diag-clock).
+var debug_clock_overlay: bool = false
 
 # --- Touch 4K ---
 var mania_layout: String = "landscape"     ## "landscape" | "portrait" (su telefono ruota lo schermo in partita)
@@ -75,11 +96,13 @@ func _keys() -> Array[String]:
 
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
-	if cfg.load(PATH) != OK:
-		return
-	for k in _keys():
-		if cfg.has_section_key("settings", k):
-			set(k, cfg.get_value("settings", k))
+	if cfg.load(PATH) == OK:
+		for k in _keys():
+			if cfg.has_section_key("settings", k):
+				set(k, cfg.get_value("settings", k))
+	_apply_audio_output_device()
+	_migrate_offsets()
+	refresh_audio_profile(false)
 
 
 func save_settings() -> void:
@@ -90,7 +113,20 @@ func save_settings() -> void:
 
 
 ## Cambia un valore, salva e avvisa chi ascolta.
+## audio_offset_ms / visual_offset_ms (valori unici della v0.2) finiscono nel profilo attivo e
+## nella frequenza attuale: così il vecchio wizard e i vecchi slider restano coerenti col modello.
 func set_value(key: String, value: Variant) -> void:
+	match key:
+		"audio_offset_ms":
+			set_device_audio_offset(float(value))
+			return
+		"visual_offset_ms":
+			set_visual_offset(float(value))
+			return
+		"audio_output_device":
+			audio_output_device = str(value)
+			_apply_audio_output_device()
+			refresh_audio_profile(false)
 	set(key, value)
 	save_settings()
 	changed.emit(key)
@@ -113,8 +149,121 @@ func make_play_settings(osu_path: String = "") -> PlaySettings:
 	s.taiko_scroll_multiplier = taiko_scroll_multiplier
 	s.scoring_mode = scoring_mode as PlaySettings.ScoringMode
 	s.keep_pitch = keep_pitch
-	s.audio_offset_ms = audio_offset_ms
-	s.visual_offset_ms = visual_offset_ms
+	s.audio_offset_ms = device_audio_offset_ms()
+	s.visual_offset_ms = visual_offset_now_ms()
 	s.map_offset_ms = map_offset(osu_path)
+	s.mp3_offset_ms = mp3_offset_ms
 	s.random_seed = randi()
 	return s
+
+
+# ------------------------------------------------------------------ offset a 3 livelli e audio
+
+## Modello degli offset costruito dalle chiavi salvate (copia: modificarla non salva nulla).
+func offset_config() -> OffsetConfig:
+	return OffsetConfig.from_dict({
+		"active_profile": audio_profile,
+		"profile_offsets": audio_profile_offsets,
+		"device_profiles": audio_device_profiles,
+		"visual_offsets": visual_offsets_by_hz,
+		"mp3_offset_ms": mp3_offset_ms,
+	})
+
+
+## Salva un OffsetConfig nelle chiavi (e aggiorna le copie di comodo), poi avvisa con key.
+func store_offset_config(c: OffsetConfig, key: String = "offsets", save: bool = true) -> void:
+	audio_profile = c.active_profile
+	audio_profile_offsets = c.profile_offsets.duplicate()
+	audio_device_profiles = c.device_profiles.duplicate()
+	visual_offsets_by_hz = c.visual_offsets.duplicate()
+	mp3_offset_ms = c.mp3_offset_ms
+	offset_model_version = OffsetConfig.VERSION
+	audio_offset_ms = c.audio_offset_ms()
+	visual_offset_ms = c.visual_offset_ms(current_refresh_hz())
+	if save:
+		save_settings()
+	changed.emit(key)
+
+
+## Offset audio del profilo attivo (ms reali).
+func device_audio_offset_ms() -> float:
+	return float(audio_profile_offsets.get(audio_profile, 0.0))
+
+
+## Offset visivo per la frequenza attuale dello schermo (ms reali).
+func visual_offset_now_ms() -> float:
+	return offset_config().visual_offset_ms(current_refresh_hz())
+
+
+## Imposta l'offset audio di un profilo ("" = attivo).
+func set_device_audio_offset(ms: float, profile: String = "") -> void:
+	var c: OffsetConfig = offset_config()
+	c.set_audio_offset_ms(ms, profile)
+	store_offset_config(c, "audio_offset_ms")
+
+
+## Imposta l'offset visivo per una frequenza (≤ 0 = frequenza attuale).
+func set_visual_offset(ms: float, hz: float = 0.0) -> void:
+	var c: OffsetConfig = offset_config()
+	c.set_visual_offset_ms(ms, hz if hz > 0.0 else current_refresh_hz())
+	store_offset_config(c, "visual_offset_ms")
+
+
+## Sceglie a mano il profilo attivo. Su PC ricorda anche "questo dispositivo usa questo profilo".
+func set_active_audio_profile(id: String) -> void:
+	var c: OffsetConfig = offset_config()
+	c.set_active_profile(id)
+	if not OS.has_feature("mobile"):
+		c.assign_device(AudioServer.output_device, c.active_profile)
+	store_offset_config(c, "audio_profile")
+
+
+## PC: attiva il profilo associato al dispositivo d'uscita attuale (o ipotizzato dal nome).
+## Su Android non fa nulla: il profilo lo sceglie l'utente (rilevamento automatico: in futuro).
+## Restituisce il profilo attivo.
+func refresh_audio_profile(emit_change: bool = true) -> String:
+	if OS.has_feature("mobile") or DisplayServer.get_name() == "headless":
+		return audio_profile
+	var c: OffsetConfig = offset_config()
+	var before: String = c.active_profile
+	c.select_for_device(AudioServer.output_device)
+	if c.active_profile != before or not audio_device_profiles.has(AudioServer.output_device):
+		store_offset_config(c, "audio_profile")
+	elif emit_change:
+		changed.emit("audio_profile")
+	return audio_profile
+
+
+## Frequenza dello schermo attuale (Hz); 60 se sconosciuta.
+func current_refresh_hz() -> float:
+	if DisplayServer.get_name() == "headless":
+		return 60.0
+	var hz: float = DisplayServer.screen_get_refresh_rate()
+	return hz if hz > 0.0 else 60.0
+
+
+## Copia nel SongClock tutti gli offset per la mappa indicata ("" = nessun offset di mappa).
+func apply_offsets_to(clock: SongClock, osu_path: String) -> void:
+	clock.configure_offsets(device_audio_offset_ms(), visual_offset_now_ms(),
+			map_offset(osu_path) if osu_path != "" else 0.0, mp3_offset_ms)
+
+
+## Migrazione v0.2 → modello a 3 livelli (una volta sola): il vecchio offset audio va nel
+## profilo attivo, il vecchio offset visivo nella frequenza attuale.
+func _migrate_offsets() -> void:
+	if offset_model_version >= OffsetConfig.VERSION:
+		audio_offset_ms = device_audio_offset_ms()
+		visual_offset_ms = visual_offset_now_ms()
+		return
+	var c: OffsetConfig = OffsetConfig.migrated_from_legacy(audio_offset_ms, visual_offset_ms,
+			current_refresh_hz(), audio_profile)
+	c.mp3_offset_ms = mp3_offset_ms
+	# senza file salvato (primo avvio) non serve scrivere nulla
+	store_offset_config(c, "offsets", FileAccess.file_exists(PATH))
+
+
+func _apply_audio_output_device() -> void:
+	if audio_output_device == "" or DisplayServer.get_name() == "headless":
+		return
+	if audio_output_device in AudioServer.get_output_device_list():
+		AudioServer.output_device = audio_output_device

@@ -156,21 +156,64 @@ func _build_game() -> void:
 	_toggle(col, "PC: usa il mouse come un dito (prova dei layout touch)", "debug_mouse_touch")
 
 
+## Scheda Offset: modello a 3 livelli (profilo del dispositivo audio, schermo, mappa).
+## Logica e formule in OffsetConfig / SongClock; qui solo i controlli.
 func _build_offset() -> void:
 	var col := _scroll_column(_content)
-	_section(col, "OFFSET GLOBALI")
 	var note := Ui.label("Valori positivi = giudizi e note più tardi. Il modo più semplice per trovarli è la calibrazione guidata.", "MutedLabel")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(note)
-	_slider(col, "Offset audio", "audio_offset_ms", -300, 300, 1, _fmt_ms)
-	_slider(col, "Offset visivo", "visual_offset_ms", -300, 300, 1, _fmt_ms)
+	var cfg: OffsetConfig = Settings.offset_config()
+
+	_section(col, "AUDIO: PROFILO DEL DISPOSITIVO")
+	var labels: Array = []
+	for id in OffsetConfig.PROFILE_IDS:
+		labels.append(OffsetConfig.profile_label(id))
+	var row := Ui.hbox(12)
+	row.custom_minimum_size.y = UiTheme.TOUCH_MIN + 8
+	var l := Ui.label("Profilo attivo")
+	l.custom_minimum_size.x = 240
+	row.add_child(l)
+	var chips := UiChoiceChips.new(labels, maxi(0, OffsetConfig.PROFILE_IDS.find(cfg.active_profile)))
+	chips.selected.connect(func(i: int) -> void:
+		Settings.set_active_audio_profile(OffsetConfig.PROFILE_IDS[i])
+		_show_tab(TAB_OFFSET))
+	row.add_child(chips)
+	col.add_child(row)
+	if not OS.has_feature("mobile"):
+		_build_output_device_row(col)
+	var profile_name: String = OffsetConfig.profile_label(cfg.active_profile)
+	var audio := UiLabeledSlider.new("Offset audio (%s)" % profile_name, -300, 300, 1, cfg.audio_offset_ms(), _fmt_ms)
+	audio.value_changed.connect(func(v: float) -> void: Settings.set_device_audio_offset(v))
+	col.add_child(audio)
+	var hint := Ui.label("Ogni profilo ricorda il suo valore: le cuffie Bluetooth arrivano molto più tardi delle casse." +
+			("" if OS.has_feature("mobile") else " Su PC il profilo segue il dispositivo d'uscita."), "SmallLabel")
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(hint)
+
+	_section(col, "SCHERMO")
+	var hz: float = Settings.current_refresh_hz()
+	var bucket: int = OffsetConfig.refresh_bucket(hz)
+	var visual := UiLabeledSlider.new("Offset visivo (%d Hz)" % bucket, -300, 300, 1, cfg.visual_offset_ms(hz), _fmt_ms)
+	visual.value_changed.connect(func(v: float) -> void: Settings.set_visual_offset(v))
+	col.add_child(visual)
+	if not cfg.has_visual_offset_for(hz) and not cfg.visual_offsets.is_empty():
+		col.add_child(Ui.label("Valore preso dalla frequenza calibrata più vicina: muovilo per salvarne uno per %d Hz." % bucket, "SmallLabel"))
 	var cal := Ui.button("Calibrazione guidata  ›", func() -> void: Router.goto(Router.CALIBRATION), "AccentButton")
 	cal.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	cal.custom_minimum_size.x = 300
 	col.add_child(cal)
+
+	_section(col, "FILE AUDIO MP3")
+	_slider(col, "Offset dei file .mp3", "mp3_offset_ms", -100, 100, 1, _fmt_ms)
+	var mp3_note := Ui.label("Di solito 0. Serve solo per mappe tarate su programmi che non tolgono il ritardo iniziale dei file mp3.", "SmallLabel")
+	mp3_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(mp3_note)
+
 	_section(col, "AUDIO DEL DISPOSITIVO")
 	_slider(col, "Buffer audio richiesto (si applica al riavvio)", "output_latency_ms", 5, 100, 1,
 			func(v: float) -> String: return "%d ms" % roundi(v))
+	_toggle(col, "Diagnostica dell'orologio in partita (debug)", "debug_clock_overlay")
 	_section(col, "OFFSET PER MAPPA")
 	var n: int = Settings.map_offsets.size()
 	var info := Ui.label("%d mappe hanno un offset personalizzato (si regola in partita o dai Risultati)." % n, "MutedLabel")
@@ -183,6 +226,27 @@ func _build_offset() -> void:
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	reset.disabled = n == 0
 	col.add_child(reset)
+
+
+## PC: scelta del dispositivo d'uscita. Il profilo audio segue il dispositivo (associazione salvata).
+func _build_output_device_row(col: Control) -> void:
+	var row := Ui.hbox(12)
+	row.custom_minimum_size.y = UiTheme.TOUCH_MIN + 8
+	var l := Ui.label("Dispositivo d'uscita")
+	l.custom_minimum_size.x = 240
+	row.add_child(l)
+	var devices: PackedStringArray = AudioServer.get_output_device_list()
+	var pick := OptionButton.new()
+	pick.custom_minimum_size = Vector2(360, UiTheme.TOUCH_MIN)
+	pick.clip_text = true
+	for i in devices.size():
+		pick.add_item("Predefinito di sistema" if devices[i] == "Default" else devices[i], i)
+	pick.select(maxi(0, devices.find(AudioServer.output_device)))
+	pick.item_selected.connect(func(i: int) -> void:
+		Settings.set_value("audio_output_device", devices[i])
+		_show_tab(TAB_OFFSET))
+	row.add_child(pick)
+	col.add_child(row)
 
 
 func _build_touch() -> void:

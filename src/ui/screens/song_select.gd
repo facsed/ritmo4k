@@ -605,7 +605,7 @@ func _apply_clock_settings() -> void:
 	var s: PlaySettings = _preview_settings()
 	_clock.set_rate(ModSystem.effective_rate(s), not ModSystem.changes_pitch(s))
 	_clock.set_volume_linear(Settings.music_volume)
-	_clock.audio_offset_ms = Settings.audio_offset_ms + (Settings.map_offset(_current.osu_path) if _current != null else 0.0)
+	Settings.apply_offsets_to(_clock, _current.osu_path if _current != null else "")
 
 
 func _restart_preview() -> void:

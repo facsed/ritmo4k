@@ -192,7 +192,9 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_clock.load_path(_full_map.audio_path())
 	_clock.set_volume_linear(Settings.music_volume)
 	_clock.lead_in_ms = maxf(1500.0, float(_full_map.audio_lead_in_ms))
-	_clock.audio_offset_ms = Settings.audio_offset_ms + Settings.map_offset(_full_map.osu_path)
+	Settings.apply_offsets_to(_clock, _full_map.osu_path)  # offset a 3 livelli (vedi SongClock)
+	_clock.device_changed.connect(_on_audio_device_changed)
+	ClockDiagnostics.attach_if_requested(_clock, self)  # --diag-clock o impostazione di debug
 
 	if _is_taiko:
 		_taiko = TaikoPlayfield.new()
@@ -388,7 +390,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw_frame(t: float) -> void:
-	var vt: float = ScrollMapper.visual_time(t, Settings.visual_offset_ms, _rate)
+	var vt: float = _clock.visual_time_at(t)  # tempo di giudizio − offset visivo × rate
 	for l in 4:
 		_pressed[l] = _router.is_lane_down(l) if not _autoplay else _pressed[l]
 	if _is_taiko:
@@ -553,8 +555,16 @@ func _on_offset_step(delta_ms: float) -> void:
 	var path: String = _full_map.osu_path
 	var v: float = Settings.map_offset(path) + delta_ms
 	Settings.set_map_offset(path, v)
-	_clock.audio_offset_ms = Settings.audio_offset_ms + v
+	_clock.map_offset_ms = v  # ms di brano, non scalati col rate
 	_update_pause_values()
+
+
+## Cuffie staccate, Bluetooth collegato...: nuovo profilo (PC), offset aggiornati e pausa.
+func _on_audio_device_changed(_device: String, _latency_ms: float) -> void:
+	Settings.refresh_audio_profile()
+	Settings.apply_offsets_to(_clock, _full_map.osu_path)
+	if _state == PlayState.PLAYING or _state == PlayState.COUNTDOWN:
+		_pause()
 
 
 func _on_speed_step(delta: int) -> void:
