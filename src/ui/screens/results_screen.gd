@@ -182,9 +182,14 @@ func _judgement_rows() -> Array[Dictionary]:
 
 ## Bande delle finestre di giudizio in ms "del giocatore" (come gli scarti, cioè divise per il rate).
 func _bands() -> Array[Dictionary]:
-	var b: BeatmapData = _beatmap_for_windows()
+	return bands_for(_beatmap_for_windows(), _result)
+
+
+## Le finestre dipendono anche dalla modalità di punteggio (4K classico = finestre diverse).
+static func bands_for(b: BeatmapData, result: PlayResult) -> Array[Dictionary]:
 	var s := PlaySettings.new()
-	s.mods = _result.mods.duplicate()
+	s.mods = result.mods.duplicate()
+	s.scoring_mode = result.scoring_mode
 	var w: HitWindows = HitWindows.create(b, s)
 	# HitWindows è nella scala della mappa (× rate delle mod): dividendo torniamo a rate 1.
 	var r: float = ModSystem.effective_rate(s)

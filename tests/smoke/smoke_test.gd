@@ -246,6 +246,8 @@ func _play_one(info: BeatmapInfo) -> void:
 		_fail(name + ": il contatore della girandola non ha ricevuto colpi")
 	for p in find_bad_texts(res):
 		_fail(name + ": testo nei Risultati " + p)
+	for p in check_bands(Game.load_selected_beatmap()):
+		_fail(name + ": " + p)
 	var r: PlayResult = Game.last_result
 	print("  OK      %s  acc %.2f%%  combo %d/%d  grado %s" % [name, r.accuracy * 100.0, r.max_combo, r.max_possible_combo, r.grade] if r != null else name)
 
@@ -275,6 +277,27 @@ static func check_result(r: PlayResult, osu_path: String) -> PackedStringArray:
 	for v in [r.accuracy, r.mean_offset_ms, r.unstable_rate, r.final_hp]:
 		if is_nan(float(v)) or is_inf(float(v)):
 			out.append("valore non finito nel risultato")
+	return out
+
+
+## Le bande del grafico dei Risultati devono essere le finestre usate in partita, per
+## entrambe le modalità di punteggio.
+static func check_bands(b: BeatmapData) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if b == null:
+		return out
+	for mode in [PlaySettings.ScoringMode.CLASSIC, PlaySettings.ScoringMode.MODERN]:
+		var r := PlayResult.new()
+		r.mode = b.mode
+		r.scoring_mode = mode
+		var s := PlaySettings.new()
+		s.scoring_mode = mode
+		var w: HitWindows = HitWindows.create(b, s)
+		var bands: Array[Dictionary] = ResultsScreen.bands_for(b, r)
+		for i in w.order.size():
+			if absf(float(bands[i]["ms"]) - w.window(w.order[i])) > 0.01:
+				out.append("bande dei Risultati diverse dalle finestre di gioco (modalità %d)" % mode)
+				break
 	return out
 
 
