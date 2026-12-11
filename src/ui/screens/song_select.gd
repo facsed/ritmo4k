@@ -140,6 +140,9 @@ func _build() -> void:
 	_refresh_list()
 	if Library.get_all().is_empty() and not Library.is_scanning():
 		Library.scan_async()
+	# Prove e foto: `-- --mappa=res://songs/.../x.osu` apre la schermata su quella mappa.
+	if user_args().has("mappa"):
+		preselect_path = String(user_args()["mappa"])
 	_select_initial()
 	_update_rate_ui()
 	_update_mods_ui()
@@ -213,9 +216,19 @@ func _build_left(left: VBoxContainer) -> void:
 	_preview_frame.add_child(_preview)
 	_mania_slot.add_child(_preview_frame)
 
+	# Le informazioni stanno in uno scroll verticale e i valori delle statistiche si accorciano
+	# con "…": così la loro lunghezza (es. BPM "120–180 (150)") non allarga più la colonna
+	# sinistra spingendo la barra azioni fuori dallo schermo, e la scheda non "salta" tra una
+	# mappa e l'altra.
+	var info_scroll := ScrollContainer.new()
+	info_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	Ui.expand(info_scroll, true, true)
+	detail_row.add_child(info_scroll)
 	var info_col := Ui.vbox(6)
 	Ui.expand(info_col, true, true)
-	detail_row.add_child(info_col)
+	info_scroll.add_child(info_col)
+	info_scroll.resized.connect(func() -> void:
+		_stats.columns = stats_columns_for(info_scroll.size.x))
 	_title = Ui.label("—", "HeaderLabel")
 	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_title.clip_text = true
@@ -433,11 +446,23 @@ func _fill_stats() -> void:
 	]
 	for row in rows:
 		var cell := Ui.hbox(8)
+		Ui.expand(cell)
 		var k := Ui.label(String(row[0]), "SmallLabel")
 		k.custom_minimum_size.x = 82
 		cell.add_child(k)
-		cell.add_child(Ui.mono(String(row[1]), 16))
+		var v := Ui.mono(String(row[1]), 16)
+		v.clip_text = true
+		v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		v.tooltip_text = String(row[1])
+		v.mouse_filter = Control.MOUSE_FILTER_PASS
+		Ui.expand(v)
+		cell.add_child(v)
 		_stats.add_child(cell)
+
+
+## Colonne della griglia delle statistiche: due solo se c'è spazio per i valori interi.
+static func stats_columns_for(width: float) -> int:
+	return 2 if width >= 440.0 else 1
 
 
 func _fill_best(info: BeatmapInfo) -> void:
