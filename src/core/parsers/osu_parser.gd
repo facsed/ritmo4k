@@ -101,6 +101,14 @@ static func parse_text_report(text: String, folder: String, headers_only: bool, 
 	var hit_lines: PackedStringArray = []
 	var header_seen: bool = false
 	var has_approach_rate: bool = false
+	# Con headers_only si taglia il testo all'inizio di [HitObjects] (la sezione più lunga, l'ultima
+	# nei file reali) PRIMA di spezzarlo in righe: niente stringhe allocate per gli oggetti.
+	# Misurato su mappe da 1.200 note: solo intestazioni da ~0,8 ms a ~0,05 ms
+	# (tests/unit/perf/test_perf_parser.gd). Un file con sezioni dopo gli oggetti perderebbe solo quelle.
+	if headers_only:
+		var objects_at: int = text.find("\n[HitObjects]")
+		if objects_at >= 0:
+			text = text.substr(0, objects_at)
 	for raw_line: String in text.split("\n"):
 		var line: String = raw_line.strip_edges()
 		if line.is_empty() or line.begins_with("//"):
