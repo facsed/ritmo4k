@@ -22,10 +22,16 @@ var scoring_mode: ScoringMode = ScoringMode.MODERN
 ## Seed per la mod RANDOM (deterministico nei test).
 var random_seed: int = 0
 
-## Offset in ms, positivi = le note vengono giudicate/mostrate più tardi.
+## Offset (modello a 3 livelli, formule in SongClock e OffsetConfig). Positivi = le note vengono
+## giudicate/mostrate più tardi.
+## Profilo del dispositivo audio attivo, ms REALI (moltiplicato per il rate).
 var audio_offset_ms: float = 0.0
+## Offset visivo della frequenza dello schermo, ms REALI (moltiplicato per il rate).
 var visual_offset_ms: float = 0.0
+## Offset della mappa, ms di BRANO (NON moltiplicato per il rate).
 var map_offset_ms: float = 0.0
+## Offset aggiuntivo per i file .mp3, ms di brano (non scalato; usato solo se l'audio è mp3).
+var mp3_offset_ms: float = 0.0
 
 ## Modalità pratica: sezione A-B in loop (ms), -1 = disattivata. Il punteggio non si salva.
 var practice: bool = false
