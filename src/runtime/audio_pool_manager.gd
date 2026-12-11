@@ -39,6 +39,8 @@ func play(sound_name: String, volume: float = 1.0) -> void:
 		return
 	if sound_name in GAME_SOUNDS and not Settings.hitsounds_enabled:
 		return
+	if sound_name.begins_with("ui_") and not Settings.ui_sounds_enabled:
+		return
 	var v: float = volume * Settings.hitsound_volume
 	if v <= 0.001:
 		return

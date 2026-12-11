@@ -16,7 +16,10 @@ var background_dim: float = 0.75           ## 0.65..0.85 consigliato
 var show_hit_error_bar: bool = true
 var hud_visible: bool = true
 var hitsounds_enabled: bool = true
+var ui_sounds_enabled: bool = true        ## suoni dell'interfaccia (tocchi, indietro); il metronomo suona sempre
 var hitsound_volume: float = 0.6
+var taiko_snap_hit_effects: bool = true    ## Tamburo: gli effetti di colpo scattano al centro del recettore
+var debug_mouse_touch: bool = false        ## PC: il mouse si comporta come un dito (per provare i layout touch)
 var music_volume: float = 0.8
 
 # --- Offset (ms) ---

@@ -199,6 +199,7 @@ func _build_nodes(raw: BeatmapData) -> void:
 		_taiko.skin = _skin
 		_taiko.scroll_multiplier = _settings.taiko_scroll_multiplier
 		_taiko.aspect_lock = Settings.taiko_aspect_lock
+		_taiko.snap_hit_effects = Settings.taiko_snap_hit_effects
 		_taiko.visual_mods = _visual_mods()
 		add_child(_taiko)
 	else:
@@ -231,7 +232,7 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_router = TouchInputRouter.new()
 	add_child(_router)
 	_router.setup(_clock, _full_map.mode, 4)
-	_router.mouse_as_touch = _args.has("mouse-touch")
+	_router.mouse_as_touch = _args.has("mouse-touch") or Settings.debug_mouse_touch
 	_router.lane_pressed.connect(_on_lane_pressed)
 	_router.lane_released.connect(_on_lane_released)
 	_overlay.visible = _router.mouse_as_touch or DisplayServer.is_touchscreen_available()

@@ -146,11 +146,14 @@ func _build_game() -> void:
 	_toggle(col, "Mantieni l'intonazione quando cambia il rate", "keep_pitch")
 	_toggle(col, "Suoni dei colpi (hitsound)", "hitsounds_enabled")
 	_slider(col, "Volume dei colpi", "hitsound_volume", 0, 1, 0.05, _fmt_percent)
+	_toggle(col, "Suoni dell'interfaccia", "ui_sounds_enabled")
 	_slider(col, "Volume della musica", "music_volume", 0, 1, 0.05, _fmt_percent)
 	_section(col, "SCHERMO DI GIOCO")
 	_slider(col, "Oscuramento dello sfondo", "background_dim", 0, 0.95, 0.05, _fmt_percent)
 	_toggle(col, "Barra degli errori di tempo", "show_hit_error_bar")
 	_toggle(col, "Mostra HUD (punteggio, vita, combo)", "hud_visible")
+	_toggle(col, "Tamburo: effetti di colpo al centro del recettore", "taiko_snap_hit_effects")
+	_toggle(col, "PC: usa il mouse come un dito (prova dei layout touch)", "debug_mouse_touch")
 
 
 func _build_offset() -> void:
