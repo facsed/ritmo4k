@@ -12,11 +12,23 @@ var is_taiko: bool = false
 var show_combo: bool = false
 var badge: String = ""
 
-var _hp: float = 1.0
+## Valori mostrati, "quantizzati" alla precisione con cui si vedono: così un cambiamento
+## invisibile (es. la salute che risale di 0,0001 tenendo una nota lunga) non fa ridisegnare
+## né riformattare niente.
+## Salute in millesimi, accuratezza in centesimi di punto percentuale (le due cifre decimali
+## mostrate), avanzamento in passi di 0,2%.
+const HP_STEPS := 1000
+const ACC_STEPS := 10000
+const PROGRESS_STEPS := 500
+
+var _hp_q: int = HP_STEPS
 var _score: int = 0
-var _accuracy: float = 1.0
-var _progress: float = 0.0
+var _acc_q: int = ACC_STEPS
+var _progress_q: int = 0
 var _combo: int = 0
+var _hp: float = 1.0
+var _progress: float = 0.0
+## Testi già pronti: si riformattano (allocando una stringa) solo quando cambia il valore.
 var _score_text: String = "00000000"
 var _acc_text: String = "100,00%"
 var _combo_text: String = ""
@@ -32,19 +44,24 @@ func _ready() -> void:
 	_mono = sf
 
 
+## Chiamata a ogni frame dal gameplay: confronta interi, e solo se qualcosa di VISIBILE è
+## cambiato aggiorna i testi e chiede un nuovo _draw(). Nessuna allocazione se non cambia nulla.
 func set_values(hp: float, score: int, accuracy: float, progress: float, combo: int) -> void:
-	var p: float = snappedf(clampf(progress, 0.0, 1.0), 0.002)
-	if is_equal_approx(hp, _hp) and score == _score and is_equal_approx(accuracy, _accuracy) \
-			and is_equal_approx(p, _progress) and combo == _combo:
+	var hp_q: int = roundi(clampf(hp, 0.0, 1.0) * HP_STEPS)
+	var acc_q: int = roundi(clampf(accuracy, 0.0, 1.0) * ACC_STEPS)
+	var progress_q: int = roundi(clampf(progress, 0.0, 1.0) * PROGRESS_STEPS)
+	if hp_q == _hp_q and score == _score and acc_q == _acc_q and progress_q == _progress_q and combo == _combo:
 		return
-	_hp = hp
-	_progress = p
-	if score != _score or _score_text == "":
+	_hp_q = hp_q
+	_hp = float(hp_q) / HP_STEPS
+	_progress_q = progress_q
+	_progress = float(progress_q) / PROGRESS_STEPS
+	if score != _score:
 		_score = score
 		_score_text = "%08d" % score
-	if not is_equal_approx(accuracy, _accuracy):
-		_accuracy = accuracy
-		_acc_text = ("%.2f%%" % (accuracy * 100.0)).replace(".", ",")
+	if acc_q != _acc_q:
+		_acc_q = acc_q
+		_acc_text = ("%.2f%%" % (acc_q / 100.0)).replace(".", ",")
 	if combo != _combo:
 		_combo = combo
 		_combo_text = "%d×" % combo
