@@ -29,6 +29,8 @@ var _result: PlayResult
 var _apply_button: Button
 ## Scarto medio / UR dei soli tocchi (CalibrationMath.press_offset_stats).
 var _press_stats: Dictionary = {"mean": 0.0, "ur": 0.0, "count": 0}
+## Eventi della partita (per "Applica lo scarto medio").
+var _events: Array[HitEvent] = []
 
 
 func _build() -> void:
@@ -152,6 +154,7 @@ func _build_right(row: HBoxContainer) -> void:
 	# Eventi su richiesta: in memoria per la partita appena finita, dal replay su disco
 	# per un punteggio letto dall'indice (l'indice non contiene gli eventi).
 	var events: Array[HitEvent] = Game.load_events(_result)
+	_events = events
 	_press_stats = CalibrationMath.press_offset_stats(events)
 	var mean_ms: float = float(_press_stats["mean"])
 	var scatter := OffsetScatterPlot.new()
@@ -167,7 +170,7 @@ func _build_right(row: HBoxContainer) -> void:
 	stats.add_child(Ui.mono(UiFormat.signed_ms(mean_ms), 20,
 			Palette.ACCENT_GOLD if absf(mean_ms) >= 3.0 else Palette.TEXT_PRIMARY))
 	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset)
-	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta della stessa quantità."
+	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta (in ms di brano: scarto × rate)."
 	_apply_button.disabled = _result.osu_path == "" or absf(mean_ms) < 0.5 or int(_press_stats["count"]) == 0
 	col.add_child(_apply_button)
 
@@ -220,7 +223,9 @@ func _beatmap_for_windows() -> BeatmapData:
 func _on_apply_offset() -> void:
 	var path: String = _result.osu_path
 	# Scarto positivo = tocchi in ritardo → si aumenta l'offset (giudizi più tardi).
-	var new_offset: float = roundf(Settings.map_offset(path) + float(_press_stats["mean"]))
+	# L'offset della mappa è in ms di BRANO: a rate 1,5 uno scarto di 10 ms reali vale 15 ms
+	# (OffsetConfig.map_offset_after_mean, segno verificato in tests/unit/ui/test_results_offset.gd).
+	var new_offset: float = CalibrationMath.map_offset_after_results(Settings.map_offset(path), _events, _result.rate)
 	Settings.set_map_offset(path, new_offset)
 	_apply_button.disabled = true
 	_apply_button.text = "Offset della mappa: " + UiFormat.signed_ms(new_offset, 0)
