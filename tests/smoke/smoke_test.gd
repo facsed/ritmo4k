@@ -17,7 +17,7 @@ const SCREENS: Array[String] = [
 func _ready() -> void:
 	var failures: int = 0
 	print("\n=== Smoke test ===")
-	Library.scan_async()
+	Library.scan_now()  # sincrona: scan_async vedrebbe solo la cache
 	print("  libreria: %d mappe" % Library.get_all().size())
 	# Prepara una selezione e un risultato finti così gameplay e risultati hanno dati.
 	if not Library.get_all().is_empty():

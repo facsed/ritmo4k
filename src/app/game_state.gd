@@ -27,7 +27,8 @@ func load_selected_beatmap() -> BeatmapData:
 	if selected_info == null:
 		return null
 	if selected_beatmap == null or selected_beatmap.osu_path != selected_info.osu_path:
-		selected_beatmap = OsuParser.parse_file(selected_info.osu_path)
+		# Passa dalla libreria: riusa la cache delle ultime mappe aperte (es. dall'anteprima).
+		selected_beatmap = Library.load_full(selected_info)
 	return selected_beatmap
 
 
