@@ -1,0 +1,144 @@
+## Libreria: BeatmapInfo, cache JSON (andata e ritorno), scansione con cache, import .osz.
+## Le funzioni testate sono statiche: niente nodi, niente thread, niente attese.
+extends TestCase
+
+const Library := preload("res://src/runtime/beatmap_library.gd")
+const TMP := "user://test_core_library"
+
+
+func before_each() -> void:
+	_rm(TMP)
+	DirAccess.make_dir_recursive_absolute(TMP)
+
+
+func _rm(path: String) -> void:
+	if not DirAccess.dir_exists_absolute(path):
+		return
+	for f in DirAccess.get_files_at(path):
+		DirAccess.remove_absolute(path.path_join(f))
+	for d in DirAccess.get_directories_at(path):
+		_rm(path.path_join(d))
+	DirAccess.remove_absolute(path)
+
+
+func test_build_info() -> void:
+	var info: BeatmapInfo = Library.build_info(CoreTestHelpers.REFERENCE_MAPS[3])
+	assert_not_null(info)
+	assert_eq(info.mode, BeatmapData.Mode.MANIA)
+	assert_eq(info.key_count, 4)
+	assert_true(info.bpm_min < info.bpm_max, "cambi di BPM")
+	assert_true(info.object_count > 0)
+	assert_true(info.modified_time > 0)
+	assert_not_null(info.density)
+	assert_true(FileAccess.file_exists(info.audio_path))
+	var t: BeatmapInfo = Library.build_info(CoreTestHelpers.REFERENCE_MAPS[2])
+	assert_eq(t.mode, BeatmapData.Mode.TAIKO)
+	assert_null(Library.build_info(TMP.path_join("non_esiste.osu")))
+
+
+func test_cache_andata_e_ritorno() -> void:
+	var infos: Array[BeatmapInfo] = []
+	for p in CoreTestHelpers.REFERENCE_MAPS:
+		infos.append(Library.build_info(p))
+	var path: String = TMP.path_join("cache.json")
+	assert_true(Library.save_cache_file(path, infos))
+	var back: Dictionary = Library.load_cache_file(path)
+	assert_eq(back.size(), infos.size())
+	for info in infos:
+		var b: BeatmapInfo = back.get(info.osu_path)
+		assert_not_null(b, info.osu_path)
+		if b == null:
+			continue
+		var got: Dictionary = b.to_dict()
+		var exp: Dictionary = info.to_dict()
+		for k in exp:
+			if k == "density":
+				continue
+			if exp[k] is float:
+				assert_almost(got[k], exp[k], 0.0001, "%s dopo il JSON" % k)
+			else:
+				assert_eq(got[k], exp[k], "%s dopo il JSON" % k)
+		assert_eq(b.density.bucket_count, info.density.bucket_count)
+		assert_almost(b.density.peak_nps, info.density.peak_nps, 0.0001)
+		for layer in info.density.layers.size():
+			for i in info.density.bucket_count:
+				assert_almost(b.density.layers[layer][i], info.density.layers[layer][i], 0.0001)
+
+
+func test_cache_rotta_o_vecchia() -> void:
+	var path: String = TMP.path_join("rotta.json")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("{ non è json")
+	f.close()
+	assert_eq(Library.load_cache_file(path).size(), 0)
+	f = FileAccess.open(path, FileAccess.WRITE)
+	f.store_string(JSON.stringify({"version": -5, "entries": [{"osu_path": "x.osu"}]}))
+	f.close()
+	assert_eq(Library.load_cache_file(path).size(), 0, "versione diversa: cache ignorata")
+	assert_eq(Library.load_cache_file(TMP.path_join("assente.json")).size(), 0)
+
+
+func test_scansione_usa_la_cache() -> void:
+	var dir: String = TMP.path_join("songs/uno")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var dest: String = dir.path_join("mappa.osu")
+	DirAccess.copy_absolute(CoreTestHelpers.REFERENCE_MAPS[0], dest)
+	var roots: Array[String] = [TMP.path_join("songs")]
+	var first: Array[BeatmapInfo] = Library.scan_folders(roots, {})
+	assert_eq(first.size(), 1)
+	# voce in cache con lo stesso modified_time: viene riusata così com'è
+	var fake: BeatmapInfo = BeatmapInfo.from_dict(first[0].to_dict())
+	fake.title = "dalla cache"
+	var second: Array[BeatmapInfo] = Library.scan_folders(roots, {dest: fake})
+	assert_eq(second[0].title, "dalla cache")
+	# modified_time diverso: la voce viene ricalcolata dal file
+	fake.modified_time -= 100
+	var third: Array[BeatmapInfo] = Library.scan_folders(roots, {dest: fake})
+	assert_true(third[0].title != "dalla cache")
+	var calls: Array[int] = [0]
+	Library.scan_folders(roots, {}, func(done: int, total: int) -> void:
+		calls[0] += 1
+		assert_true(done <= total))
+	assert_eq(calls[0], 1, "progresso per ogni file")
+
+
+func _zip(path: String, files: Dictionary) -> void:
+	var z := ZIPPacker.new()
+	assert_eq(z.open(path), OK)
+	for name in files:
+		z.start_file(name)
+		z.write_file(files[name] if files[name] is PackedByteArray else (files[name] as String).to_utf8_buffer())
+		z.close_file()
+	z.close()
+
+
+func test_import_osz() -> void:
+	var osu: String = FileAccess.get_file_as_string(CoreTestHelpers.REFERENCE_MAPS[0])
+	var zip_path: String = TMP.path_join("pacchetto.osz")
+	_zip(zip_path, {"Cartella/mappa.osu": osu, "Cartella/audio.wav": "finto", "../fuori.txt": "attacco", "Cartella/sub/../../evil.osu": "x"})
+	var root: String = TMP.path_join("importati")
+	var folder: String = OszImporter.import_osz(zip_path, root)
+	assert_true(folder != "", "import riuscito")
+	assert_true(FileAccess.file_exists(folder.path_join("mappa.osu")), "cartella radice comune tolta")
+	assert_false(FileAccess.file_exists(TMP.path_join("fuori.txt")), "niente zip slip")
+	assert_false(FileAccess.file_exists(root.path_join("fuori.txt")))
+	# secondo import dello stesso pacchetto: cartella nuova
+	var folder2: String = OszImporter.import_osz(zip_path, root)
+	assert_true(folder2 != "" and folder2 != folder, "nessuna sovrascrittura")
+
+
+func test_import_osz_senza_mappe() -> void:
+	var zip_path: String = TMP.path_join("vuoto.osz")
+	_zip(zip_path, {"leggimi.txt": "niente"})
+	assert_eq(OszImporter.import_osz(zip_path, TMP.path_join("importati")), "")
+
+
+func test_percorsi_sicuri() -> void:
+	assert_eq(OszImporter.safe_relative_path("a/b.osu"), "a/b.osu")
+	assert_eq(OszImporter.safe_relative_path("../x"), "")
+	assert_eq(OszImporter.safe_relative_path("/etc/x"), "")
+	assert_eq(OszImporter.safe_relative_path("C:/x"), "")
+	assert_true(OszImporter.sanitize_name("a:b?c") != "")
+	assert_false(":" in OszImporter.sanitize_name("a:b?c"))
+	assert_true(OszImporter.sanitize_name("") != "")
+	assert_true(OszImporter.sanitize_name("CON").to_upper() != "CON")

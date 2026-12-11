@@ -1,0 +1,223 @@
+## Regole 4K: note lock, tocchi a vuoto, note lunghe in MODERN e CLASSIC.
+## Finestre con OD 5: MAX 16,5 (classico) / 19,5 (moderno); 300 49,5; 200 82,5; 100 112,5; 50 136,5; MISS 173,5.
+extends TestCase
+
+const MODERN := PlaySettings.ScoringMode.MODERN
+const CLASSIC := PlaySettings.ScoringMode.CLASSIC
+
+## Colonna -> coordinata x nel file (.osu: colonna = floor(x × 4 / 512)).
+const X: Array[int] = [64, 192, 320, 448]
+
+
+## Crea una mappa 4K da righe [tempo, colonna, fine] (fine -1 = nota singola).
+func _map(objs: Array) -> BeatmapData:
+	var lines: PackedStringArray = []
+	for o in objs:
+		if o[2] < 0:
+			lines.append("%d,192,%d,1,0,0:0:0:0:" % [X[o[1]], o[0]])
+		else:
+			lines.append("%d,192,%d,128,0,%d:0:0:0:0:" % [X[o[1]], o[0], o[2]])
+	var text: String = "osu file format v14\n\n[General]\nMode: 3\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:4\nOverallDifficulty:5\n\n[TimingPoints]\n0,500,4,1,0,100,1,0\n\n[HitObjects]\n" + "\n".join(lines) + "\n"
+	var b: BeatmapData = OsuParser.parse_text(text)
+	assert_not_null(b, OsuParser.last_error)
+	return b
+
+
+func _start(objs: Array, mode: PlaySettings.ScoringMode) -> CoreTestHelpers.Play:
+	return CoreTestHelpers.start(_map(objs), CoreTestHelpers.settings(mode))
+
+
+## Gli eventi "veri" (senza i TICK_MISS di combo rotta).
+func _judgements(p: CoreTestHelpers.Play) -> Array[Judgement.Type]:
+	var out: Array[Judgement.Type] = []
+	for e in p.events:
+		if e.judgement != Judgement.Type.TICK_MISS:
+			out.append(e.judgement)
+	return out
+
+
+func _tap(p: CoreTestHelpers.Play, lane: int, t: float) -> void:
+	p.ruleset.update(t)
+	p.ruleset.press(lane, t)
+	p.ruleset.release(lane, t + 1.0)
+
+
+func test_colpo_preciso_e_ritardi() -> void:
+	var p := _start([[1000, 0, -1], [2000, 1, -1], [3000, 2, -1], [4000, 3, -1]], MODERN)
+	_tap(p, 0, 1000)
+	_tap(p, 1, 2045)   # 300
+	_tap(p, 2, 2900)   # 100 in anticipo
+	_tap(p, 3, 4120)   # 50 in ritardo (moderno: esiste)
+	p.ruleset.update(10000)
+	assert_eq(_judgements(p), [Judgement.Type.PERFECT, Judgement.Type.GREAT, Judgement.Type.OK, Judgement.Type.MEH] as Array[Judgement.Type])
+	assert_almost(p.events[1].offset_ms, 45.0)
+
+
+func test_classico_50_in_ritardo_e_miss() -> void:
+	var p := _start([[1000, 0, -1]], CLASSIC)
+	_tap(p, 0, 1120)
+	p.ruleset.update(5000)
+	assert_eq(_judgements(p), [Judgement.Type.MISS] as Array[Judgement.Type])
+
+
+func test_tocco_troppo_presto_ignorato() -> void:
+	var p := _start([[1000, 0, -1]], MODERN)
+	_tap(p, 0, 800)   # 200 ms prima: fuori dalla finestra MISS
+	assert_eq(p.events.size(), 0, "nessun giudizio")
+	assert_eq(p.score.combo, 0)
+	_tap(p, 0, 1005)
+	assert_eq(_judgements(p), [Judgement.Type.PERFECT] as Array[Judgement.Type])
+
+
+func test_note_lock_colpo_sulla_successiva() -> void:
+	# due note vicine nella stessa colonna: dall'inizio della seconda la prima non accetta più input
+	var p := _start([[1000, 0, -1], [1100, 0, -1]], MODERN)
+	_tap(p, 0, 1100)
+	assert_eq(CoreTestHelpers.count(p.events, Judgement.Type.MISS), 1, "la prima va in MISS")
+	assert_eq(CoreTestHelpers.count(p.events, Judgement.Type.PERFECT), 1)
+	assert_true(p.ruleset.is_finished())
+
+
+func test_note_lock_colpo_prima_della_successiva() -> void:
+	var p := _start([[1000, 0, -1], [1100, 0, -1]], MODERN)
+	_tap(p, 0, 1090)   # va ancora alla prima: +90 = 100
+	_tap(p, 0, 1110)   # +10 sulla seconda = MAX
+	assert_eq(_judgements(p), [Judgement.Type.OK, Judgement.Type.PERFECT] as Array[Judgement.Type])
+
+
+func test_colonne_indipendenti() -> void:
+	var p := _start([[1000, 0, -1], [1000, 3, -1]], MODERN)
+	_tap(p, 3, 1000)
+	p.ruleset.update(1100)
+	assert_eq(p.events.size(), 1, "la colonna 0 non è ancora scaduta")
+	p.ruleset.update(1200)
+	assert_eq(CoreTestHelpers.count(p.events, Judgement.Type.MISS), 1)
+
+
+func test_nessun_input_tutti_miss() -> void:
+	for mode in [MODERN, CLASSIC]:
+		var p := _start([[1000, 0, -1], [1500, 1, 2500], [2000, 2, -1], [3000, 3, 4000]], mode)
+		p.ruleset.update(20000)
+		var j: Array[Judgement.Type] = _judgements(p)
+		assert_eq(j.size(), p.ruleset.judgeable_count())
+		for x in j:
+			assert_eq(x, Judgement.Type.MISS)
+		assert_true(p.ruleset.is_finished())
+
+
+# ------------------------------------------------------------- note lunghe MODERN
+
+func test_ln_moderna_perfetta() -> void:
+	var p := _start([[1000, 0, 2000]], MODERN)
+	assert_eq(p.ruleset.judgeable_count(), 2)
+	p.ruleset.update(1000)
+	p.ruleset.press(0, 1000)
+	assert_true((p.ruleset as ManiaRuleset).is_holding(0))
+	p.ruleset.update(2000)
+	p.ruleset.release(0, 2000)
+	assert_eq(_judgements(p), [Judgement.Type.PERFECT, Judgement.Type.PERFECT] as Array[Judgement.Type])
+	assert_true(p.events[1].is_tail)
+
+
+func test_ln_moderna_coda_finestre_x1_5() -> void:
+	var p := _start([[1000, 0, 2000]], MODERN)
+	p.ruleset.press(0, 1000)
+	p.ruleset.release(0, 2070)   # 70 / 1,5 = 46,7 -> 300
+	assert_eq(_judgements(p)[1], Judgement.Type.GREAT)
+
+
+func test_ln_moderna_rilascio_anticipato() -> void:
+	var p := _start([[1000, 0, 2000]], MODERN)
+	p.ruleset.press(0, 1000)
+	p.ruleset.update(1500)
+	p.ruleset.release(0, 1500)
+	assert_eq(p.events[-1].judgement, Judgement.Type.TICK_MISS, "combo rotta")
+	assert_eq(p.score.combo, 0)
+	# ripresa e rilascio perfetto: coda al massimo 50
+	p.ruleset.press(0, 1700)
+	p.ruleset.release(0, 2000)
+	assert_eq(_judgements(p), [Judgement.Type.PERFECT, Judgement.Type.MEH] as Array[Judgement.Type])
+
+
+func test_ln_moderna_rilascio_anticipato_senza_ripresa() -> void:
+	var p := _start([[1000, 0, 2000]], MODERN)
+	p.ruleset.press(0, 1000)
+	p.ruleset.release(0, 1500)
+	p.ruleset.update(5000)
+	assert_eq(_judgements(p), [Judgement.Type.PERFECT, Judgement.Type.MISS] as Array[Judgement.Type])
+
+
+func test_ln_moderna_testa_mancata() -> void:
+	var p := _start([[1000, 0, 2000]], MODERN)
+	p.ruleset.update(1300)
+	assert_eq(_judgements(p), [Judgement.Type.MISS] as Array[Judgement.Type])
+	p.ruleset.press(0, 1300)
+	p.ruleset.release(0, 2000)
+	assert_eq(_judgements(p), [Judgement.Type.MISS, Judgement.Type.MEH] as Array[Judgement.Type], "coda al massimo 50")
+
+
+func test_ln_moderna_tenuta_troppo_a_lungo() -> void:
+	var p := _start([[1000, 0, 2000]], MODERN)
+	p.ruleset.press(0, 1000)
+	p.ruleset.update(2000 + 136.5 * 1.5 + 1.0)
+	assert_eq(_judgements(p), [Judgement.Type.PERFECT, Judgement.Type.MISS] as Array[Judgement.Type])
+	assert_false((p.ruleset as ManiaRuleset).is_holding(0))
+
+
+# ------------------------------------------------------------- note lunghe CLASSIC
+
+func test_ln_classica_giudizio_unico() -> void:
+	var p := _start([[1000, 0, 2000]], CLASSIC)
+	assert_eq(p.ruleset.judgeable_count(), 1)
+	p.ruleset.press(0, 1000)
+	p.ruleset.release(0, 2000)
+	assert_eq(_judgements(p), [Judgement.Type.PERFECT] as Array[Judgement.Type])
+	assert_false(p.events[0].is_tail)
+
+
+func test_ln_classica_somma_errori() -> void:
+	# testa +10 (MAX), rilascio +40: H <= 19,8 ma H+T = 50 > 39,6 -> 300
+	var p := _start([[1000, 0, 2000]], CLASSIC)
+	p.ruleset.press(0, 1010)
+	p.ruleset.release(0, 2040)
+	assert_eq(_judgements(p), [Judgement.Type.GREAT] as Array[Judgement.Type])
+	# testa +60 (200): H > 54,45 -> al massimo 200 anche con rilascio perfetto
+	p = _start([[1000, 0, 2000]], CLASSIC)
+	p.ruleset.press(0, 1060)
+	p.ruleset.release(0, 2000)
+	assert_eq(_judgements(p), [Judgement.Type.GOOD] as Array[Judgement.Type])
+
+
+func test_ln_classica_rilascio_anticipato() -> void:
+	var p := _start([[1000, 0, 2000]], CLASSIC)
+	p.ruleset.press(0, 1000)
+	p.ruleset.release(0, 1500)
+	assert_eq(p.events[-1].judgement, Judgement.Type.TICK_MISS)
+	p.ruleset.press(0, 1900)
+	p.ruleset.release(0, 2000)
+	assert_eq(_judgements(p), [Judgement.Type.MEH] as Array[Judgement.Type])
+
+
+func test_ln_classica_mai_ripresa() -> void:
+	var p := _start([[1000, 0, 2000]], CLASSIC)
+	p.ruleset.press(0, 1000)
+	p.ruleset.release(0, 1500)
+	p.ruleset.update(5000)
+	assert_eq(_judgements(p), [Judgement.Type.MISS] as Array[Judgement.Type])
+
+
+func test_ln_classica_rilascio_vicino_alla_fine() -> void:
+	# rilascio entro la finestra 50 prima della fine: non è "rottura", vale la somma degli errori
+	var p := _start([[1000, 0, 2000]], CLASSIC)
+	p.ruleset.press(0, 1000)
+	p.ruleset.release(0, 1880)   # T = 120: H+T > 108,9 (300) ma <= 165 -> 200
+	assert_eq(_judgements(p), [Judgement.Type.GOOD] as Array[Judgement.Type])
+
+
+func test_autoplay_tutto_massimo() -> void:
+	for mode in [MODERN, CLASSIC]:
+		var p := CoreTestHelpers.autoplay(_map([[1000, 0, -1], [1060, 0, -1], [1100, 1, 1900], [2000, 1, -1]]), CoreTestHelpers.settings(mode))
+		var j: Array[Judgement.Type] = _judgements(p)
+		assert_eq(j.size(), p.ruleset.judgeable_count())
+		for x in j:
+			assert_eq(x, Judgement.Type.PERFECT)

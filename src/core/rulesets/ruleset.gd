@@ -73,7 +73,7 @@ func judgeable_count() -> int:
 
 
 ## Sequenza di input perfetti per l'autoplay: Array di [time_ms: float, lane: int, pressed: bool]
-## ordinata per tempo.
+## ordinata per tempo (a parità di tempo prima i rilasci).
 func autoplay_frames() -> Array:
 	return []
 
@@ -87,3 +87,11 @@ func _emit(e: HitEvent) -> void:
 ## Rate effettivo (per convertire gli scarti in ms reali).
 func _rate() -> float:
 	return ModSystem.effective_rate(settings)
+
+
+## Ordina i frame dell'autoplay: per tempo, a parità prima i rilasci.
+static func _sort_frames(frames: Array) -> void:
+	frames.sort_custom(func(a: Array, b: Array) -> bool:
+		if a[0] != b[0]:
+			return a[0] < b[0]
+		return (not a[2]) and b[2])
