@@ -107,6 +107,8 @@ func _build_left(row: HBoxContainer) -> void:
 	badges.alignment = FlowContainer.ALIGNMENT_CENTER
 	col.add_child(badges)
 	for m in _result.mods:
+		if m == ModId.Id.AUTOPLAY and _result.autoplay:
+			continue  # lo dice già il badge "Automatico: non salvato" qui sotto
 		var d: Dictionary = ModSystem.definition(m)
 		if not d.is_empty():
 			badges.add_child(Ui.badge(String(d["name"]), Palette.ACCENT_MANIA))

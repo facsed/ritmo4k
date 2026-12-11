@@ -248,6 +248,9 @@ func _play_one(info: BeatmapInfo) -> void:
 		_fail(name + ": testo nei Risultati " + p)
 	for p in check_bands(Game.load_selected_beatmap()):
 		_fail(name + ": " + p)
+	var auto_badges: int = count_texts_starting(res, "Automatico")
+	if auto_badges != 1:
+		_fail("%s: %d badge 'Automatico' nei Risultati (atteso 1)" % [name, auto_badges])
 	var r: PlayResult = Game.last_result
 	print("  OK      %s  acc %.2f%%  combo %d/%d  grado %s" % [name, r.accuracy * 100.0, r.max_combo, r.max_possible_combo, r.grade] if r != null else name)
 
@@ -299,6 +302,19 @@ static func check_bands(b: BeatmapData) -> PackedStringArray:
 				out.append("bande dei Risultati diverse dalle finestre di gioco (modalità %d)" % mode)
 				break
 	return out
+
+
+## Quante Label hanno un testo che inizia con prefix.
+static func count_texts_starting(root: Node, prefix: String) -> int:
+	var n: int = 0
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Label and (node as Label).text.begins_with(prefix):
+			n += 1
+		for c in node.get_children():
+			stack.append(c)
+	return n
 
 
 ## Label e Button con NaN/inf nel testo.
