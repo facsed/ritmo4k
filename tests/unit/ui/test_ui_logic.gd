@@ -112,8 +112,23 @@ func test_filtro_testo_e_modalita() -> void:
 	assert_eq(SongListLogic.filter(lib, "mapper_mare", -1).size(), 1, "per mapper")
 	assert_eq(SongListLogic.filter(lib, "tamburi", -1).size(), 1, "per tag")
 	assert_eq(SongListLogic.filter(lib, "zeta facile", -1).size(), 1, "tutte le parole devono comparire")
-	assert_eq(SongListLogic.filter(lib, "zeta tamburi", -1).size(), 0)
 	assert_eq(SongListLogic.filter(lib, "   ", -1).size(), 4, "solo spazi = nessun filtro")
+	assert_eq(SongListLogic.filter(lib, "qqqqxxxxwwww", -1).size(), 0, "nessuna somiglianza: lista vuota")
+
+
+## Ricerca tollerante ai refusi (BeatmapLibrary.search tramite SongListLogic): se le parole esatte non trovano nulla
+## entra la ricerca sfocata; i filtri di modalità restano applicati dopo.
+func test_ricerca_con_refusi() -> void:
+	var lib: Array[BeatmapInfo] = _library()
+	var typo: Array[BeatmapInfo] = SongListLogic.filter(lib, "tamburri", -1)
+	assert_true(typo.size() >= 1, "un refuso trova lo stesso la mappa")
+	assert_eq(typo[0].title, "Alba")
+	assert_eq(SongListLogic.filter(lib, "tamburri", BeatmapData.Mode.MANIA).size(), 0, "filtro modalità dopo la ricerca")
+	var searched: Array[BeatmapInfo] = SongListLogic.LibrarySearch.search(lib, "zeta", true)
+	var groups: Array[Dictionary] = SongListLogic.build_from_search(searched, -1, "title")
+	assert_eq(groups.size(), 1, "lista già cercata: un solo set")
+	assert_eq((groups[0]["infos"] as Array[BeatmapInfo]).size(), 2)
+	assert_eq(SongListLogic.build_from_search(lib, -1, "title").size(), 3, "la modalità standard resta esclusa")
 
 
 func test_ordinamento() -> void:
