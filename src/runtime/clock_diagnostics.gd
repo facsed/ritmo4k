@@ -85,7 +85,7 @@ func _ready() -> void:
 	layer.layer = 100
 	add_child(layer)
 	_label = Label.new()
-	_label.position = Vector2(12, 12)
+	_label.position = Vector2(12, 150)  # sotto la barra della vita e il punteggio
 	_label.add_theme_font_size_override("font_size", 14)
 	_label.add_theme_color_override("font_color", Color(0.75, 1.0, 0.8))
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)

@@ -205,7 +205,7 @@ func _build_offset() -> void:
 	col.add_child(cal)
 
 	_section(col, "FILE AUDIO MP3")
-	_slider(col, "Offset aggiuntivo dei file .mp3", "mp3_offset_ms", -100, 100, 1, _fmt_ms)
+	_slider(col, "Offset dei file .mp3", "mp3_offset_ms", -100, 100, 1, _fmt_ms)
 	var mp3_note := Ui.label("Di solito 0. Serve solo per mappe tarate su programmi che non tolgono il ritardo iniziale dei file mp3.", "SmallLabel")
 	mp3_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(mp3_note)
