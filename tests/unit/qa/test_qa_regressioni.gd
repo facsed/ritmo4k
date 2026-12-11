@@ -73,6 +73,27 @@ func test_safe_area_pc_senza_margini_extra() -> void:
 	v = UiSafeArea.insets_for(Vector2(1280, 576), notch, Vector2i(0, 0), Vector2i(2400, 1080), true)
 	assert_true(v.x > 0.0, "mobile: margine a sinistra per il notch")
 
+## Note lunghe: le code (rilasci) non entrano nella barra degli errori né nello scarto medio
+## suggerito nei Risultati; MISS e tick senza scarto (NAN) non producono NaN.
+func test_scarto_medio_solo_tocchi() -> void:
+	var events: Array[HitEvent] = []
+	events.append(HitEvent.make(0, Judgement.Type.PERFECT, 10.0, 1000.0, 0))
+	events.append(HitEvent.make(1, Judgement.Type.GREAT, 20.0, 1500.0, 1))
+	events.append(HitEvent.make(1, Judgement.Type.GOOD, 90.0, 2500.0, 1, true))  # coda: rilascio tardivo
+	events.append(HitEvent.make(2, Judgement.Type.MISS, NAN, 3000.0, 2))
+	events.append(HitEvent.make(3, Judgement.Type.TICK_MISS, NAN, 3200.0, 3))
+	var st: Dictionary = CalibrationMath.press_offset_stats(events)
+	assert_eq(int(st["count"]), 2)
+	assert_almost(float(st["mean"]), 15.0, 0.001, "la coda a +90 non sposta la media")
+	assert_almost(float(st["ur"]), 50.0, 0.001, "deviazione 5 ms -> UR 50")
+	assert_true(HitErrorModel.accepts(events[0]))
+	assert_false(HitErrorModel.accepts(events[2]), "coda esclusa dalla barra")
+	assert_false(HitErrorModel.accepts(events[3]), "MISS senza scarto escluso")
+	assert_false(HitErrorModel.accepts(events[4]), "tick escluso")
+	var empty: Array[HitEvent] = []
+	var none: Dictionary = CalibrationMath.press_offset_stats(empty)
+	assert_false(is_nan(float(none["mean"])) or is_nan(float(none["ur"])), "nessun NaN senza tocchi")
+
 ## SongClock fuori dall'albero: il player interno non è ancora suo figlio, va liberato a mano.
 func _free_clock(c: SongClock) -> void:
 	c._player.free()

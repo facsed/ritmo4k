@@ -25,6 +25,13 @@ func _init() -> void:
 	_usec.resize(CAPACITY)
 
 
+## Eventi da mostrare sulla barra: giudizi base con scarto, escluse le code delle note lunghe
+## (il rilascio ha finestre 1,5× più larghe di quelle disegnate sulla barra e chi rilascia
+## tardi sposterebbe la media come se toccasse tardi).
+static func accepts(e: HitEvent) -> bool:
+	return e != null and e.has_offset() and Judgement.is_basic(e.judgement) and not e.is_tail
+
+
 func add(offset_ms: float, judgement: int, now_usec: int) -> void:
 	if is_nan(offset_ms):
 		return

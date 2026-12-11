@@ -27,6 +27,8 @@ class GradeBadge extends Control:
 
 var _result: PlayResult
 var _apply_button: Button
+## Scarto medio / UR dei soli tocchi (CalibrationMath.press_offset_stats).
+var _press_stats: Dictionary = {"mean": 0.0, "ur": 0.0, "count": 0}
 
 
 func _build() -> void:
@@ -144,30 +146,26 @@ func _build_right(row: HBoxContainer) -> void:
 	bars.setup(_judgement_rows())
 	col.add_child(bars)
 
+	# Statistiche dei soli tocchi: le code delle note lunghe (rilasci) non spostano l'offset.
+	_press_stats = CalibrationMath.press_offset_stats(_result.hit_events)
+	var mean_ms: float = float(_press_stats["mean"])
 	var scatter := OffsetScatterPlot.new()
 	Ui.expand(scatter, true, true)
 	var events: Array[HitEvent] = _result.hit_events
-	scatter.setup(events, _bands(), _result.mean_offset_ms)
+	scatter.setup(events, _bands(), mean_ms)
 	col.add_child(scatter)
 
 	var stats := Ui.hbox(18)
 	col.add_child(stats)
 	stats.add_child(Ui.label("Unstable Rate", "MutedLabel"))
-	stats.add_child(Ui.mono(UiFormat.decimal(_result.unstable_rate, 1), 20, Palette.ACCENT_MANIA))
+	stats.add_child(Ui.mono(UiFormat.decimal(float(_press_stats["ur"]), 1), 20, Palette.ACCENT_MANIA))
 	stats.add_child(Ui.label("Scarto medio", "MutedLabel"))
-	stats.add_child(Ui.mono(UiFormat.signed_ms(_result.mean_offset_ms), 20,
-			Palette.ACCENT_GOLD if absf(_result.mean_offset_ms) >= 3.0 else Palette.TEXT_PRIMARY))
+	stats.add_child(Ui.mono(UiFormat.signed_ms(mean_ms), 20,
+			Palette.ACCENT_GOLD if absf(mean_ms) >= 3.0 else Palette.TEXT_PRIMARY))
 	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset)
 	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta della stessa quantità."
-	_apply_button.disabled = _result.osu_path == "" or absf(_result.mean_offset_ms) < 0.5 or not _has_offsets()
+	_apply_button.disabled = _result.osu_path == "" or absf(mean_ms) < 0.5 or int(_press_stats["count"]) == 0
 	col.add_child(_apply_button)
-
-
-func _has_offsets() -> bool:
-	for e in _result.hit_events:
-		if e.has_offset():
-			return true
-	return false
 
 
 func _judgement_rows() -> Array[Dictionary]:
@@ -213,7 +211,7 @@ func _beatmap_for_windows() -> BeatmapData:
 func _on_apply_offset() -> void:
 	var path: String = _result.osu_path
 	# Scarto positivo = tocchi in ritardo → si aumenta l'offset (giudizi più tardi).
-	var new_offset: float = roundf(Settings.map_offset(path) + _result.mean_offset_ms)
+	var new_offset: float = roundf(Settings.map_offset(path) + float(_press_stats["mean"]))
 	Settings.set_map_offset(path, new_offset)
 	_apply_button.disabled = true
 	_apply_button.text = "Offset della mappa: " + UiFormat.signed_ms(new_offset, 0)

@@ -465,7 +465,7 @@ func _hit_feedback(lane: int) -> void:
 func _on_judged(e: HitEvent) -> void:
 	_score.apply(e)
 	_health.apply(e)
-	if e.has_offset() and Judgement.is_basic(e.judgement):
+	if HitErrorModel.accepts(e):
 		_error_bar.add(e.offset_ms, e.judgement)
 	if _is_taiko:
 		_taiko.on_judged(e)
