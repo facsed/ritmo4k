@@ -159,13 +159,16 @@ static func compile_or_load(folder: String, opts: SkinBuildOptions, pipeline: Sk
 	var dir: String = SkinCache.dir_for(SkinCache.skin_id(folder))
 	var t_index: int = Time.get_ticks_usec()
 	var m: SkinManifest = SkinCache.load_manifest(dir)
-	if SkinCache.is_valid(m, sig, opts.to_dict(), dir):
+	if SkinCache.is_valid(m, sig, opts.to_dict(), dir, index):
+		var t_manifest: int = Time.get_ticks_usec()
 		var images: Array[Image] = load_cached_pages(dir, m)
 		if images.size() == m.pages.size():
-			var open_ms: float = (Time.get_ticks_usec() - t0) / 1000.0
+			var t_end: int = Time.get_ticks_usec()
 			return {"manifest": m, "images": images, "from_cache": true,
-					"stats": {"from_cache": true, "index_ms": (t_index - t0) / 1000.0, "open_ms": open_ms,
-							"pages": images.size()}}
+					"stats": {"from_cache": true, "index_ms": (t_index - t0) / 1000.0,
+							"manifest_ms": (t_manifest - t_index) / 1000.0,
+							"pages_read_ms": (t_end - t_manifest) / 1000.0,
+							"open_ms": (t_end - t0) / 1000.0, "pages": images.size()}}
 	# cache assente, vecchia o rovinata: si ricompila da zero
 	SkinCache.remove_dir(dir)
 	var p: SkinBuildPipeline = pipeline if pipeline != null else SkinBuildPipeline.new()
@@ -182,35 +185,37 @@ static func compile_or_load(folder: String, opts: SkinBuildOptions, pipeline: Sk
 
 ## Legge dalla cache le immagini delle pagine (in parallelo se più di una).
 static func load_cached_pages(dir: String, m: SkinManifest) -> Array[Image]:
-	var holder: Array = []
-	holder.resize(m.pages.size())
-	var paths: PackedStringArray = PackedStringArray()
-	for p in m.pages:
-		paths.append(dir.path_join(str(p.get("file", ""))))
 	var loader := _PageLoader.new()
-	loader.paths = paths
-	loader.images = holder
-	if paths.size() > 1:
-		var id: int = WorkerThreadPool.add_group_task(loader.load_one, paths.size(), -1, true, "Skin: lettura cache")
+	for p in m.pages:
+		var slot := _PageSlot.new()
+		slot.path = dir.path_join(str(p.get("file", "")))
+		loader.slots.append(slot)
+	if loader.slots.size() > 1:
+		var id: int = WorkerThreadPool.add_group_task(loader.load_one, loader.slots.size(), -1, true, "Skin: lettura cache")
 		WorkerThreadPool.wait_for_group_task_completion(id)
-	elif paths.size() == 1:
+	elif loader.slots.size() == 1:
 		loader.load_one(0)
 	var out: Array[Image] = []
-	for img in loader.images:
-		if img == null:
+	for s in loader.slots:
+		if s.image == null:
 			return []
-		out.append(img)
+		out.append(s.image)
 	return out
 
 
-## Lettore parallelo delle pagine (ogni compito scrive solo il proprio indice).
+## Lettore parallelo delle pagine: ogni compito scrive solo nel proprio _PageSlot.
+class _PageSlot:
+	extends RefCounted
+	var path: String = ""
+	var image: Image = null
+
+
 class _PageLoader:
 	extends RefCounted
-	var paths: PackedStringArray = PackedStringArray()
-	var images: Array = []
+	var slots: Array[_PageSlot] = []
 
 	func load_one(i: int) -> void:
-		images[i] = SkinCache.load_page(paths[i])
+		slots[i].image = SkinCache.load_page(slots[i].path)
 
 
 # ------------------------------------------------------------------ compatibilità (API storiche)

@@ -23,6 +23,9 @@ var raw_ini: Dictionary = {}
 var has_ini: bool = false
 ## Statistiche della compilazione (tempi in ms, numero immagini, byte stimati in VRAM).
 var stats: Dictionary = {}
+## Date di modifica dei file immagine usati (percorso relativo -> secondi): se una cambia, la
+## cache non vale più.
+var file_times: Dictionary = {}
 
 
 func element(key: String) -> SkinElement:
@@ -61,7 +64,7 @@ func to_dict() -> Dictionary:
 	return {
 		"schema": schema, "signature": signature, "skin_id": skin_id, "folder": folder,
 		"options": options, "pages": pages, "elements": el, "raw_ini": raw_ini,
-		"has_ini": has_ini, "stats": stats,
+		"has_ini": has_ini, "stats": stats, "file_times": file_times,
 	}
 
 
@@ -85,6 +88,10 @@ static func from_dict(d: Dictionary) -> SkinManifest:
 	m.has_ini = bool(d.get("has_ini", false))
 	var s: Variant = d.get("stats", {})
 	m.stats = s if s is Dictionary else {}
+	var ft: Variant = d.get("file_times", {})
+	if ft is Dictionary:
+		for k in ft:
+			m.file_times[str(k)] = int(ft[k])
 	return m
 
 

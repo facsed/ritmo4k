@@ -45,14 +45,24 @@ static func load_manifest(dir: String) -> SkinManifest:
 	return SkinManifest.from_json(FileAccess.get_file_as_string(path))
 
 
-## La cache corrisponde alla cartella (firma) e alle opzioni attuali?
-static func is_valid(m: SkinManifest, signature: String, options: Dictionary, dir: String) -> bool:
+## La cache corrisponde alla cartella (firma dei nomi + date dei file usati) e alle opzioni attuali?
+static func is_valid(m: SkinManifest, signature: String, options: Dictionary, dir: String, index: Dictionary) -> bool:
 	if m == null or m.schema != SkinManifest.SCHEMA or m.signature != signature:
 		return false
 	if JSON.stringify(m.options) != JSON.stringify(_normalized(options)):
 		return false
 	for p in m.pages:
 		if not FileAccess.file_exists(dir.path_join(str(p.get("file", "")))):
+			return false
+	var rels: Array = m.file_times.keys()
+	var paths := PackedStringArray()
+	for rel in rels:
+		if not index.has(rel):
+			return false
+		paths.append(index[rel])
+	var times: PackedInt64Array = SkinFiles.file_times(paths)
+	for i in rels.size():
+		if times[i] != int(m.file_times[rels[i]]):
 			return false
 	return true
 

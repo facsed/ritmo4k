@@ -1,5 +1,8 @@
 ## Bin packing di rettangoli in pagine quadrate (atlas), algoritmo MaxRects con euristica
-## "Best Short Side Fit" (Jukka Jylänki, "A Thousand Ways to Pack the Bin", 2010).
+## "Bottom-Left" (Jukka Jylänki, "A Thousand Ways to Pack the Bin", 2010): fra i posti liberi
+## si sceglie quello col bordo inferiore più in alto, poi più a sinistra. Rispetto a "Best Short
+## Side Fit" riempie le pagine dall'angolo in alto a sinistra, così l'ultima pagina si può
+## ritagliare alla parte usata (meno VRAM e meno byte nella cache).
 ##
 ## Perché MaxRects e non "shelf" (scaffali): le skin mescolano forme molto diverse (corpi LN alti
 ## e stretti, barre del Tamburo larghe e basse, cerchi quadrati, decine di fotogrammi uguali).
@@ -28,7 +31,6 @@ var _used: Array[Vector2i] = []
 
 
 ## Impacchetta sizes (dimensioni dei pixel utili) in pagine page_size × page_size.
-## Gli elementi sono inseriti dal più "difficile" (lato maggiore, poi area) per riempire meglio.
 static func pack(sizes: Array[Vector2i], page_size: int = 2048, padding: int = 2) -> AtlasPacker:
 	var p := AtlasPacker.new()
 	p._page_size = page_size
@@ -39,14 +41,15 @@ static func pack(sizes: Array[Vector2i], page_size: int = 2048, padding: int = 2
 	var order: Array[int] = []
 	for i in sizes.size():
 		order.append(i)
+	# Più alti prima: con "Bottom-Left" formano righe ordinate, come scaffali ma senza sprechi.
 	order.sort_custom(func(a: int, b: int) -> bool:
 		var sa: Vector2i = sizes[a]
 		var sb: Vector2i = sizes[b]
-		var ma: int = maxi(sa.x, sa.y)
-		var mb: int = maxi(sb.x, sb.y)
-		if ma != mb:
-			return ma > mb
-		return sa.x * sa.y > sb.x * sb.y)
+		if sa.y != sb.y:
+			return sa.y > sb.y
+		if sa.x != sb.x:
+			return sa.x > sb.x
+		return a < b)
 	for i in order:
 		var s: Vector2i = sizes[i]
 		var w: int = s.x + padding * 2
@@ -90,22 +93,19 @@ func _new_page() -> void:
 	page_count += 1
 
 
-## Cerca il posto migliore (Best Short Side Fit) e aggiorna i rettangoli liberi. (-1,-1) se non c'è.
+## Cerca il posto migliore (Bottom-Left) e aggiorna i rettangoli liberi. (-1,-1) se non c'è.
 func _insert(page: int, w: int, h: int) -> Vector2i:
 	var free: Array = _free[page]
-	var best_short: int = 1 << 30
-	var best_long: int = 1 << 30
+	var best_bottom: int = 1 << 30
+	var best_x: int = 1 << 30
 	var best := Rect2i(-1, -1, 0, 0)
 	for r in free:
 		var fr: Rect2i = r
 		if fr.size.x >= w and fr.size.y >= h:
-			var lw: int = fr.size.x - w
-			var lh: int = fr.size.y - h
-			var short: int = mini(lw, lh)
-			var long: int = maxi(lw, lh)
-			if short < best_short or (short == best_short and long < best_long):
-				best_short = short
-				best_long = long
+			var bottom: int = fr.position.y + h
+			if bottom < best_bottom or (bottom == best_bottom and fr.position.x < best_x):
+				best_bottom = bottom
+				best_x = fr.position.x
 				best = Rect2i(fr.position, Vector2i(w, h))
 	if best.position.x < 0:
 		return Vector2i(-1, -1)

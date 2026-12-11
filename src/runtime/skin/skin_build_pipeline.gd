@@ -27,6 +27,7 @@ class SourceImage:
 	var trim: bool = true
 	var max_logical: float = 0.0
 	var ok: bool = false
+	var mtime: int = 0
 	var image: Image = null
 	var texel_scale: float = 1.0
 	var full_size: Vector2i = Vector2i.ZERO
@@ -171,6 +172,8 @@ func build(index: Dictionary = {}, signature: String = "") -> bool:
 			"file": "page_%d.bin" % i, "format": pj.format, "mipmaps": pj.image.has_mipmaps(),
 			"dedicated": pj.dedicated,
 		})
+	for s in _sources:
+		manifest.file_times[s.rel] = s.mtime
 	for ref in refs:
 		var e: SkinElement = _make_element(ref)
 		if e != null:
@@ -211,6 +214,7 @@ func _run_group(task: Callable, count: int, description: String) -> void:
 ## Decodifica il file i, ritaglia i cerchi troppo grandi e applica il taglio Percy.
 func _decode_task(i: int) -> void:
 	var s: SourceImage = _sources[i]
+	s.mtime = FileAccess.get_modified_time(s.path)
 	var img: Image = SkinImageOps.decode(FileAccess.get_file_as_bytes(s.path), s.path)
 	if img == null:
 		push_warning("[Skin] immagine illeggibile: " + s.path)

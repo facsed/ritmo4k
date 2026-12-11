@@ -44,18 +44,54 @@ static func find_skin_root(folder: String) -> String:
 	return folder
 
 
-## Firma della cartella: md5 dei percorsi relativi e delle date di modifica (niente lettura dei
-## file, quindi veloce anche con centinaia di immagini). Cambia se un file viene aggiunto,
-## tolto, rinominato o modificato.
+## Firma "veloce" della cartella: md5 dell'elenco dei nomi dei file e del contenuto di skin.ini.
+## Cambia se un file viene aggiunto, tolto o rinominato, o se skin.ini cambia. Le modifiche alle
+## immagini USATE le controlla file_times() (date di modifica), che il manifest conserva: così
+## non si interrogano le centinaia di file inutili (suoni, elementi di altre modalità) che molte
+## skin contengono. Ogni interrogazione del disco costa ~0,2 ms su Windows.
 static func signature(index: Dictionary) -> String:
 	var keys: Array = index.keys()
 	keys.sort()
 	var ctx := HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
-	for k in keys:
-		var path: String = index[k]
-		ctx.update(("%s|%d\n" % [k, FileAccess.get_modified_time(path)]).to_utf8_buffer())
+	ctx.update("\n".join(PackedStringArray(keys)).to_utf8_buffer())
+	if index.has("skin.ini"):
+		ctx.update(FileAccess.get_file_as_bytes(index["skin.ini"]))
 	return ctx.finish().hex_encode()
+
+
+## Date di modifica dei file (in parallelo se sono tanti). paths e risultato hanno lo stesso ordine.
+static func file_times(paths: PackedStringArray) -> PackedInt64Array:
+	var q := _TimeQuery.new()
+	q.paths = paths
+	for i in paths.size():
+		q.slots.append(_Slot.new())
+	if paths.size() > 16:
+		var id: int = WorkerThreadPool.add_group_task(q.query, paths.size(), -1, true, "Skin: date dei file")
+		WorkerThreadPool.wait_for_group_task_completion(id)
+	else:
+		for i in paths.size():
+			q.query(i)
+	var out := PackedInt64Array()
+	for s in q.slots:
+		out.append((s as _Slot).value)
+	return out
+
+
+## Ogni compito parallelo scrive solo nel PROPRIO oggetto: l'array viene soltanto letto, così
+## nessun thread modifica una struttura condivisa.
+class _Slot:
+	extends RefCounted
+	var value: int = 0
+
+
+class _TimeQuery:
+	extends RefCounted
+	var paths: PackedStringArray = PackedStringArray()
+	var slots: Array[_Slot] = []
+
+	func query(i: int) -> void:
+		slots[i].value = FileAccess.get_modified_time(paths[i])
 
 
 ## Estrae un archivio .osk (zip) in dest. progress(done, total) viene chiamato dopo ogni file
