@@ -30,7 +30,10 @@ extends Ruleset
 
 ## Per ogni colonna, gli indici degli oggetti in ordine di tempo.
 var _by_column: Array[PackedInt32Array] = []
-## Posizione (nella colonna) del primo oggetto non ancora concluso.
+## Per ogni colonna, i tempi di inizio degli stessi oggetti (per la ricerca binaria in on_seek).
+var _col_times: Array[PackedInt32Array] = []
+## Cursore monotono per colonna: posizione (nella colonna) del primo oggetto non ancora concluso.
+## Durante la partita avanza soltanto; torna indietro solo con on_seek().
 var _next: PackedInt32Array = PackedInt32Array()
 ## Oggetto tenuto in ogni colonna (-1 se nessuno).
 var _holding: PackedInt32Array = PackedInt32Array()
@@ -54,10 +57,14 @@ func setup(b: BeatmapData, s: PlaySettings) -> void:
 	_classic = settings.scoring_mode == PlaySettings.ScoringMode.CLASSIC
 	var keys: int = b.key_count()
 	_by_column.clear()
+	_col_times.clear()
 	for c in keys:
 		_by_column.append(PackedInt32Array())
+		_col_times.append(PackedInt32Array())
 	for o in b.hit_objects:
-		_by_column[clampi(o.column, 0, keys - 1)].append(o.index)
+		var col: int = clampi(o.column, 0, keys - 1)
+		_by_column[col].append(o.index)
+		_col_times[col].append(o.time_ms)
 	_next.resize(keys)
 	_next.fill(0)
 	_holding.resize(keys)
@@ -104,10 +111,27 @@ func judgeable_count() -> int:
 
 
 func is_finished() -> bool:
-	for d in _done:
-		if d == 0:
-			return false
-	return true
+	return _finished_count >= _done.size()
+
+
+func on_seek(time_ms: float) -> void:
+	var first: int = first_index_at(time_ms)
+	_holding.fill(-1)
+	for i in _done.size():
+		var skipped: bool = i < first
+		_done[i] = 1 if skipped else 0
+		_head_done[i] = 1 if skipped else 0
+		_broken[i] = 0
+		_break_emitted[i] = 0
+		_head_judgement[i] = Judgement.Type.NONE
+		_head_offset[i] = 0.0
+		states[i] = ObjectState.HIT if skipped else ObjectState.PENDING
+	_finished_count = first
+	# Gli oggetti sono ordinati per tempo anche dentro ogni colonna: il primo da giudicare
+	# della colonna è il primo che inizia a time_ms o dopo.
+	var start: int = ceili(time_ms)
+	for c in _next.size():
+		_next[c] = _col_times[c].bsearch(start, true)
 
 
 func press(lane: int, time_ms: float) -> void:
@@ -320,6 +344,8 @@ func _tail_late_limit() -> float:
 
 ## Emette il giudizio finale di un oggetto e lo segna come concluso.
 func _finish(idx: int, j: Judgement.Type, offset: float, time_ms: float, lane: int, tail: bool) -> void:
+	if _done[idx] == 0:
+		_finished_count += 1
 	_done[idx] = 1
 	states[idx] = ObjectState.MISSED if j == Judgement.Type.MISS else ObjectState.HIT
 	var real_offset: float = offset / _rate() if (j != Judgement.Type.MISS and not is_nan(offset)) else NAN

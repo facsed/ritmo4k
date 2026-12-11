@@ -29,10 +29,14 @@ const SIMULTANEOUS_MS := 3.0
 ## Cooldown della girandola dopo un colpo dello stesso colore (issue ppy/osu #24780).
 const SWELL_SAME_COLOUR_COOLDOWN := 30.0
 
-## Indici degli oggetti per tipo, in ordine di tempo.
+## Indici degli oggetti per tipo, in ordine di tempo, e i loro tempi di inizio (per on_seek).
 var _hits: PackedInt32Array = PackedInt32Array()
 var _rolls: PackedInt32Array = PackedInt32Array()
 var _swells: PackedInt32Array = PackedInt32Array()
+var _hit_times: PackedInt32Array = PackedInt32Array()
+var _roll_times: PackedInt32Array = PackedInt32Array()
+var _swell_times: PackedInt32Array = PackedInt32Array()
+## Cursori monotoni: primo oggetto del tipo non ancora concluso (tornano indietro solo con on_seek).
 var _hit_cursor: int = 0
 var _roll_cursor: int = 0
 var _swell_cursor: int = 0
@@ -40,9 +44,20 @@ var _swell_cursor: int = 0
 var _done: PackedByteArray = PackedByteArray()
 ## Rulli: prossimo tick da giudicare; girandole: colpi contati.
 var _progress: PackedInt32Array = PackedInt32Array()
+## Rulli: metà della distanza tra i tick (finestra di ogni tick), calcolata una volta in setup:
+## tick_spacing() cerca il timing point rosso scorrendo la lista, troppo per farlo a ogni frame.
+var _roll_half: PackedFloat32Array = PackedFloat32Array()
 
-## Input in attesa di elaborazione: [time_ms, lane].
-var _pending: Array = []
+## Input in attesa di elaborazione: tempi e corsie in due array "Packed" riusati.
+## _pending_n = quanti sono validi (gli array crescono ma non si accorciano mai:
+## così durante la partita non si alloca memoria a ogni colpo).
+var _pending_t: PackedFloat64Array = PackedFloat64Array()
+var _pending_lane: PackedInt32Array = PackedInt32Array()
+var _pending_n: int = 0
+## Copia di lavoro degli input del frame (riusata), ordinata per tempo, e segni "già usato".
+var _batch_t: PackedFloat64Array = PackedFloat64Array()
+var _batch_lane: PackedInt32Array = PackedInt32Array()
+var _batch_used: PackedByteArray = PackedByteArray()
 
 ## Nota grande colpita in attesa del secondo colpo.
 var _big_idx: int = -1
@@ -66,11 +81,23 @@ func setup(b: BeatmapData, s: PlaySettings) -> void:
 	_hits.clear()
 	_rolls.clear()
 	_swells.clear()
+	_hit_times.clear()
+	_roll_times.clear()
+	_swell_times.clear()
+	_roll_half.resize(b.hit_objects.size())
+	_roll_half.fill(0.0)
 	for o in b.hit_objects:
 		match o.kind:
-			HitObjectData.Kind.TAIKO_HIT: _hits.append(o.index)
-			HitObjectData.Kind.DRUMROLL: _rolls.append(o.index)
-			HitObjectData.Kind.SWELL: _swells.append(o.index)
+			HitObjectData.Kind.TAIKO_HIT:
+				_hits.append(o.index)
+				_hit_times.append(o.time_ms)
+			HitObjectData.Kind.DRUMROLL:
+				_rolls.append(o.index)
+				_roll_times.append(o.time_ms)
+				_roll_half[o.index] = tick_spacing(o.index) / 2.0
+			HitObjectData.Kind.SWELL:
+				_swells.append(o.index)
+				_swell_times.append(o.time_ms)
 	_hit_cursor = 0
 	_roll_cursor = 0
 	_swell_cursor = 0
@@ -78,7 +105,7 @@ func setup(b: BeatmapData, s: PlaySettings) -> void:
 	_done.fill(0)
 	_progress.resize(b.hit_objects.size())
 	_progress.fill(0)
-	_pending.clear()
+	_pending_n = 0
 	_big_idx = -1
 	_swell_last_kat = -1
 	_swell_cooldown_until = -INF
@@ -89,18 +116,41 @@ func judgeable_count() -> int:
 
 
 func is_finished() -> bool:
-	if _big_idx >= 0 or not _pending.is_empty():
+	if _big_idx >= 0 or _pending_n > 0:
 		return false
-	for d in _done:
-		if d == 0:
-			return false
-	return true
+	return _finished_count >= _done.size()
+
+
+func on_seek(time_ms: float) -> void:
+	var first: int = first_index_at(time_ms)
+	for i in _done.size():
+		var skipped: bool = i < first
+		_done[i] = 1 if skipped else 0
+		_progress[i] = 0
+		states[i] = ObjectState.HIT if skipped else ObjectState.PENDING
+	_finished_count = first
+	var start: int = ceili(time_ms)
+	_hit_cursor = _hit_times.bsearch(start, true)
+	_roll_cursor = _roll_times.bsearch(start, true)
+	_swell_cursor = _swell_times.bsearch(start, true)
+	_pending_n = 0
+	_big_idx = -1
+	_swell_last_kat = -1
+	_swell_cooldown_until = -INF
+	_swell_ticked_this_frame = false
 
 
 func press(lane: int, time_ms: float) -> void:
 	if lane < 0 or lane > 3:
 		return
-	_pending.append([time_ms, lane])
+	if _pending_n >= _pending_t.size():
+		# cresce raramente (a raddoppi): dopo i primi frame non alloca più
+		var cap: int = maxi(8, _pending_t.size() * 2)
+		_pending_t.resize(cap)
+		_pending_lane.resize(cap)
+	_pending_t[_pending_n] = time_ms
+	_pending_lane[_pending_n] = lane
+	_pending_n += 1
 
 
 func release(_lane: int, _time_ms: float) -> void:
@@ -169,34 +219,48 @@ func autoplay_frames() -> Array:
 # ------------------------------------------------------------------ elaborazione input
 
 func _process_pending() -> void:
-	if _pending.is_empty():
+	if _pending_n == 0:
 		return
-	var batch: Array = _pending
-	_pending = []
-	batch.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	# Copio gli input del frame nella copia di lavoro e svuoto la coda PRIMA di elaborarli:
+	# se un giudizio facesse arrivare nuovi input (segnali), finirebbero nel frame successivo.
+	var n: int = _pending_n
+	if _batch_t.size() < n:
+		_batch_t.resize(_pending_t.size())
+		_batch_lane.resize(_pending_t.size())
+		_batch_used.resize(_pending_t.size())
+	for i in n:
+		# ordinamento per inserimento (pochi elementi, stabile: a parità di tempo resta l'ordine di arrivo)
+		var t_new: float = _pending_t[i]
+		var lane_new: int = _pending_lane[i]
+		var k: int = i
+		while k > 0 and _batch_t[k - 1] > t_new:
+			_batch_t[k] = _batch_t[k - 1]
+			_batch_lane[k] = _batch_lane[k - 1]
+			k -= 1
+		_batch_t[k] = t_new
+		_batch_lane[k] = lane_new
+		_batch_used[i] = 0
+	_pending_n = 0
 	_swell_ticked_this_frame = false
-	var used: Array[bool] = []
-	used.resize(batch.size())
-	used.fill(false)
-	for i in batch.size():
-		if used[i]:
+	for i in n:
+		if _batch_used[i] == 1:
 			continue
-		var t: float = batch[i][0]
-		var lane: int = batch[i][1]
+		var t: float = _batch_t[i]
+		var lane: int = _batch_lane[i]
 		# Centro e bordo insieme: cerco un colpo dell'altro colore praticamente contemporaneo.
 		var conflict: int = -1
-		for k in range(i + 1, batch.size()):
-			if batch[k][0] - t > SIMULTANEOUS_MS:
+		for k in range(i + 1, n):
+			if _batch_t[k] - t > SIMULTANEOUS_MS:
 				break
-			if not used[k] and lane_is_kat(batch[k][1]) != lane_is_kat(lane):
+			if _batch_used[k] == 0 and lane_is_kat(_batch_lane[k]) != lane_is_kat(lane):
 				conflict = k
 				break
 		if conflict >= 0 and _conflict_miss(t):
-			used[conflict] = true
+			_batch_used[conflict] = 1
 			# anche le altre pressioni contemporanee sono assorbite dal MISS
-			for k in range(i + 1, batch.size()):
-				if batch[k][0] - t <= SIMULTANEOUS_MS:
-					used[k] = true
+			for k in range(i + 1, n):
+				if _batch_t[k] - t <= SIMULTANEOUS_MS:
+					_batch_used[k] = 1
 			continue
 		_handle_press(t, lane)
 
@@ -252,7 +316,7 @@ func _handle_press(t: float, lane: int) -> void:
 		return
 	if o.is_big:
 		# aspetto il secondo colpo prima di emettere il giudizio
-		_done[idx] = 1
+		_set_done(idx)
 		states[idx] = ObjectState.HIT
 		_big_idx = idx
 		_big_time = t
@@ -281,7 +345,7 @@ func _swell_press(sw: int, kat: bool, t: float, lane: int) -> void:
 	states[sw] = ObjectState.HOLDING
 	_emit(HitEvent.make(sw, Judgement.Type.TICK_HIT, NAN, t, lane))
 	if _progress[sw] >= o.required_hits:
-		_done[sw] = 1
+		_set_done(sw)
 		states[sw] = ObjectState.HIT
 		_emit(HitEvent.make(sw, Judgement.Type.TICK_HIT, NAN, t, lane, true))
 		_swell_last_kat = -1
@@ -295,7 +359,7 @@ func _roll_press(t: float, lane: int) -> bool:
 		if _done[idx] == 1:
 			continue
 		var o: HitObjectData = beatmap.hit_objects[idx]
-		var half: float = tick_spacing(idx) / 2.0
+		var half: float = _roll_half[idx]
 		if t < o.time_ms - half:
 			return false
 		var p: int = _progress[idx]
@@ -304,7 +368,7 @@ func _roll_press(t: float, lane: int) -> bool:
 			states[idx] = ObjectState.HOLDING
 			_emit(HitEvent.make(idx, Judgement.Type.TICK_HIT, NAN, t, lane))
 			if _progress[idx] >= o.ticks_ms.size():
-				_done[idx] = 1
+				_set_done(idx)
 				states[idx] = ObjectState.HIT
 				_advance_rolls()
 			return true
@@ -337,12 +401,12 @@ func _expire(t: float) -> void:
 		if t < ro.time_ms:
 			break
 		states[ridx] = ObjectState.HOLDING
-		var half: float = tick_spacing(ridx) / 2.0
+		var half: float = _roll_half[ridx]
 		while _progress[ridx] < ro.ticks_ms.size() and t - ro.ticks_ms[_progress[ridx]] > half:
 			_emit(HitEvent.make(ridx, Judgement.Type.TICK_MISS, NAN, ro.ticks_ms[_progress[ridx]] + half, -1))
 			_progress[ridx] += 1
 		if _progress[ridx] >= ro.ticks_ms.size() and t >= ro.end_time_ms:
-			_done[ridx] = 1
+			_set_done(ridx)
 			states[ridx] = ObjectState.HIT
 	_advance_rolls()
 	for k in range(_swell_cursor, _swells.size()):
@@ -354,7 +418,7 @@ func _expire(t: float) -> void:
 			break
 		states[sidx] = ObjectState.HOLDING
 		if t >= so.end_time_ms:
-			_done[sidx] = 1
+			_set_done(sidx)
 			states[sidx] = ObjectState.MISSED
 			_emit(HitEvent.make(sidx, Judgement.Type.TICK_MISS, NAN, so.end_time_ms, -1, true))
 			_swell_last_kat = -1
@@ -380,7 +444,7 @@ func _next_hit() -> int:
 
 
 func _finish_hit(idx: int, j: Judgement.Type, offset: float, t: float, lane: int, strong: bool) -> void:
-	_done[idx] = 1
+	_set_done(idx)
 	states[idx] = ObjectState.MISSED if j == Judgement.Type.MISS else ObjectState.HIT
 	var e := HitEvent.make(idx, j, offset / _rate() if not is_nan(offset) else NAN, t, lane)
 	e.is_strong = strong
@@ -400,6 +464,13 @@ func _emit_big(strong: bool) -> void:
 	var e := HitEvent.make(idx, _big_judgement, _big_offset / _rate(), _big_time, _big_lane)
 	e.is_strong = strong
 	_emit(e)
+
+
+## Segna un oggetto come concluso (una volta sola) e aggiorna il contatore di is_finished().
+func _set_done(idx: int) -> void:
+	if _done[idx] == 0:
+		_finished_count += 1
+		_done[idx] = 1
 
 
 func _advance_hits() -> void:

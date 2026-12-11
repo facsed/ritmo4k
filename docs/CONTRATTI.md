@@ -13,7 +13,7 @@ cambiare l'implementazione, non la firma. Se una firma va cambiata, scrivilo nel
 - App in **orizzontale** (1280×720 di riferimento, stretch `canvas_items`/`expand`). Il layout 4K
   "portrait" ruota lo schermo durante la partita sui dispositivi mobili.
 - Mappe incluse nel gioco: `res://songs/<cartella>/`. Importate dall'utente: `user://songs/`.
-  Skin: `user://skins/<nome>/`. Cache libreria: `user://library_cache.json`. Punteggi: `user://scores.json`.
+  Skin: `user://skins/<nome>/`. Cache libreria: `user://library_cache.bin`. Punteggi: `user://scores_index.json` + `user://replays/<id>.r4k`.
 
 ## Modelli congelati (`src/core/models/`, proprietario Orchestrator)
 | Classe | Ruolo |
@@ -221,3 +221,43 @@ hit_position, `raw["_ln_meta"]`, `raw["_hd"]`, `texture(key)`, …) restano vali
 `user://skin_cache/<nome>_<md5 8>_v1/`: `manifest.json` (schema 1, firma = nomi dei file + skin.ini,
 date di modifica delle immagini usate, opzioni) + `page_N.bin` ("R4KA": formato, mipmap, dati zstd).
 Cambiare schema, opzioni o file della skin ricompila; una cache rovinata viene ricompilata.
+## Wave 1 – Prestazioni (stream D, branch `v03/perf`)
+Aggiunte compatibili: nessuna firma congelata è cambiata. Numeri misurati in `tests/unit/perf/*` (stampano `[bench]`).
+
+### Finestre attive dei ruleset (per i playfield della Wave 2)
+Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tiene due indici compatti
+(inizi, e massimo prefisso delle fini) costruiti in `setup()`.
+- `Ruleset.get_visible_range(t_from_ms, t_to_ms) -> Vector2i`: `range(r.x, r.y)` sugli indici di
+  `hit_objects` di tutti gli oggetti che iniziano entro `t_to` e finiscono da `t_from` in poi.
+  Intervallo **conservativo**: dopo una nota lunga può includere qualche oggetto breve già finito
+  (il playfield lo salta guardando `max(time_ms, end_time_ms) < t_from`). Due `bsearch`, zero allocazioni:
+  si chiama a ogni frame con i tempi della finestra visibile (scala della mappa, come `states`).
+- `Ruleset.first_index_at(t_ms) -> int`: primo oggetto con `time_ms >= t` (`hit_objects.size()` se nessuno).
+- `Ruleset.on_seek(t_ms)`: riparte da `t` senza ricreare il ruleset (pratica A-B): oggetti con inizio `< t`
+  saltati (stato `HIT`, nessun evento, contano come conclusi), gli altri tornano `PENDING`; cursori per
+  colonna/tipo riposizionati con `bsearch`; note tenute e input in attesa azzerati; `events` non viene
+  svuotato (ScoreProcessor/HealthProcessor nuovi se servono statistiche nuove). Costo O(N): solo al seek.
+  Il playfield dopo un seek deve riposizionare anche i SUOI cursori (oggi `ManiaPlayfield._first` avanza soltanto).
+- `is_finished()` ora è O(1) (contatore); prima scorreva tutti gli stati a ogni frame.
+
+### Punteggi (`src/runtime/score_storage.gd`, usato da `Game`)
+- File: `user://scores_index.json` (JSON Lines: intestazione + una riga leggera per partita) e
+  `user://replays/<id>.r4k` (eventi in colonne, `open_compressed` ZSTD, MD5 in coda). Scrittura atomica
+  `.tmp` + rinomina; il vecchio `user://scores.json` si migra da solo e diventa `scores.json.bak`.
+- `Game.save_result(r)` e `Game.best_scores(path, limit)` invariati. I `PlayResult` di `best_scores`
+  hanno `hit_events` **vuoto** e il meta `"score_id"`: gli eventi si chiedono con
+  **`Game.load_events(r) -> Array[HitEvent]`** (in memoria se ci sono, altrimenti dal replay).
+- `Game.scores: ScoreStorage` (indice caricato in background in `Game._ready`, file scritti in background).
+
+### Libreria
+- Cache ora binaria: `user://library_cache.bin` (la vecchia `library_cache.json` viene letta una volta).
+- Scansione incrementale: cache del contenuto delle cartelle + confronto `modified_time` e dimensione
+  (dimensione nel meta `"file_size"` di `BeatmapInfo`, `Library.SIZE_META`).
+- `Library.search_all(query, keep_order=true) -> Array[BeatmapInfo]` e statica
+  `BeatmapLibrary.search(infos, query, keep_order, targets)`: ricerca esatta per parole e, se non trova
+  nulla, `FuzzySearch` di Godot 4.8 (tollera i refusi). Song Select oggi usa ancora `SongListLogic.matches`.
+- `Library.last_cache_load_ms`: tempo di lettura della cache all'avvio (per l'overlay prestazioni).
+
+### HUD
+- `GameHud.set_values()` va chiamata a ogni frame come prima: confronta valori quantizzati e non fa
+  nulla se non cambia niente di visibile. `HitErrorBar` si ridisegna solo mentre le tacche sfumano.
