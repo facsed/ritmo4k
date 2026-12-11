@@ -64,6 +64,11 @@ func _corrente() -> void:
 			notes.append([t, c, -1])
 		prev = cols[0]
 	b += 32
+	# ripresa: trilli su due colonne alternate (4 battute), per arrivare oltre i 30 s
+	for i in 4 * 16:
+		var pair: Array = [0, 3] if (i / 16) % 2 == 0 else [1, 2]
+		notes.append([t0 + b * beat + i * q, pair[i % 2], -1])
+	b += 16
 	# chiusura: stream veloce e quad finale
 	for i in 16:
 		notes.append([t0 + b * beat + i * q, [0, 2, 1, 3][i % 4], -1])
@@ -129,6 +134,11 @@ func _tenute() -> void:
 	notes.append([ts, 0, ts + 16 * beat - beat / 2.0])
 	for i in 64:
 		notes.append([ts + i * beat / 4.0, [1, 2, 3, 2][i % 4], -1])
+	bar += 4
+	# 4b) scala di LN a 1/2 beat che si accavallano su tutte le colonne (4 battute)
+	for i in 32:
+		var t: float = t0 + bar * 4 * beat + i * beat / 2.0
+		notes.append([t, i % 4, t + beat * 1.25])
 	bar += 4
 	# 5) accordo finale di 4 LN
 	var tf: float = t0 + bar * 4 * beat
@@ -197,6 +207,13 @@ func _tamburo() -> void:
 	objs.append({"kind": "hit", "t": t0 + beat_i * beat, "kat": false, "big": true})
 	beat_i += 2.0
 	var kiai_end: float = t0 + beat_i * beat
+	# dopo il Kiai: crome con gruppi di colore (4 battute) e un rullo piccolo di 2 beat
+	var p3: String = "ddkdkkdk"
+	for i in 32:
+		objs.append({"kind": "hit", "t": t0 + (beat_i + i * 0.5) * beat, "kat": p3[i % p3.length()] == "k", "big": false})
+	beat_i += 16.0
+	objs.append({"kind": "roll", "t": t0 + beat_i * beat, "beats": 2.0, "big": false, "sv": 1.0})
+	beat_i += 3.0
 	# finale: girandola corta e due note grandi
 	objs.append({"kind": "swell", "t": t0 + beat_i * beat, "end": t0 + (beat_i + 2.0) * beat})
 	beat_i += 3.0

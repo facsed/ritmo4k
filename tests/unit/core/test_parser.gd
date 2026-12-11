@@ -127,7 +127,7 @@ func test_mappe_di_riferimento() -> void:
 			continue
 		assert_eq(OsuParser.last_skipped_lines, 0, path)
 		assert_true(b.hit_objects.size() > 50, path)
-		assert_true(b.duration_ms() >= 25000 and b.duration_ms() <= 65000, "durata 30-60 s circa: " + path)
+		assert_true(b.duration_ms() >= 30000 and b.duration_ms() <= 60000, "durata 30-60 s: " + path)
 		assert_true(FileAccess.file_exists(b.audio_path()), "audio presente: " + path)
 
 
