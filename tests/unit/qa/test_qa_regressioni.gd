@@ -2,6 +2,53 @@
 extends TestCase
 
 
+## L'offset audio è in ms reali: a rate 1,5 sposta il tempo della mappa di offset × 1,5.
+func test_offset_audio_scala_col_rate() -> void:
+	var c := SongClock.new()
+	c.set_rate(1.5)
+	c.audio_offset_ms = 20.0
+	c.start(1000.0, false)
+	c.pause()  # orologio congelato: il valore non cambia più
+	assert_almost(c.time_ms(), 1000.0 - 30.0, 2.0, "offset 20 ms reali = 30 ms di mappa a 1,5×")
+	c.set_rate(1.0)
+	c.start(1000.0, false)
+	c.pause()
+	assert_almost(c.time_ms(), 1000.0 - 20.0, 2.0, "a 1,0× l'offset resta 20 ms")
+	_free_clock(c)
+
+
+## Offset visivo: negativo = note mostrate prima (tempo di disegno più avanti), scalato col rate.
+func test_offset_visivo_segno_e_rate() -> void:
+	assert_almost(ScrollMapper.visual_time(1000.0, -20.0, 1.0), 1020.0, 0.001, "note 20 ms prima")
+	assert_almost(ScrollMapper.visual_time(1000.0, -20.0, 1.5), 1030.0, 0.001, "a 1,5× vale 30 ms di mappa")
+	assert_almost(ScrollMapper.visual_time(1000.0, 0.0, 2.0), 1000.0, 0.001)
+
+
+## Calibrazione: reazione visiva in ritardo di 20 ms -> offset visivo -20 -> note disegnate
+## 20 ms prima, così il tocco "in ritardo" cade sulla nota.
+func test_segni_calibrazione_coerenti() -> void:
+	var errs := PackedFloat64Array()
+	for i in 12:
+		errs.append(20.0)
+	var a: Dictionary = CalibrationMath.analyze(errs)
+	var vis: float = CalibrationMath.visual_offset_from(a)
+	assert_almost(vis, -20.0, 0.001)
+	# la nota a t=1000 arriva sulla linea quando il tempo di disegno vale 1000, cioè a t=980:
+	# il giocatore la vede e tocca 20 ms dopo, a t=1000 = in perfetto orario.
+	assert_almost(ScrollMapper.visual_time(980.0, vis, 1.0), 1000.0, 0.001)
+	# audio: tocchi 30 ms in ritardo -> offset audio +30 -> il tempo del gioco "arretra" di 30
+	var aerr := PackedFloat64Array()
+	for i in 12:
+		aerr.append(30.0)
+	var audio: float = CalibrationMath.audio_offset_from(CalibrationMath.analyze(aerr))
+	var c := SongClock.new()
+	c.audio_offset_ms = audio
+	c.start(1030.0, false)  # il tocco arriva quando l'audio è a 1030 (30 ms dopo la nota a 1000)
+	c.pause()
+	assert_almost(c.time_ms(), 1000.0, 2.0, "il tocco tardivo viene giudicato in orario")
+	_free_clock(c)
+
+
 ## Tamburo: con più effetti vivi la scritta del giudizio è solo quella del più recente.
 func test_tamburo_una_sola_scritta_giudizio() -> void:
 	var fx := PackedInt64Array([0, 0, 0, 0, 0, 0])
@@ -13,3 +60,8 @@ func test_tamburo_una_sola_scritta_giudizio() -> void:
 	fx[2] = now - TaikoPlayfield.EFFECT_USEC - 1
 	assert_eq(TaikoPlayfield.label_effect_index(fx, now), 1, "gli effetti scaduti non contano")
 
+
+## SongClock fuori dall'albero: il player interno non è ancora suo figlio, va liberato a mano.
+func _free_clock(c: SongClock) -> void:
+	c._player.free()
+	c.free()

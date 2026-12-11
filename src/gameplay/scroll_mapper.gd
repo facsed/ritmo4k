@@ -21,6 +21,12 @@ var _seg_pos := PackedFloat64Array()
 var _seg_mult := PackedFloat64Array()
 
 
+## Tempo (scala mappa) usato per disegnare le note. L'offset visivo è in ms reali
+## (calibrazione: negativo = note mostrate prima), quindi nella scala della mappa vale offset × rate.
+static func visual_time(t: float, visual_offset_ms: float, rate: float) -> float:
+	return t - visual_offset_ms * rate
+
+
 ## Mapper 4K per la mappa b. constant_speed = true ignora gli SV.
 static func for_mania(b: BeatmapData, constant_speed: bool = false) -> ScrollMapper:
 	var m := ScrollMapper.new()

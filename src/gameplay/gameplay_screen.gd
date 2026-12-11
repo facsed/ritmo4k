@@ -388,7 +388,7 @@ func _process(_delta: float) -> void:
 
 
 func _draw_frame(t: float) -> void:
-	var vt: float = t - Settings.visual_offset_ms
+	var vt: float = ScrollMapper.visual_time(t, Settings.visual_offset_ms, _rate)
 	for l in 4:
 		_pressed[l] = _router.is_lane_down(l) if not _autoplay else _pressed[l]
 	if _is_taiko:
