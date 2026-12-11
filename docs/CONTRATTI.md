@@ -174,3 +174,50 @@ Funzioni: `offset_config()`, `store_offset_config(c, key="offsets")`, `device_au
   all'uscita), riquadro in sovraimpressione.
 - `ImmediateInputMode` (src/runtime/immediate_input_mode.gd): `engage()`/`release()` di
   `Input.use_accumulated_input = false`; `TouchInputRouter` lo usa in `_enter_tree`/`_exit_tree`.
+## Wave 1 – Skin (agente Skin, branch `v03/skin`)
+
+Perimetro: `src/runtime/skin_loader.gd`, `src/core/skin/`, `src/runtime/skin/`, campi AGGIUNTI a
+`src/core/models/skin_config.gd`, `tests/unit/skin/`. I campi storici di `SkinConfig` (column_width,
+hit_position, `raw["_ln_meta"]`, `raw["_hd"]`, `texture(key)`, …) restano validi per i playfield attuali.
+
+### API pubblica di SkinLoader (invariata + aggiunte)
+- Invariate: `builtin()`, `load_by_name(name)`, `load_skin_dir(dir)`, `list_skins()`, `import_osk(path)`.
+  `load_by_name`/`load_skin_dir` passano dalla cache su disco.
+- Nuove: `import_osk_async(path, root = SKINS_ROOT) -> SkinJob`, `load_by_name_async(name)`,
+  `load_skin_dir_async(dir)`. `SkinJob` ha i segnali `progress(done, total, phase)`,
+  `completed(skin_name, ok)`, `loaded(skin: SkinConfig)`; lavora su un Thread, carica sulla GPU una
+  pagina per frame sul thread principale; `wait()` lo completa in modo sincrono (test, strumenti).
+- `SkinLoader.build_options: SkinBuildOptions` (null = `SkinBuildOptions.for_platform()`):
+  `compression` (AUTO/NONE/ETC2/ASTC; AUTO = nessuna su PC, ETC2 su mobile), `high_fidelity`
+  (forza non compresso), `mipmaps`, `page_size` 2048, `extrude` 2, `max_ln_height` 2048,
+  `vram_budget_mb`. `SkinLoader.last_stats` riporta i tempi dell'ultima apertura.
+
+### Struttura per il rendering (Wave 2)
+- `SkinConfig.spec: SkinSpec` — skin.ini interpretato con i default per versione:
+  `spec.version`, `spec.colours`, `spec.combo_colours`, `spec.mania: ManiaSkinSpec` (tutte le chiavi
+  [Mania] Keys: 4), `spec.taiko: TaikoSkinSpec` (colori Don/Kat, posizioni del tamburo, tinta rullo).
+- `SkinConfig.manifest: SkinManifest`, `SkinConfig.pages: Array[Texture2D]` (pagine atlas, gruppi
+  "mania" e "taiko" separati), `SkinConfig.frames` (chiave -> Array di AtlasTexture).
+- `SkinConfig.element(key) -> SkinElement`: `frames: Array[SkinFrame]`, `frame_ms`, `mode`
+  (STATIC, LOOP, ONCE, HOLD_LOOP, BEAT, VARIANTS), `frame_index_at(elapsed_ms)`,
+  `frame_for_step(step)` (BEAT/VARIANTS), `is_finished(ms)`, `source_name`, `fallback_level`.
+- `SkinFrame`: `page`, `region` (Rect2i nella pagina), `offset` (pixel trasparenti tolti in alto a
+  sinistra), `source_size` (dimensione del file originale), `texel_scale` (0,5 per @2x),
+  `logical_size()` (dimensione in pixel SD), `percy` ({cut_px, orig_w, orig_h, y_scale} per i corpi LN).
+- Comodità: `texture(key)` (AtlasTexture con margin = stessa dimensione dell'originale),
+  `frame_texture(key, i)`, `animated_texture(key, elapsed_ms)`, `frame_region(key, i)` →
+  {texture, region, frame} per `draw_texture_rect_region`, `resolve_key([chiavi])` (catena di ripiego;
+  "" = disegno procedurale), `frame_count(key)`. Elenco delle chiavi nel commento di `skin_config.gd`.
+- Layout puri (in `src/core/skin/`): `ManiaLayout.compute(spec, size, manifest.sd_sizes(), center,
+  width_scale, upscroll_mode)` → colonne, quote (hit/light/score/combo), `px_per_sd` e `items:
+  Array[SkinDrawItem]` statici ordinati per z, più `note_item`, `tail_item`, `body_item`,
+  `body_style`, `body_tile_height`, `key_item`. `TaikoLayout.compute(spec, lane_rect, sizes)` →
+  `note_items` (base tinta + overlay bianco), `roll_items`, `barline_item`, `explosion_item`,
+  `overlay_frame(combo, t, beat_ms)`.
+- Spazi: skin.ini in unità 480 (`px_per_unit = altezza/480`); sprite in pixel SD per schermo alto 768
+  (`px_per_sd = altezza/768`); texel @2x = 0,5 SD. Tamburo: corsia = 200 unità SD.
+
+### Cache
+`user://skin_cache/<nome>_<md5 8>_v1/`: `manifest.json` (schema 1, firma = nomi dei file + skin.ini,
+date di modifica delle immagini usate, opzioni) + `page_N.bin` ("R4KA": formato, mipmap, dati zstd).
+Cambiare schema, opzioni o file della skin ricompila; una cache rovinata viene ricompilata.

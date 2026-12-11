@@ -39,10 +39,71 @@ var column_colours: Array[Color] = [Color("#00D4FF"), Color("#F1F5F9"), Color("#
 ## "taiko_drum_inner", "taiko_drum_outer", "taiko_barline", "taiko_hitcircle",
 ## "taiko_hitcircle_overlay", "taiko_bigcircle", "taiko_bigcircle_overlay",
 ## "taiko_roll_middle", "taiko_roll_end", "slider_score_point".
+## Aggiunte Wave 1: "stage_bottom", "stage_light", "taiko_glow", "taiko_hit0", "taiko_hit100",
+## "taiko_hit300", "taiko_hit100k", "taiko_hit300k", "taiko_hit300g", "taiko_flower_group",
+## "taiko_slider", "taiko_slider_fail", "spinner_warning", "spinner_circle",
+## "spinner_approachcircle", "approachcircle", "pippidon_idle", "pippidon_kiai",
+## "pippidon_fail", "pippidon_clear" (elenco completo: SkinSpec.element_defs()).
 var textures: Dictionary = {}
 
 ## Valori grezzi di skin.ini: sezione -> { chiave -> valore stringa } (per [Mania] la sezione è "Mania4").
 var raw: Dictionary = {}
+
+# --- Aggiunte Wave 1 (skin compilate in atlas). Vedi docs/CONTRATTI.md, "Wave 1 – Skin". ---
+
+## Specifica completa di skin.ini (tutte le chiavi, default per versione). null = skin integrata.
+var spec: SkinSpec = null
+## Indice della skin compilata: elementi, fotogrammi, regioni nelle pagine, metadati Percy.
+var manifest: SkinManifest = null
+## Pagine atlas caricate sulla GPU (indice = SkinFrame.page).
+var pages: Array[Texture2D] = []
+## Tutti i fotogrammi come AtlasTexture: chiave -> Array[Texture2D] (textures[key] = fotogramma 0).
+var frames: Dictionary = {}
+
+
+## Elemento compilato (fotogrammi, durata, modalità) o null se la skin non lo fornisce.
+func element(key: String) -> SkinElement:
+	return manifest.element(key) if manifest != null else null
+
+
+## Prima chiave disponibile fra quelle date (es. ["noteT0", "noteH0", "note0"]), "" se nessuna.
+func resolve_key(keys: Array) -> String:
+	for k in keys:
+		if has_texture(str(k)):
+			return str(k)
+	return ""
+
+
+func frame_count(key: String) -> int:
+	return (frames.get(key, []) as Array).size()
+
+
+## Fotogramma i (AtlasTexture) di un elemento, null se non c'è.
+func frame_texture(key: String, i: int) -> Texture2D:
+	var list: Array = frames.get(key, [])
+	if list.is_empty():
+		return null
+	return list[clampi(i, 0, list.size() - 1)] as Texture2D
+
+
+## Fotogramma da mostrare dopo elapsed_ms dall'inizio dell'animazione (regole in SkinElement).
+func animated_texture(key: String, elapsed_ms: float) -> Texture2D:
+	var e: SkinElement = element(key)
+	if e == null:
+		return texture(key)
+	return frame_texture(key, e.frame_index_at(elapsed_ms))
+
+
+## Pagina atlas e regione sorgente di un fotogramma, per draw_texture_rect_region senza
+## AtlasTexture: { "texture": Texture2D, "region": Rect2, "frame": SkinFrame } oppure {}.
+func frame_region(key: String, i: int = 0) -> Dictionary:
+	var e: SkinElement = element(key)
+	if e == null or e.frames.is_empty():
+		return {}
+	var f: SkinFrame = e.frames[clampi(i, 0, e.frames.size() - 1)]
+	if f.page < 0 or f.page >= pages.size():
+		return {}
+	return {"texture": pages[f.page], "region": Rect2(f.region), "frame": f}
 
 
 func texture(key: String) -> Texture2D:
