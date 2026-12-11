@@ -89,3 +89,12 @@ Prima di fare commit, mettete i vostri nomi nel repo:
 ..\strumenti\git\cmd\git.exe config user.name "Il tuo nome"
 ..\strumenti\git\cmd\git.exe config user.email "tua@email"
 ```
+
+## Versione 0.2 (eseguibile Windows)
+- Avvio: doppio clic su `build\windows\Ritmo4K.exe` (tieni `Ritmo4K.pck` nella stessa cartella).
+  L'exe è quello firmato di Godot, così Windows non lo blocca; il gioco vero è nel `.pck`.
+- Ricostruire l'eseguibile: `powershell -ExecutionPolicy Bypass -File scripts\build_windows.ps1`.
+- Test: `powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1`.
+- Tasti: 4K D F J K; Tamburo D F J K (bordo, centro, centro, bordo). Esc = pausa / indietro.
+- Mappe: importa file .osz dalla schermata Importa o trascinandoli sulla finestra.
+- Prova dei controlli touch su PC: Impostazioni → Gioco → "usa il mouse come un dito".
