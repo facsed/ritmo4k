@@ -36,6 +36,18 @@ window/vsync/vsync_mode=1
 [input_devices]
 
 pointing/emulate_touch_from_mouse=false
+buffering/agile_event_flushing=true
+
+[shader_globals]
+
+beat_pulse={
+"type": "float",
+"value": 0.0
+}
+kiai_amount={
+"type": "float",
+"value": 0.0
+}
 
 [physics]
 
