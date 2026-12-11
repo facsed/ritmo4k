@@ -1,7 +1,9 @@
-## Test del clock ibrido (ClockSmoother) con istanti sintetici in microsecondi.
+## Test del filtro dell'orologio (ClockSmoother) con istanti sintetici in microsecondi.
+## Le proprietà statistiche (bias, p99, deriva) sono in test_clock_filter_bias.gd.
 extends TestCase
 
 const MS := 1000  # microsecondi in un millisecondo
+const FRAME := 16_667  # un frame a 60 Hz in microsecondi
 
 
 func _running(t_ms: float = 0.0, rate: float = 1.0) -> ClockSmoother:
@@ -10,6 +12,15 @@ func _running(t_ms: float = 0.0, rate: float = 1.0) -> ClockSmoother:
 	c.unfreeze(0)
 	c.reset(t_ms, 0)
 	return c
+
+
+## Filtro già agganciato: 3 s di campioni perfetti a 60 Hz. Restituisce l'ultimo istante (usec).
+func _locked(c: ClockSmoother, rate: float = 1.0) -> int:
+	var now: int = 0
+	for i in 180:
+		now += FRAME
+		c.feed_audio(float(now) / 1000.0 * rate, now)
+	return now
 
 
 func test_parte_fermo_finche_non_si_avvia() -> void:
@@ -35,41 +46,124 @@ func test_cambio_rate_senza_salti() -> void:
 	assert_almost(c.time_at(1500 * MS), 2000.0, 0.001, "dopo il cambio avanza al doppio")
 
 
-func test_correzione_dolce_in_avanti() -> void:
+func test_aggancio_iniziale_media_dei_primi_campioni() -> void:
+	# Stima iniziale sbagliata di 20 ms: i primi campioni vengono mediati (peso 1/n), non
+	# corretti al 5%: dopo pochi frame la stima è già sull'audio.
 	var c := _running(0.0)
-	# a 100 ms l'audio dice 110: scarto +10, corregge del 10% (1 ms)
-	assert_true(c.feed_audio(110.0, 100 * MS))
-	assert_almost(c.time_at(100 * MS), 101.0, 0.001)
+	assert_true(c.is_acquiring())
+	var now: int = 0
+	for i in 10:
+		now += FRAME
+		c.feed_audio(float(now) / 1000.0 + 20.0, now)
+	assert_almost(c.predicted_at(now), float(now) / 1000.0 + 20.0, 0.01, "agganciato in 10 campioni")
 
 
-func test_correzione_dolce_all_indietro_e_monotonico() -> void:
+func test_correzione_simmetrica() -> void:
+	# Stesso scarto in avanti e all'indietro = stessa correzione (niente bias in anticipo).
+	var a := _running(0.0)
+	var b := _running(0.0)
+	var now: int = _locked(a)
+	_locked(b)
+	now += FRAME
+	var expected: float = float(now) / 1000.0
+	a.feed_audio(expected + 5.0, now)
+	b.feed_audio(expected - 5.0, now)
+	var up: float = a.predicted_at(now) - expected
+	var down: float = expected - b.predicted_at(now)
+	assert_true(up > 0.0, "corregge in avanti")
+	assert_almost(up, down, 0.0001, "correzione uguale nei due versi")
+
+
+func test_campione_decrescente_non_scartato() -> void:
 	var c := _running(0.0)
-	var prima: float = c.time_at(100 * MS)
-	# l'audio è 20 ms indietro: correzione del 5% (−1 ms) ma il tempo restituito non scende
-	c.feed_audio(80.0, 100 * MS)
-	assert_almost(c.predicted_at(100 * MS), 99.0, 0.001, "base corretta all'indietro")
-	assert_true(c.time_at(100 * MS) >= prima, "uscita monotonica")
-	assert_almost(c.time_at(110 * MS), 109.0, 0.001, "poi riprende ad avanzare normalmente")
+	var now: int = _locked(c)
+	now += FRAME
+	var expected: float = float(now) / 1000.0
+	assert_true(c.feed_audio(expected + 4.0, now))
+	var t1: float = c.predicted_at(now)
+	now += 1 * MS
+	# campione minore del precedente: il vecchio filtro lo buttava via, ora conta
+	assert_true(c.feed_audio(expected - 6.0, now), "campione accettato")
+	assert_true(c.predicted_at(now) < t1 + 1.0, "la stima scende (rispetto alla sola predizione)")
 
 
-func test_campione_vecchio_scartato() -> void:
+func test_uscita_monotona_dopo_correzione_indietro() -> void:
 	var c := _running(0.0)
-	assert_true(c.feed_audio(100.0, 100 * MS))
-	assert_false(c.feed_audio(95.0, 116 * MS), "campione minore del precedente: scartato")
-	assert_almost(c.time_at(116 * MS), 116.0, 0.001, "vince l'avanzamento interpolato")
+	var now: int = _locked(c)
+	var prima: float = c.time_at(now)
+	c.feed_audio(float(now) / 1000.0 - 8.0, now)  # audio indietro: la stima arretra un po'
+	assert_true(c.predicted_at(now) < prima, "la stima interna arretra")
+	assert_true(c.time_at(now) >= prima, "l'uscita no")
+	assert_true(c.time_at(now + 50 * MS) > prima, "poi riprende ad avanzare")
 
 
-func test_scarto_grande_riallinea_subito() -> void:
+func test_clipping_dei_picchi() -> void:
+	# Agganciato, un picco di +60 ms pesa come uno di +HUBER_DELTA_MS.
+	var a := _running(0.0)
+	var b := _running(0.0)
+	var now: int = _locked(a)
+	_locked(b)
+	now += FRAME
+	var expected: float = float(now) / 1000.0
+	a.feed_audio(expected + 60.0, now)
+	b.feed_audio(expected + ClockSmoother.HUBER_DELTA_MS, now)
+	assert_almost(a.predicted_at(now), b.predicted_at(now), 0.0001, "picco tagliato")
+	assert_true(a.predicted_at(now) - expected < 0.2, "il picco sposta l'orologio di pochissimo")
+
+
+## Campioni spostati di jump_ms per count frame. Restituisce l'ultimo istante.
+func _feed_jump(c: ClockSmoother, now: int, jump_ms: float, count: int) -> int:
+	for i in count:
+		now += FRAME
+		c.feed_audio(float(now) / 1000.0 + jump_ms, now)
+	return now
+
+
+func test_resync_oltre_100_ms() -> void:
 	var c := _running(0.0)
-	c.feed_audio(300.0, 100 * MS)
-	assert_almost(c.time_at(100 * MS), 300.0, 0.001, "oltre 80 ms si salta alla posizione audio")
+	var now: int = _locked(c)
+	now = _feed_jump(c, now, 300.0, ClockSmoother.RESYNC_CONFIRM)
+	assert_almost(c.time_at(now), float(now) / 1000.0 + 300.0, 0.001, "oltre 100 ms si salta alla posizione audio")
+	assert_eq(c.resync_count, 1)
 
 
-func test_soglia_di_salto_scala_col_rate() -> void:
+func test_un_solo_campione_lontano_non_fa_saltare() -> void:
+	# Jitter di 4σ + un picco = un campione a +110 ms: è rumore, non un salto vero.
+	var c := _running(0.0)
+	var now: int = _locked(c)
+	now = _feed_jump(c, now, 110.0, 1)
+	now = _feed_jump(c, now, 0.0, 1)
+	now = _feed_jump(c, now, -110.0, ClockSmoother.RESYNC_CONFIRM - 1)
+	assert_eq(c.resync_count, 0)
+	assert_almost(c.predicted_at(now), float(now) / 1000.0, 0.5, "orologio rimasto al suo posto")
+
+
+func test_resync_all_indietro_azzera_il_guardiano() -> void:
+	var c := _running(0.0)
+	var now: int = _locked(c)
+	c.time_at(now)
+	now = _feed_jump(c, now, -500.0, ClockSmoother.RESYNC_CONFIRM)  # seek esterno / dispositivo cambiato
+	assert_almost(c.time_at(now), float(now) / 1000.0 - 500.0, 0.001, "l'uscita può tornare indietro dopo un resync")
+
+
+func test_soglia_di_resync_scala_col_rate() -> void:
 	var c := _running(0.0, 2.0)
-	# 100 ms di scarto a rate 2: soglia 160 → correzione dolce, non salto
-	c.feed_audio(300.0, 100 * MS)
-	assert_almost(c.predicted_at(100 * MS), 210.0, 0.001)
+	var now: int = _locked(c, 2.0)
+	# 150 ms di scarto a rate 2: soglia 200 → nessun salto (correzione limitata dal clipping)
+	c.feed_audio(float(now) / 1000.0 * 2.0 + 150.0, now)
+	assert_eq(c.resync_count, 0)
+	assert_true(c.predicted_at(now) - float(now) / 500.0 < 1.0)
+
+
+func test_correzione_di_frequenza_limitata() -> void:
+	# Audio che corre del 5% (assurdo per un quarzo): la correzione si ferma a ±2000 ppm
+	# e lo scarto residuo lo gestiscono fase e resync.
+	var c := _running(0.0)
+	var now: int = 0
+	for i in 3000:
+		now += FRAME
+		c.feed_audio(float(now) / 1000.0 * 1.05, now)
+	assert_almost(c.frequency_correction_ppm(), ClockSmoother.MAX_FREQ_CORR * 1.0e6, 0.001)
 
 
 func test_pausa_e_ripresa() -> void:
