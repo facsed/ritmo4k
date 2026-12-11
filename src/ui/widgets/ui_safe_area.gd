@@ -9,7 +9,7 @@ var base_margin: float = UiTheme.PADDING
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_viewport().size_changed.connect(_update_margins)
 	_update_margins()
 

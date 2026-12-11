@@ -201,7 +201,7 @@ func _build_left(left: VBoxContainer) -> void:
 	Ui.expand(detail_row, true, true)
 	detail_col.add_child(detail_row)
 	_mania_slot = Ui.vbox(0)
-	_mania_slot.custom_minimum_size.x = 176
+	_mania_slot.custom_minimum_size.x = 150
 	detail_row.add_child(_mania_slot)
 
 	_preview_frame = PanelContainer.new()
@@ -268,37 +268,37 @@ func _build_right(right: VBoxContainer) -> void:
 	right.add_child(_list)
 
 	# Barra azioni: tutti pulsanti alti 64 px, comodi per i pollici.
-	var bar := Ui.hbox(8)
+	var bar := Ui.hbox(6)
 	right.add_child(bar)
 	_mods_button = Ui.button("MOD", func() -> void: _open_mods(), "", 64)
-	_mods_button.custom_minimum_size.x = 118
+	_mods_button.custom_minimum_size.x = 100
 	bar.add_child(_mods_button)
 	var minus := Ui.button("−", func() -> void: _change_rate(-1), "", 64)
-	minus.custom_minimum_size.x = 52
+	minus.custom_minimum_size.x = 48
 	minus.tooltip_text = "Rate −0,05"
 	bar.add_child(minus)
 	_rate_label = Ui.button("1,00×", func() -> void: _set_rate(1.0), "GhostButton", 64)
-	_rate_label.custom_minimum_size.x = 84
+	_rate_label.custom_minimum_size.x = 78
 	_rate_label.tooltip_text = "Rate della canzone (tocca per tornare a 1,00×)"
 	_rate_label.add_theme_font_override("font", UiTheme.mono_font())
 	bar.add_child(_rate_label)
 	var plus := Ui.button("+", func() -> void: _change_rate(1), "", 64)
-	plus.custom_minimum_size.x = 52
+	plus.custom_minimum_size.x = 48
 	plus.tooltip_text = "Rate +0,05"
 	bar.add_child(plus)
 	var skin := Ui.button("SKIN", _on_skin, "", 64)
-	skin.custom_minimum_size.x = 84
+	skin.custom_minimum_size.x = 76
 	bar.add_child(skin)
 	_practice_button = Ui.button("PRATICA", Callable(), "", 64)
 	_practice_button.toggle_mode = true
 	_practice_button.toggled.connect(_on_practice_toggled)
-	_practice_button.custom_minimum_size.x = 112
+	_practice_button.custom_minimum_size.x = 104
 	_practice_button.tooltip_text = "Modalità pratica: scegli la sezione A–B sul grafico"
 	bar.add_child(_practice_button)
 	_play_button = Ui.button("GIOCA", _on_play, "AccentButton", 64)
 	_play_button.add_theme_font_size_override("font_size", 22)
 	Ui.expand(_play_button)
-	_play_button.custom_minimum_size.x = 120
+	_play_button.custom_minimum_size.x = 96
 	bar.add_child(_play_button)
 
 
@@ -743,7 +743,7 @@ func _rebuild_mod_rows() -> void:
 		row.theme_type_variation = "ChipButton"
 		row.add_theme_stylebox_override("normal", UiTheme.box(Palette.SURFACE_CARD, Palette.BORDER, 1, 12))
 		var line := Ui.hbox(12)
-		line.set_anchors_preset(Control.PRESET_FULL_RECT)
+		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		line.offset_left = 12
 		line.offset_right = -12
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE

@@ -88,7 +88,7 @@ func _tile(title: String, subtitle: String, color: Color, on_press: Callable, pr
 	b.add_child(stripe)
 	var col := Ui.vbox(4)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	col.offset_left = 34
 	col.offset_right = -14
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -150,7 +150,7 @@ func _build_continue() -> void:
 		SongSelectScreen.preselect_path = info.osu_path
 		Router.goto(Router.SONG_SELECT))
 	var col := Ui.vbox(2)
-	col.set_anchors_preset(Control.PRESET_FULL_RECT)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	col.offset_left = 18
 	col.offset_right = -18
 	col.alignment = BoxContainer.ALIGNMENT_CENTER

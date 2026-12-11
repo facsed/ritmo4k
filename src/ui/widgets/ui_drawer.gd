@@ -19,14 +19,14 @@ var _tween: Tween
 
 func _init(title: String = "", width: float = 440.0) -> void:
 	panel_width = width
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	z_index = 20
 
 	_veil = ColorRect.new()
 	_veil.color = Color(0, 0, 0, 0.55)
-	_veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_veil.gui_input.connect(_on_veil_input)
 	add_child(_veil)
 

@@ -132,7 +132,7 @@ func _build() -> void:
 	_tap_area.gui_input.connect(_on_tap_input)
 	tap_card.add_child(_tap_area)
 	_pulse = PulseView.new()
-	_pulse.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pulse.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_pulse.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_tap_area.add_child(_pulse)
 	_counter = Ui.mono("", 22)

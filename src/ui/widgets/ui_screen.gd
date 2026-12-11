@@ -17,11 +17,11 @@ var _photo_path: String = ""
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = UiTheme.get_theme()
 	var bg := ColorRect.new()
 	bg.color = Palette.BG_CANVAS
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	_add_backdrop()
@@ -90,7 +90,8 @@ func _take_photo_later(frames: int) -> void:
 	for i in frames:
 		await get_tree().process_frame
 	_on_before_photo()
-	for i in 6:
+	# Abbastanza frame perché finiscano le animazioni (drawer, dissolvenze: 150 ms).
+	for i in 20:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	var img: Image = get_viewport().get_texture().get_image()

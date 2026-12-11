@@ -61,6 +61,8 @@ func _build() -> void:
 	get_window().files_dropped.connect(_on_files_dropped)
 	Library.scan_progress.connect(_on_scan_progress)
 	Library.scan_finished.connect(_on_scan_finished)
+	if Library.get_all().is_empty() and not Library.is_scanning():
+		_rescan()
 
 
 func _is_mobile() -> bool:

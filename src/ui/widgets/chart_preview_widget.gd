@@ -16,7 +16,7 @@ func _ready() -> void:
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_status = Ui.label("", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
-	_status.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.z_index = 2
@@ -41,7 +41,7 @@ func set_mode(taiko: bool) -> void:
 		m.preview_mode = true
 		m.scroll_speed = Settings.scroll_speed
 		playfield = m
-	playfield.set_anchors_preset(Control.PRESET_FULL_RECT)
+	playfield.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	playfield.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(playfield)
 	move_child(playfield, 0)

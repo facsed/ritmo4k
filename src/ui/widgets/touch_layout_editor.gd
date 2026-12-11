@@ -102,7 +102,6 @@ func _draw_mania(sr: Rect2) -> void:
 		draw_rect(r.grow(-1.5), Color(c, 0.7), false, 1.5)
 		var lab: String = lane_labels[i] if i < lane_labels.size() else str(i + 1)
 		draw_string(_font, Vector2(r.position.x, r.end.y - 12), lab, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 16, Palette.TEXT_PRIMARY)
-	draw_string(_font, Vector2(sr.position.x, sr.position.y + 22), "Zone di tocco 4K", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 14, Palette.TEXT_MUTED)
 	_handles.append({"key": "mania_hitbox_height", "pos": Vector2(union.get_center().x, union.position.y)})
 	_handles.append({"key": "mania_column_width", "pos": Vector2(union.end.x, union.get_center().y)})
 	_handles.append({"key": "mania_bottom_margin", "pos": Vector2(union.get_center().x, union.end.y)})
@@ -142,7 +141,6 @@ func _draw_taiko(sr: Rect2) -> void:
 				_handles.append({"key": key, "pos": cen + Vector2(rr, 0), "center": cen})
 	if top_y < INF:
 		_handles.append({"key": "taiko_zone_height", "pos": Vector2(center_x, top_y)})
-	draw_string(_font, Vector2(sr.position.x, sr.position.y + 22), "Zone di tocco Tamburo", HORIZONTAL_ALIGNMENT_CENTER, sr.size.x, 14, Palette.TEXT_MUTED)
 
 
 func _draw_half_disc(c: Vector2, r: float, a0: float, col: Color) -> void:

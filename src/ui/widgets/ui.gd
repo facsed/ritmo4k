@@ -105,6 +105,7 @@ static func badge(text: String, color: Color) -> PanelContainer:
 	l.add_theme_font_size_override("font_size", UiTheme.FONT_SIZE_SMALL)
 	p.add_child(l)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # dentro un HBox non si allunga
 	return p
 
 
