@@ -149,11 +149,13 @@ func _build_right(row: HBoxContainer) -> void:
 	col.add_child(bars)
 
 	# Statistiche dei soli tocchi: le code delle note lunghe (rilasci) non spostano l'offset.
-	_press_stats = CalibrationMath.press_offset_stats(_result.hit_events)
+	# Eventi su richiesta: in memoria per la partita appena finita, dal replay su disco
+	# per un punteggio letto dall'indice (l'indice non contiene gli eventi).
+	var events: Array[HitEvent] = Game.load_events(_result)
+	_press_stats = CalibrationMath.press_offset_stats(events)
 	var mean_ms: float = float(_press_stats["mean"])
 	var scatter := OffsetScatterPlot.new()
 	Ui.expand(scatter, true, true)
-	var events: Array[HitEvent] = _result.hit_events
 	scatter.setup(events, _bands(), mean_ms)
 	col.add_child(scatter)
 
