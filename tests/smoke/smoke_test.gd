@@ -1,5 +1,12 @@
-## Smoke test con autoload attivi: istanzia ogni schermata del Router, la lascia girare
-## qualche frame e la libera. Fallisce se una scena manca o non si istanzia.
+## Smoke test con autoload attivi (Agent D, QA). Tre fasi:
+## 1. istanzia ogni schermata del Router, la lascia girare qualche frame e la libera;
+## 2. ancore: ogni schermata dentro una SubViewport a 1280×720 e 1024×768 deve occupare tutto
+##    il viewport, e il contenuto non deve chiedere più spazio di quello disponibile
+##    (altrimenti esce dallo schermo e i testi vengono tagliati);
+## 3. flusso completo per ogni mappa inclusa in res://songs: Song Select → GIOCA in automatico
+##    (orologio simulato, molto più veloce del tempo reale) → Risultati. Controlla accuratezza
+##    100%, Game.last_result valido, niente NaN nei testi e contatore della girandola.
+## Gli errori di script li intercetta scripts/run_tests.ps1 leggendo l'output.
 ##   godot --headless --path . res://tests/smoke/smoke_test.tscn
 extends Node
 
@@ -12,33 +19,82 @@ const SCREENS: Array[String] = [
 	"res://src/ui/screens/calibration_wizard.tscn",
 	"res://src/ui/screens/import_screen.tscn",
 ]
+## Dimensioni della FINESTRA da provare. Il progetto usa stretch "canvas_items" + "expand"
+## con base 1280×720: il viewport logico non scende mai sotto la base e si allarga nel verso
+## libero (1024×768 → 1280×960). Vedi logical_size().
+const WINDOW_SIZES: Array[Vector2i] = [Vector2i(1280, 720), Vector2i(1024, 768), Vector2i(2560, 1080)]
+const BASE_SIZE := Vector2(1280, 720)
+## Passo dell'orologio simulato per frame (ms di canzone). Piccolo abbastanza da non mettere
+## due colpi di girandola dell'autoplay nello stesso frame.
+const STEP_MS := 25.0
+const MAX_FRAMES_PER_SCREEN := 600
+
+
+## Orologio finto: il tempo avanza solo quando lo dice il test.
+class FakeClock extends SongClock:
+	var now_ms: float = 0.0
+
+	func start(from_ms: float = 0.0, with_lead_in: bool = true) -> void:
+		now_ms = from_ms - (lead_in_ms * get_rate() if with_lead_in else 0.0)
+
+	func time_ms() -> float:
+		return now_ms - audio_offset_ms * get_rate()
+
+
+var _failures: int = 0
 
 
 func _ready() -> void:
-	var failures: int = 0
+	# Il test sopravvive ai cambi di scena del Router: la "scena corrente" diventa un nodo
+	# vuoto che change_scene_to_file può liberare al posto nostro.
+	var holder := Node.new()
+	holder.name = "SegnapostoScena"
+	get_tree().root.add_child.call_deferred(holder)
+	await get_tree().process_frame
+	get_tree().current_scene = holder
+
 	print("\n=== Smoke test ===")
 	Library.scan_now()  # sincrona: scan_async vedrebbe solo la cache
 	print("  libreria: %d mappe" % Library.get_all().size())
-	# Prepara una selezione e un risultato finti così gameplay e risultati hanno dati.
-	if not Library.get_all().is_empty():
-		Game.select(Library.get_all()[0])
-		Game.play_settings = Settings.make_play_settings(Game.selected_info.osu_path)
-		Game.play_settings.mods.append(ModId.Id.AUTOPLAY)
-		var b: BeatmapData = Game.load_selected_beatmap()
-		if b != null:
-			var r: Ruleset = Ruleset.create(b, Game.play_settings)
-			var sp: ScoreProcessor = ScoreProcessor.create(b, Game.play_settings, r.judgeable_count())
-			Game.last_result = sp.build_result(null)
+	_prepare_fake_result()
+	await _phase_instantiate()
+	await _phase_anchors()
+	await _phase_flow()
+	print("=== smoke: %d problemi ===" % _failures)
+	get_tree().quit(0 if _failures == 0 else 1)
+
+
+func _fail(msg: String) -> void:
+	_failures += 1
+	print("  FALLITO ", msg)
+
+
+# ------------------------------------------------------------------ fase 1
+
+## Selezione e risultato finti così gameplay e risultati hanno dati.
+func _prepare_fake_result() -> void:
+	if Library.get_all().is_empty():
+		return
+	Game.select(Library.get_all()[0])
+	Game.play_settings = Settings.make_play_settings(Game.selected_info.osu_path)
+	Game.play_settings.mods.append(ModId.Id.AUTOPLAY)
+	var b: BeatmapData = Game.load_selected_beatmap()
+	if b != null:
+		var r: Ruleset = Ruleset.create(b, Game.play_settings)
+		var sp: ScoreProcessor = ScoreProcessor.create(b, Game.play_settings, r.judgeable_count())
+		Game.last_result = sp.build_result(null)
+
+
+func _phase_instantiate() -> void:
+	print("- schermate")
 	for path in SCREENS:
 		if not ResourceLoader.exists(path):
-			print("  MANCA   ", path)
-			failures += 1
+			_fail("manca " + path)
 			continue
 		var packed: PackedScene = load(path)
 		var inst: Node = packed.instantiate() if packed != null else null
 		if inst == null:
-			print("  ERRORE  ", path)
-			failures += 1
+			_fail("non si istanzia " + path)
 			continue
 		add_child(inst)
 		for i in 30:
@@ -46,5 +102,247 @@ func _ready() -> void:
 		inst.queue_free()
 		await get_tree().process_frame
 		print("  OK      ", path)
-	print("=== smoke: %d problemi ===" % failures)
-	get_tree().quit(0 if failures == 0 else 1)
+
+
+# ------------------------------------------------------------------ fase 2
+
+func _phase_anchors() -> void:
+	print("- ancore")
+	for win in WINDOW_SIZES:
+		var sz := Vector2i(logical_size(Vector2(win)).round())
+		for path in SCREENS:
+			var vp := SubViewport.new()
+			vp.size = sz
+			vp.disable_3d = true
+			add_child(vp)
+			var inst: Control = (load(path) as PackedScene).instantiate() as Control
+			vp.add_child(inst)
+			for i in 12:
+				await get_tree().process_frame
+			var problems: PackedStringArray = check_screen_fills(inst, Vector2(sz))
+			for p in problems:
+				_fail("%s, finestra %dx%d (viewport %dx%d): %s" % [path.get_file(), win.x, win.y, sz.x, sz.y, p])
+			if problems.is_empty():
+				print("  OK      finestra %dx%d (viewport %dx%d) %s" % [win.x, win.y, sz.x, sz.y, path.get_file()])
+			vp.queue_free()
+			await get_tree().process_frame
+
+
+## Viewport logico per una finestra (stretch canvas_items + aspect expand, base 1280×720).
+static func logical_size(window: Vector2) -> Vector2:
+	var scale: float = minf(window.x / BASE_SIZE.x, window.y / BASE_SIZE.y)
+	return window / scale
+
+
+## Problemi di ancoraggio di una schermata in un viewport di dimensione vs (vuoto = tutto bene).
+static func check_screen_fills(inst: Control, vs: Vector2) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var full := Rect2(Vector2.ZERO, vs)
+	if not _rect_close(inst.get_global_rect(), full):
+		out.append("radice %s invece di %s" % [inst.get_global_rect(), full])
+	if inst is UiScreen:
+		var screen := inst as UiScreen
+		var pad: float = UiTheme.PADDING
+		var expected := full.grow(-pad)
+		if not _rect_close(screen.safe.get_global_rect(), full):
+			out.append("area sicura %s" % screen.safe.get_global_rect())
+		if not _rect_close(screen.body.get_global_rect(), expected):
+			out.append("contenuto %s invece di %s" % [screen.body.get_global_rect(), expected])
+		var need: Vector2 = screen.body.get_combined_minimum_size()
+		if need.x > expected.size.x + 0.5 or need.y > expected.size.y + 0.5:
+			out.append("il contenuto chiede %s ma ci sono %s: esce dallo schermo" % [need, expected.size])
+	elif inst.get("_mania") != null or inst.get("_taiko") != null:
+		var field: Control = inst.get("_mania") if inst.get("_mania") != null else inst.get("_taiko")
+		if field.size.x < vs.x - 1.0:
+			out.append("campo di gioco largo %.0f su %.0f" % [field.size.x, vs.x])
+	return out
+
+
+static func _rect_close(a: Rect2, b: Rect2) -> bool:
+	return a.position.distance_to(b.position) < 1.0 and a.size.distance_to(b.size) < 1.0
+
+
+# ------------------------------------------------------------------ fase 3
+
+func _phase_flow() -> void:
+	print("- flusso completo in automatico")
+	var infos: Array[BeatmapInfo] = []
+	for info in Library.get_all():
+		if info.osu_path.begins_with("res://songs/"):
+			infos.append(info)
+	if infos.is_empty():
+		_fail("nessuna mappa in res://songs")
+		return
+	# Lista completa, senza filtri rimasti da una sessione precedente.
+	Settings.song_filter_mode = -1
+	for info in infos:
+		await _play_one(info)
+
+
+func _play_one(info: BeatmapInfo) -> void:
+	var name: String = info.osu_path.get_file()
+	Router.goto(Router.SONG_SELECT, false)
+	var ss: Node = await _wait_scene(Router.SONG_SELECT)
+	if ss == null:
+		_fail(name + ": Song Select non aperto")
+		return
+	var select: SongSelectScreen = ss as SongSelectScreen
+	if not select._list.select_path(info.osu_path, true):
+		_fail(name + ": mappa non presente nella lista")
+		return
+	# Con questa mappa selezionata la schermata deve restare dentro il viewport.
+	for k in 4:
+		await get_tree().process_frame
+	for p in check_screen_fills(select, select.get_viewport_rect().size):
+		_fail(name + ": Song Select " + p)
+	select._mods = [ModId.Id.AUTOPLAY]
+	select._custom_rate = 1.0
+	select._on_play()
+	var gp: Node = await _wait_scene(Router.GAMEPLAY)
+	if gp == null:
+		_fail(name + ": la partita non parte")
+		return
+	# Orologio simulato al posto di quello vero (l'audio non serve).
+	var real: SongClock = gp.get("_clock")
+	var fake := FakeClock.new()
+	gp.add_child(fake)
+	fake.lead_in_ms = real.lead_in_ms
+	fake.audio_offset_ms = real.audio_offset_ms
+	fake.set_rate(real.get_rate())
+	fake.start(0.0, true)
+	real.stop()
+	gp.set("_clock", fake)
+	(gp.get("_router") as TouchInputRouter).set("_clock", fake)
+
+	var taiko: TaikoPlayfield = gp.get("_taiko")
+	var swell_seen: int = 0
+	var swells: int = 0
+	if taiko != null:
+		for o in taiko.beatmap.hit_objects:
+			if o.kind == HitObjectData.Kind.SWELL:
+				swells += 1
+	var limit: int = int((info.duration_ms + 10000.0) / STEP_MS)
+	var frames: int = 0
+	while get_tree().current_scene == gp and frames < limit:
+		fake.now_ms += STEP_MS
+		frames += 1
+		await get_tree().process_frame
+		if not is_instance_valid(gp):
+			break
+		if taiko != null:
+			swell_seen = maxi(swell_seen, int(taiko.get("_swell_hits")))
+		var hud: GameHud = gp.get("_hud")
+		var acc_text: String = String(hud.get("_acc_text")) if hud != null else ""
+		if acc_text.to_lower().contains("nan") or acc_text.to_lower().contains("inf"):
+			_fail(name + ": HUD mostra " + acc_text)
+			break
+	var res: Node = await _wait_scene(Router.RESULTS)
+	if res == null:
+		_fail("%s: i Risultati non arrivano (frame %d)" % [name, frames])
+		return
+	for p in check_result(Game.last_result, info.osu_path):
+		_fail(name + ": " + p)
+	if swells > 0 and swell_seen == 0:
+		_fail(name + ": il contatore della girandola non ha ricevuto colpi")
+	for p in find_bad_texts(res):
+		_fail(name + ": testo nei Risultati " + p)
+	for p in check_bands(Game.load_selected_beatmap()):
+		_fail(name + ": " + p)
+	var auto_badges: int = count_texts_starting(res, "Automatico")
+	if auto_badges != 1:
+		_fail("%s: %d badge 'Automatico' nei Risultati (atteso 1)" % [name, auto_badges])
+	var r: PlayResult = Game.last_result
+	print("  OK      %s  acc %.2f%%  combo %d/%d  grado %s" % [name, r.accuracy * 100.0, r.max_combo, r.max_possible_combo, r.grade] if r != null else name)
+
+
+## Problemi di un risultato di autoplay (vuoto = valido).
+static func check_result(r: PlayResult, osu_path: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if r == null:
+		out.append("Game.last_result è null")
+		return out
+	if r.osu_path != osu_path:
+		out.append("risultato di un'altra mappa: " + r.osu_path)
+	if not r.autoplay:
+		out.append("risultato senza il segno 'automatico'")
+	if not is_equal_approx(r.accuracy, 1.0):
+		out.append("accuratezza %.4f invece di 1" % r.accuracy)
+	if r.count(Judgement.Type.MISS) > 0:
+		out.append("%d MISS in automatico" % r.count(Judgement.Type.MISS))
+	if r.max_combo != r.max_possible_combo:
+		out.append("combo %d su %d" % [r.max_combo, r.max_possible_combo])
+	if r.hit_events.is_empty():
+		out.append("nessun giudizio registrato")
+	if r.grade != "SS":
+		out.append("grado " + r.grade)
+	if not r.passed:
+		out.append("partita fallita")
+	for v in [r.accuracy, r.mean_offset_ms, r.unstable_rate, r.final_hp]:
+		if is_nan(float(v)) or is_inf(float(v)):
+			out.append("valore non finito nel risultato")
+	return out
+
+
+## Le bande del grafico dei Risultati devono essere le finestre usate in partita, per
+## entrambe le modalità di punteggio.
+static func check_bands(b: BeatmapData) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if b == null:
+		return out
+	for mode in [PlaySettings.ScoringMode.CLASSIC, PlaySettings.ScoringMode.MODERN]:
+		var r := PlayResult.new()
+		r.mode = b.mode
+		r.scoring_mode = mode
+		var s := PlaySettings.new()
+		s.scoring_mode = mode
+		var w: HitWindows = HitWindows.create(b, s)
+		var bands: Array[Dictionary] = ResultsScreen.bands_for(b, r)
+		for i in w.order.size():
+			if absf(float(bands[i]["ms"]) - w.window(w.order[i])) > 0.01:
+				out.append("bande dei Risultati diverse dalle finestre di gioco (modalità %d)" % mode)
+				break
+	return out
+
+
+## Quante Label hanno un testo che inizia con prefix.
+static func count_texts_starting(root: Node, prefix: String) -> int:
+	var n: int = 0
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node is Label and (node as Label).text.begins_with(prefix):
+			n += 1
+		for c in node.get_children():
+			stack.append(c)
+	return n
+
+
+## Label e Button con NaN/inf nel testo.
+static func find_bad_texts(root: Node) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var re := RegEx.create_from_string("(?i)\\b(nan|inf)\\b")
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		var text: String = ""
+		if n is Label:
+			text = (n as Label).text
+		elif n is Button:
+			text = (n as Button).text
+		if re.search(text) != null:
+			out.append("'%s'" % text)
+		for c in n.get_children():
+			stack.append(c)
+	return out
+
+
+## Aspetta che il Router abbia aperto la scena (null dopo troppi frame).
+func _wait_scene(path: String) -> Node:
+	for i in MAX_FRAMES_PER_SCREEN:
+		var cur: Node = get_tree().current_scene
+		if cur != null and cur.scene_file_path == path and cur.is_node_ready():
+			for k in 3:
+				await get_tree().process_frame
+			return get_tree().current_scene if get_tree().current_scene == cur else null
+		await get_tree().process_frame
+	return null

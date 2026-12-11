@@ -143,9 +143,11 @@ func is_paused() -> bool:
 
 ## Tempo della canzone in ms (scala mappa), con offset audio applicato.
 ## Calcolato al momento della chiamata: chiamarlo dentro _input dà il tempo dell'evento.
+## L'offset è in ms REALI (latenza di cuffie e reazione, dalla calibrazione o dai Risultati,
+## dove gli scarti sono già divisi per il rate): nella scala della mappa vale offset × rate.
 func time_ms() -> float:
 	# Fermo o in pausa il ClockSmoother è "congelato" e restituisce sempre lo stesso valore.
-	return _smoother.time_at(Time.get_ticks_usec()) - audio_offset_ms
+	return _smoother.time_at(Time.get_ticks_usec()) - audio_offset_ms * _rate
 
 
 ## Durata dell'audio in ms (0 se nessun audio).

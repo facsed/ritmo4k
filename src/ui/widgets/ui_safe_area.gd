@@ -28,11 +28,19 @@ func _update_margins() -> void:
 static func safe_insets(viewport_size: Vector2) -> Vector4:
 	if DisplayServer.get_name() == "headless":
 		return Vector4.ZERO
-	var win_size: Vector2i = DisplayServer.window_get_size()
+	return insets_for(viewport_size, DisplayServer.get_display_safe_area(),
+			DisplayServer.window_get_position(), DisplayServer.window_get_size(), OS.has_feature("mobile"))
+
+
+## Versione pura di safe_insets (testabile). Su PC la "safe area" è l'area di lavoro dello
+## schermo PRINCIPALE (senza barra delle applicazioni): una finestra su un secondo monitor, o
+## parzialmente fuori schermo, riceveva margini enormi. Come TouchInputRouter.viewport_safe_rect,
+## fuori dai dispositivi mobili non si aggiunge nulla.
+static func insets_for(viewport_size: Vector2, safe: Rect2i, win_pos: Vector2i, win_size: Vector2i, is_mobile: bool) -> Vector4:
+	if not is_mobile:
+		return Vector4.ZERO
 	if win_size.x <= 0 or win_size.y <= 0:
 		return Vector4.ZERO
-	var win_pos: Vector2i = DisplayServer.window_get_position()
-	var safe: Rect2i = DisplayServer.get_display_safe_area()
 	if safe.size.x <= 0 or safe.size.y <= 0:
 		return Vector4.ZERO
 	var scale: Vector2 = viewport_size / Vector2(win_size)

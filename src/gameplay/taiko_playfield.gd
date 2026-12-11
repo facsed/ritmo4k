@@ -492,6 +492,10 @@ func _lane_glow(lane: int, now_usec: int) -> float:
 
 
 func _draw_effects(now_usec: int) -> void:
+	# Anelli per tutti gli effetti vivi, ma la scritta del giudizio solo per il più recente:
+	# con note ravvicinate le scritte (stessa posizione con lo snap al recettore) si
+	# sovrapponevano e "OTTIMO" sembrava disegnato due volte.
+	var newest: int = label_effect_index(_fx_usec, now_usec)
 	for i in EFFECTS:
 		if _fx_usec[i] == 0:
 			continue
@@ -505,10 +509,22 @@ func _draw_effects(now_usec: int) -> void:
 		var col: Color = Palette.ACCENT_DON if j == Judgement.Type.MISS else (Palette.ACCENT_GOLD if j == Judgement.Type.GREAT else Palette.TEXT_PRIMARY)
 		if j != Judgement.Type.MISS:
 			draw_arc(p, r, 0.0, TAU, 40, Color(col, 1.0 - f), maxf(2.0, 5.0 * _k))
-		if _font != null:
+		if _font != null and i == newest:
 			var fs: int = int(maxf(14.0, 22.0 * _k))
 			draw_string(_font, Vector2(p.x - 100.0, _cy - _lane_h * 0.5 - 6.0 - 12.0 * f * _k), Judgement.label_taiko(j as Judgement.Type),
 					HORIZONTAL_ALIGNMENT_CENTER, 200.0, fs, Color(col, 1.0 - f))
+
+
+## Indice dell'effetto vivo più recente (quello che mostra la scritta), -1 se nessuno.
+static func label_effect_index(fx_usec: PackedInt64Array, now_usec: int) -> int:
+	var best: int = -1
+	for i in fx_usec.size():
+		var t: int = fx_usec[i]
+		if t == 0 or now_usec - t > EFFECT_USEC:
+			continue
+		if best < 0 or t >= fx_usec[best]:
+			best = i
+	return best
 
 
 func _draw_mod_covers() -> void:

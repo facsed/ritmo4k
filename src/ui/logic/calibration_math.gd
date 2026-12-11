@@ -88,6 +88,18 @@ static func analyze(errors_ms: PackedFloat64Array, discard: int = DISCARD) -> Di
 	}
 
 
+## Scarto medio e Unstable Rate dei soli TOCCHI di una partita (schermata Risultati):
+## esclusi MISS/tick senza scarto e le code delle note lunghe, il cui rilascio (spesso
+## volutamente tardivo, con finestre 1,5×) falserebbe l'offset suggerito.
+## { "mean": float, "ur": float, "count": int }; mean e ur = 0 se non ci sono tocchi.
+static func press_offset_stats(events: Array[HitEvent]) -> Dictionary:
+	var v := PackedFloat64Array()
+	for e in events:
+		if e.has_offset() and Judgement.is_basic(e.judgement) and not e.is_tail:
+			v.append(e.offset_ms)
+	return {"mean": mean(v), "ur": stdev(v) * 10.0, "count": v.size()}
+
+
 ## Offset audio da salvare (Settings.audio_offset_ms), arrotondato al ms.
 static func audio_offset_from(analysis: Dictionary) -> float:
 	return roundf(float(analysis.get("median", 0.0)))
