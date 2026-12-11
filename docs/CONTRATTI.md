@@ -81,6 +81,18 @@ in sviluppo le versioni base bastano per lavorare.
 Perimetro: `tests/*` (escluse le cartelle unit degli altri agenti se non concordato), `scripts/*`.
 Revisione incrociata, controllo dei livelli (nessun Node in `src/core`), smoke test esteso.
 
+## Convenzioni chiarite dopo l'integrazione
+- `audio_offset_ms` / offset per mappa: positivo = l'audio è in ritardo rispetto al clock, quindi
+  il tempo di gioco viene spostato indietro (un giocatore che tocca sistematicamente tardi, scarto
+  medio positivo, si corregge AUMENTANDO l'offset di quel valore).
+- `visual_offset_ms`: positivo = le note vengono disegnate più tardi (più in alto/a destra).
+  La calibrazione visiva salva −mediana degli scarti (ragionamento in `src/ui/logic/calibration_math.gd`).
+- `compute_mania_zones(size)` in layout verticale riceve la dimensione del viewport ruotato
+  (es. 720×1280). I raggi del tamburo DRUM sono frazioni dell'altezza del viewport.
+- Voci DRUM di `compute_taiko_zones`: `inner`..`outer` = intervallo di distanza dal centro della voce.
+- `Router.goto_root(path)`: va a una schermata svuotando la cronologia. Il tema globale è
+  assegnato da `Router` a `get_tree().root.theme`.
+
 ## Autoload (proprietario Orchestrator, `project.godot`)
 `Settings` (src/app/user_settings.gd), `Game` (src/app/game_state.gd), `Router` (src/app/router.gd),
 `Library` (src/runtime/beatmap_library.gd, implementazione Agent A), `Sfx` (src/runtime/audio_pool_manager.gd, Agent B).

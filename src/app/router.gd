@@ -17,6 +17,15 @@ var _history: PackedStringArray = []
 func _ready() -> void:
 	# Su Android il tasto Indietro arriva come richiesta di chiusura: lo gestiamo noi.
 	get_tree().set_auto_accept_quit(false)
+	# Tema globale: assegnato alla finestra principale, vale per tutte le schermate
+	# (il tema è costruito da codice, quindi non può stare in project.godot come file .tres).
+	get_tree().root.theme = UiTheme.get_theme()
+
+
+## Va a una schermata e svuota la cronologia (es. tornare all'hub senza cicli).
+func goto_root(scene_path: String) -> void:
+	_history.clear()
+	goto(scene_path, false)
 
 
 func goto(scene_path: String, remember: bool = true) -> void:
