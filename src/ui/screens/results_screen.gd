@@ -1,0 +1,279 @@
+## Risultati della partita (da `Game.last_result`).
+## Sinistra: grado gigante (variante argento con Nascosto/Comparsa/Torcia), punteggio,
+## accuratezza, combo massima, badge di mod e rate, Riprova / Indietro.
+## Destra: distribuzione dei giudizi, grafico a dispersione degli scarti con le bande delle
+## finestre di giudizio, Unstable Rate, scarto medio e "Applica lo scarto medio all'offset".
+class_name ResultsScreen
+extends UiScreen
+
+
+## Grado disegnato in grande dentro un anello (grafica procedurale).
+class GradeBadge extends Control:
+	var grade: String = "D"
+	var color: Color = Palette.ACCENT_DON
+
+	func _draw() -> void:
+		var c: Vector2 = size * 0.5
+		var r: float = minf(size.x, size.y) * 0.5 - 6.0
+		draw_circle(c, r, Color(color, 0.08))
+		draw_arc(c, r, 0, TAU, 96, Color(color, 0.85), 4.0, true)
+		draw_arc(c, r - 10.0, -PI * 0.25, PI * 1.25, 64, Color(color, 0.3), 2.0, true)
+		var f: Font = UiTheme.default_font()
+		var fs: int = int(r * (0.95 if grade.length() > 1 else 1.25))
+		var ts: Vector2 = f.get_string_size(grade, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
+		var base_y: float = c.y + f.get_ascent(fs) * 0.5 - f.get_descent(fs) * 0.35
+		draw_string(f, Vector2(c.x - ts.x * 0.5, base_y), grade, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
+
+
+var _result: PlayResult
+var _apply_button: Button
+
+
+func _build() -> void:
+	_result = Game.last_result
+	if _result == null and is_photo_mode():
+		_result = _demo_result()
+	if _result == null:
+		_build_empty()
+		return
+
+	# Intestazione: brano e difficoltà.
+	var head := Ui.hbox(12)
+	body.add_child(head)
+	var back := Ui.button("‹", func() -> void: handle_back(), "GhostButton")
+	back.custom_minimum_size = Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)
+	back.add_theme_font_size_override("font_size", 30)
+	head.add_child(back)
+	var titles := Ui.vbox(0)
+	Ui.expand(titles)
+	head.add_child(titles)
+	var t := Ui.label(_result.title if _result.title != "" else "Risultato", "HeaderLabel")
+	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	t.clip_text = true
+	titles.add_child(t)
+	titles.add_child(Ui.label("%s  ·  %s" % [_result.artist, _result.version], "MutedLabel"))
+	head.add_child(Ui.badge(Ui.mode_name(_result.mode), Ui.mode_color(_result.mode)))
+
+	var row := Ui.hbox(int(UiTheme.GAP) + 4)
+	Ui.expand(row, true, true)
+	body.add_child(row)
+	_build_left(row)
+	_build_right(row)
+
+
+func _build_empty() -> void:
+	var box := Ui.vbox(16)
+	box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	Ui.expand(box, true, true)
+	box.alignment = BoxContainer.ALIGNMENT_CENTER
+	body.add_child(box)
+	box.add_child(Ui.label("Nessun risultato da mostrare", "HeaderLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	var b := Ui.button("Torna alla selezione brani", func() -> void: Router.goto(Router.SONG_SELECT, false), "AccentButton")
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(b)
+
+
+func _build_left(row: HBoxContainer) -> void:
+	var card := Ui.card("CardPanel")
+	Ui.expand(card, true, true, 0.75)
+	row.add_child(card)
+	var col := Ui.vbox(8)
+	card.add_child(col)
+
+	var badge := GradeBadge.new()
+	badge.grade = _result.grade
+	badge.color = GradeStyle.color(_result.grade, _result.mods)
+	badge.custom_minimum_size = Vector2(0, 170)
+	Ui.expand(badge, true, true)
+	col.add_child(badge)
+	if GradeStyle.is_silver(_result.grade, _result.mods):
+		col.add_child(Ui.label("variante argento", "SmallLabel", HORIZONTAL_ALIGNMENT_CENTER))
+
+	var score := Ui.mono(UiFormat.score(_result.score), 44)
+	score.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col.add_child(score)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	col.add_child(grid)
+	_stat(grid, "Accuratezza", UiFormat.percent(_result.accuracy))
+	_stat(grid, "Combo massima", "%d / %d" % [_result.max_combo, _result.max_possible_combo])
+
+	# Badge: mod, rate, stato.
+	var badges := HFlowContainer.new()
+	badges.alignment = FlowContainer.ALIGNMENT_CENTER
+	col.add_child(badges)
+	for m in _result.mods:
+		var d: Dictionary = ModSystem.definition(m)
+		if not d.is_empty():
+			badges.add_child(Ui.badge(String(d["name"]), Palette.ACCENT_MANIA))
+	if not is_equal_approx(_result.rate, 1.0):
+		badges.add_child(Ui.badge(UiFormat.rate(_result.rate), Palette.ACCENT_GOLD))
+	if not _result.passed:
+		badges.add_child(Ui.badge("FALLITA", Palette.ACCENT_DON))
+	if _result.practice:
+		badges.add_child(Ui.badge("Pratica: non salvato", Palette.TEXT_MUTED))
+	if _result.autoplay:
+		badges.add_child(Ui.badge("Automatico: non salvato", Palette.TEXT_MUTED))
+
+	var buttons := Ui.hbox(10)
+	col.add_child(buttons)
+	var back := Ui.button("Indietro", func() -> void: handle_back(), "", 64)
+	Ui.expand(back)
+	buttons.add_child(back)
+	var retry := Ui.button("Riprova", _on_retry, "AccentButton", 64)
+	Ui.expand(retry)
+	buttons.add_child(retry)
+
+
+func _stat(grid: GridContainer, name: String, value: String) -> void:
+	var k := Ui.label(name, "MutedLabel")
+	k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	grid.add_child(k)
+	grid.add_child(Ui.mono(value, 22))
+
+
+func _build_right(row: HBoxContainer) -> void:
+	var card := Ui.card("CardPanel")
+	Ui.expand(card, true, true, 1.0)
+	row.add_child(card)
+	var col := Ui.vbox(10)
+	card.add_child(col)
+	var bars := JudgementBars.new()
+	bars.setup(_judgement_rows())
+	col.add_child(bars)
+
+	var scatter := OffsetScatterPlot.new()
+	Ui.expand(scatter, true, true)
+	var events: Array[HitEvent] = _result.hit_events
+	scatter.setup(events, _bands(), _result.mean_offset_ms)
+	col.add_child(scatter)
+
+	var stats := Ui.hbox(18)
+	col.add_child(stats)
+	stats.add_child(Ui.label("Unstable Rate", "MutedLabel"))
+	stats.add_child(Ui.mono(UiFormat.decimal(_result.unstable_rate, 1), 20, Palette.ACCENT_MANIA))
+	stats.add_child(Ui.label("Scarto medio", "MutedLabel"))
+	stats.add_child(Ui.mono(UiFormat.signed_ms(_result.mean_offset_ms), 20,
+			Palette.ACCENT_GOLD if absf(_result.mean_offset_ms) >= 3.0 else Palette.TEXT_PRIMARY))
+	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset)
+	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta della stessa quantità."
+	_apply_button.disabled = _result.osu_path == "" or absf(_result.mean_offset_ms) < 0.5 or not _has_offsets()
+	col.add_child(_apply_button)
+
+
+func _has_offsets() -> bool:
+	for e in _result.hit_events:
+		if e.has_offset():
+			return true
+	return false
+
+
+func _judgement_rows() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var taiko: bool = _result.mode == BeatmapData.Mode.TAIKO
+	var types: Array[Judgement.Type] = [Judgement.Type.PERFECT, Judgement.Type.GREAT, Judgement.Type.GOOD,
+			Judgement.Type.OK, Judgement.Type.MEH, Judgement.Type.MISS]
+	if taiko:
+		types = [Judgement.Type.GREAT, Judgement.Type.OK, Judgement.Type.MISS]
+	for j in types:
+		out.append({"judgement": j, "label": Judgement.label_taiko(j) if taiko else Judgement.label(j), "count": _result.count(j)})
+	return out
+
+
+## Bande delle finestre di giudizio in ms "del giocatore" (come gli scarti, cioè divise per il rate).
+func _bands() -> Array[Dictionary]:
+	var b: BeatmapData = _beatmap_for_windows()
+	var s := PlaySettings.new()
+	s.mods = _result.mods.duplicate()
+	var w: HitWindows = HitWindows.create(b, s)
+	# HitWindows è nella scala della mappa (× rate delle mod): dividendo torniamo a rate 1.
+	var r: float = ModSystem.effective_rate(s)
+	var out: Array[Dictionary] = []
+	for j in w.order:
+		out.append({"judgement": j, "ms": w.window(j) / r})
+	out.append({"judgement": Judgement.Type.MISS, "ms": w.miss_window() / r})
+	return out
+
+
+## Mappa per l'OD: quella in memoria, altrimenti le sole intestazioni dal file, altrimenti default.
+func _beatmap_for_windows() -> BeatmapData:
+	if Game.selected_beatmap != null and Game.selected_beatmap.osu_path == _result.osu_path:
+		return Game.selected_beatmap
+	if _result.osu_path != "" and FileAccess.file_exists(_result.osu_path):
+		var b: BeatmapData = OsuParser.parse_file(_result.osu_path, true)
+		if b != null:
+			return b
+	var d := BeatmapData.new()
+	d.mode = _result.mode
+	return d
+
+
+func _on_apply_offset() -> void:
+	var path: String = _result.osu_path
+	# Scarto positivo = tocchi in ritardo → si aumenta l'offset (giudizi più tardi).
+	var new_offset: float = roundf(Settings.map_offset(path) + _result.mean_offset_ms)
+	Settings.set_map_offset(path, new_offset)
+	_apply_button.disabled = true
+	_apply_button.text = "Offset della mappa: " + UiFormat.signed_ms(new_offset, 0)
+	UiToast.show_on(self, "Offset della mappa salvato: " + UiFormat.signed_ms(new_offset, 0))
+
+
+func _on_retry() -> void:
+	if Game.selected_info == null or Game.selected_info.osu_path != _result.osu_path:
+		for info in Library.get_all():
+			if info.osu_path == _result.osu_path:
+				Game.select(info)
+				break
+	if Game.selected_info == null:
+		UiToast.show_on(self, "Mappa non trovata nella libreria", Palette.ACCENT_DON)
+		return
+	if Game.play_settings == null:
+		Game.play_settings = Settings.make_play_settings(_result.osu_path)
+	# L'offset della mappa potrebbe essere appena cambiato: lo aggiorniamo.
+	Game.play_settings.map_offset_ms = Settings.map_offset(_result.osu_path)
+	Router.goto(Router.GAMEPLAY, false)
+
+
+func handle_back() -> bool:
+	Router.goto(Router.SONG_SELECT, false)
+	return true
+
+
+## Risultato finto per le foto di verifica (seed fisso, nessun salvataggio).
+func _demo_result() -> PlayResult:
+	var r := PlayResult.new()
+	r.title = "Prova sintetica"
+	r.artist = "Ritmo4K"
+	r.version = "Normale"
+	r.mods = [ModId.Id.HIDDEN, ModId.Id.DOUBLE_TIME]
+	r.rate = 1.5
+	r.score = 912345
+	r.max_combo = 812
+	r.max_possible_combo = 900
+	r.grade = "S"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var counts: Dictionary = {}
+	for i in 900:
+		var off: float = rng.randfn(6.0, 18.0)
+		var j: Judgement.Type = Judgement.Type.PERFECT
+		var a: float = absf(off)
+		if i % 97 == 50:
+			j = Judgement.Type.MISS
+			off = NAN
+		elif a > 60.0:
+			j = Judgement.Type.MEH
+		elif a > 45.0:
+			j = Judgement.Type.OK
+		elif a > 30.0:
+			j = Judgement.Type.GOOD
+		elif a > 16.5:
+			j = Judgement.Type.GREAT
+		r.hit_events.append(HitEvent.make(i, j, off, 1000.0 + i * 120.0, i % 4))
+		counts[int(j)] = int(counts.get(int(j), 0)) + 1
+	r.counts = counts
+	r.compute_offset_stats()
+	r.accuracy = 0.9712
+	return r
