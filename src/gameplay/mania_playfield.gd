@@ -478,7 +478,7 @@ func _draw_combo_and_popup(s: SkinConfig, now_usec: int) -> void:
 			_combo_text = str(combo)
 		var fs: int = int(clampf(_stage_w * 0.16, 18.0, 72.0))
 		var cy: float = s.combo_position * k
-		draw_string(_font, Vector2(_stage_x, cy), _combo_text, HORIZONTAL_ALIGNMENT_CENTER, _stage_w, fs, Color(Palette.TEXT_PRIMARY, 0.75))
+		draw_string(_font, Vector2(_stage_x, cy), _combo_text, HORIZONTAL_ALIGNMENT_CENTER, _stage_w, fs, Color(Palette.TEXT_PRIMARY, 0.45))
 	if _popup_j < 0:
 		return
 	var age: int = now_usec - _popup_usec

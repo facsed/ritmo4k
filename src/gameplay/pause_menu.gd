@@ -20,14 +20,14 @@ var _countdown: Label
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
 	dim.color = Color(Palette.BG_CANVAS, 0.78)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -54,7 +54,7 @@ func _ready() -> void:
 	_speed_label = _speed_row.get_child(1) as Label
 	_button("Esci", func() -> void: quit_requested.emit())
 	_countdown = Label.new()
-	_countdown.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_countdown.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_countdown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_countdown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_countdown.add_theme_font_size_override("font_size", 96)

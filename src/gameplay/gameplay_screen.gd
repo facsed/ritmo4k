@@ -68,11 +68,11 @@ var _photo_taken: bool = false
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_parse_args()
 	var bg := ColorRect.new()
 	bg.color = Palette.BG_CANVAS
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
 	var raw: BeatmapData = _load_beatmap()
@@ -178,12 +178,12 @@ func _build_nodes(raw: BeatmapData) -> void:
 		_bg.texture = tex
 		_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		_bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_bg)
 		_dim = ColorRect.new()
 		_dim.color = Color(0, 0, 0, clampf(Settings.background_dim, 0.0, 1.0))
-		_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		add_child(_dim)
 
@@ -210,7 +210,7 @@ func _build_nodes(raw: BeatmapData) -> void:
 
 	_overlay = TouchOverlay.new()
 	_overlay.is_taiko = _is_taiko
-	_overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_overlay)
 
 	_error_bar = HitErrorBar.new()
@@ -220,7 +220,7 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_hud = GameHud.new()
 	_hud.is_taiko = _is_taiko
 	_hud.show_combo = _is_taiko
-	_hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.visible = Settings.hud_visible
 	if _settings.practice:
 		_hud.badge = "PRATICA"
@@ -306,7 +306,7 @@ func _layout() -> void:
 		var hit_y: float = bottom * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
 		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
 	_error_bar.size = Vector2(bar_w, 24.0)
-	_pause_button.position = Vector2(safe.position.x + 12.0, safe.position.y + 40.0)
+	_pause_button.position = Vector2(safe.end.x - 66.0, safe.position.y + 84.0)
 	_pause_button.size = Vector2(52.0, 44.0)
 	var blocked: Array[Rect2] = [Rect2(_pause_button.position, _pause_button.size).grow(6.0)]
 	if _practice_panel != null:
@@ -619,7 +619,7 @@ func _on_practice_changed(what: String, delta: float) -> void:
 func _show_message(text: String) -> void:
 	_message = Label.new()
 	_message.text = text
-	_message.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_message.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	add_child(_message)

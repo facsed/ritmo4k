@@ -439,8 +439,10 @@ func _draw_swell(s: SkinConfig, i: int, o: HitObjectData, x: float) -> void:
 		if left != _swell_shown:
 			_swell_shown = left
 			_swell_text = str(left)
-		var fs: int = int(maxf(14.0, r * 0.9))
-		draw_string(_font, Vector2(px - r * 2.0, _cy - r - 6.0 * _k), _swell_text, HORIZONTAL_ALIGNMENT_CENTER, r * 4.0, fs, Palette.TEXT_PRIMARY)
+		# colpi che mancano, al centro della girandola
+		var fs: int = int(maxf(14.0, r * 0.8))
+		draw_circle(Vector2(px, _cy), r * 0.42, Color(Palette.BG_CANVAS, 0.85))
+		draw_string(_font, Vector2(px - r * 2.0, _cy + fs * 0.35), _swell_text, HORIZONTAL_ALIGNMENT_CENTER, r * 4.0, fs, Palette.TEXT_PRIMARY)
 
 
 ## Tamburo vettoriale: due metà, centro (rosso) e bordo (blu) che si accendono quando premuti.
