@@ -1,0 +1,642 @@
+## Schermata di gioco (4K e Tamburo). La scena .tscn contiene solo questo nodo: i figli si
+## creano da codice. Proprietario: Agent B.
+##
+## Flusso: mappa scelta (Game) → mod applicate (ModSystem) → Ruleset + ScoreProcessor +
+## HealthProcessor (logica pura del core) → SongClock dà il tempo → TouchInputRouter manda
+## pressioni/rilasci col tempo dell'evento → il ruleset giudica → punteggio, salute, HUD, effetti.
+## Fine partita: Game.save_result() e schermata Risultati. Pausa con Esc o tasto Indietro.
+##
+## Argomenti di debug (dopo "--" sulla riga di comando):
+##   --mappa=<percorso .osu>   --autoplay   --pratica   --mods=HIDDEN,FADE_IN,...
+##   --layout=portrait|landscape   --taiko-layout=KDDK|DDKK|KKDD|DRUM   --aspect=4:3|16:9|full
+##   --mouse-touch   --safe=sx,su,dx,giu   --rate=1.25   --skin=<cartella skin>
+##   --foto=<file.png> --foto-ms=<tempo canzone>   --pausa-ms=<tempo>   (screenshot e uscita)
+extends Control
+
+enum PlayState { EMPTY, PLAYING, PAUSED, COUNTDOWN, FAILED, DONE }
+
+const END_DELAY_MS := 1200.0        # attesa dopo l'ultimo oggetto prima dei Risultati
+const COUNTDOWN_USEC := 2000000     # ripresa dalla pausa: 2 secondi per rimettere le dita
+const LOOP_TAIL_MS := 600.0         # pratica: margine dopo B prima di ripartire da A
+const COMBO_BREAK_MIN := 20         # suono di combo persa solo oltre questa combo
+
+var _state: PlayState = PlayState.EMPTY
+var _settings: PlaySettings
+var _full_map: BeatmapData          # mappa con le mod applicate
+var _map: BeatmapData               # mappa giocata (in pratica solo il tratto A–B)
+var _is_taiko: bool = false
+var _rate: float = 1.0
+var _skin: SkinConfig
+
+var _ruleset: Ruleset
+var _score: ScoreProcessor
+var _health: HealthProcessor
+var _clock: SongClock
+var _router: TouchInputRouter
+
+var _mania: ManiaPlayfield
+var _taiko: TaikoPlayfield
+var _bg: TextureRect
+var _dim: ColorRect
+var _hud: GameHud
+var _error_bar: HitErrorBar
+var _overlay: TouchOverlay
+var _pause_button: Button
+var _pause_menu: PauseMenu
+var _countdown: Label
+var _practice_panel: PracticePanel
+var _message: Label
+
+var _autoplay: bool = false
+var _frames: Array = []
+var _frame_i: int = 0
+var _pressed: Array[bool] = [false, false, false, false]
+var _prev_combo: int = 0
+var _countdown_end: int = 0
+var _first_ms: float = 0.0
+var _last_ms: float = 0.0
+var _loop_a: float = -1.0
+var _loop_b: float = -1.0
+var _orientation_set: bool = false
+
+# debug da riga di comando
+var _args: Dictionary = {}
+var _photo_path: String = ""
+var _photo_ms: float = -INF
+var _pause_ms: float = -INF
+var _photo_taken: bool = false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_parse_args()
+	var bg := ColorRect.new()
+	bg.color = Palette.BG_CANVAS
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	var raw: BeatmapData = _load_beatmap()
+	if raw == null:
+		_show_message("Nessuna mappa da giocare.\nPremi Esc per tornare indietro.")
+		return
+	_settings = Game.play_settings.duplicate_settings() if Game.play_settings != null else Settings.make_play_settings(raw.osu_path)
+	_apply_debug_settings()
+	_full_map = ModSystem.apply_to_beatmap(raw, _settings)
+	_is_taiko = _full_map.mode == BeatmapData.Mode.TAIKO
+	_autoplay = _settings.has_mod(ModId.Id.AUTOPLAY)
+	_skin = Game.skin if Game.skin != null else SkinLoader.load_by_name(Settings.skin_name)
+	if _args.has("skin"):
+		_skin = SkinLoader.load_skin_dir(str(_args["skin"]))
+	_skin.ln_visual_cut_ms = Settings.ln_visual_cut_ms
+	_set_orientation()
+	_build_nodes(raw)
+	get_viewport().size_changed.connect(_layout)
+	_layout.call_deferred()
+	_start_play()
+
+
+func _exit_tree() -> void:
+	if _orientation_set:
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
+	if _clock != null:
+		_clock.stop()
+
+
+# ------------------------------------------------------------------ caricamento
+
+func _load_beatmap() -> BeatmapData:
+	if _args.has("mappa"):
+		var info: BeatmapInfo = Library.build_info(str(_args["mappa"]))
+		if info != null:
+			Game.selected_info = info
+			Game.selected_beatmap = null
+	if Game.selected_info == null:
+		# avvio diretto della scena (smoke test, prove): prima mappa della libreria
+		if Library.get_all().is_empty() and not Library.is_scanning():
+			Library.scan_async()
+		if not Library.get_all().is_empty():
+			Game.selected_info = Library.get_all()[0]
+	if Game.selected_info == null:
+		return null
+	return Game.load_selected_beatmap()
+
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		var s: String = a.trim_prefix("--")
+		var eq: int = s.find("=")
+		if eq > 0:
+			_args[s.substr(0, eq)] = s.substr(eq + 1)
+		else:
+			_args[s] = true
+	_photo_path = str(_args.get("foto", ""))
+	if _args.has("foto-ms"):
+		_photo_ms = str(_args["foto-ms"]).to_float()
+	if _args.has("pausa-ms"):
+		_pause_ms = str(_args["pausa-ms"]).to_float()
+	# impostazioni di prova: cambiano solo la memoria, non vengono salvate da qui
+	if _args.has("layout"):
+		Settings.mania_layout = str(_args["layout"])
+	if _args.has("taiko-layout"):
+		Settings.taiko_layout = str(_args["taiko-layout"])
+	if _args.has("aspect"):
+		Settings.taiko_aspect_lock = str(_args["aspect"])
+	if _args.has("safe"):
+		var p: PackedStringArray = str(_args["safe"]).split(",")
+		if p.size() == 4:
+			TouchInputRouter.debug_insets = Vector4(p[0].to_float(), p[1].to_float(), p[2].to_float(), p[3].to_float())
+
+
+func _apply_debug_settings() -> void:
+	if _args.has("autoplay") and not _settings.has_mod(ModId.Id.AUTOPLAY):
+		_settings.mods.append(ModId.Id.AUTOPLAY)
+	if _args.has("pratica"):
+		_settings.practice = true
+	if _args.has("rate"):
+		_settings.custom_rate = str(_args["rate"]).to_float()
+	if _args.has("mods"):
+		for name in str(_args["mods"]).split(","):
+			var id: int = ModId.Id.keys().find(name.strip_edges().to_upper())
+			if id >= 0 and not _settings.has_mod(id):
+				_settings.mods.append(id)
+
+
+## Layout 4K verticale: sui telefoni ruota lo schermo per la durata della partita.
+func _set_orientation() -> void:
+	if _is_taiko or Settings.mania_layout != "portrait":
+		return
+	if OS.has_feature("mobile"):
+		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
+		_orientation_set = true
+
+
+func _build_nodes(raw: BeatmapData) -> void:
+	# sfondo della mappa oscurato
+	var tex: Texture2D = _load_background(raw)
+	if tex != null:
+		_bg = TextureRect.new()
+		_bg.texture = tex
+		_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_bg)
+		_dim = ColorRect.new()
+		_dim.color = Color(0, 0, 0, clampf(Settings.background_dim, 0.0, 1.0))
+		_dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(_dim)
+
+	_clock = SongClock.new()
+	add_child(_clock)
+	_clock.load_path(_full_map.audio_path())
+	_clock.set_volume_linear(Settings.music_volume)
+	_clock.lead_in_ms = maxf(1500.0, float(_full_map.audio_lead_in_ms))
+	_clock.audio_offset_ms = Settings.audio_offset_ms + Settings.map_offset(_full_map.osu_path)
+
+	if _is_taiko:
+		_taiko = TaikoPlayfield.new()
+		_taiko.skin = _skin
+		_taiko.scroll_multiplier = _settings.taiko_scroll_multiplier
+		_taiko.aspect_lock = Settings.taiko_aspect_lock
+		_taiko.visual_mods = _visual_mods()
+		add_child(_taiko)
+	else:
+		_mania = ManiaPlayfield.new()
+		_mania.skin = _skin
+		_mania.scroll_speed = _settings.scroll_speed
+		_mania.visual_mods = _visual_mods()
+		add_child(_mania)
+
+	_overlay = TouchOverlay.new()
+	_overlay.is_taiko = _is_taiko
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_overlay)
+
+	_error_bar = HitErrorBar.new()
+	_error_bar.visible = Settings.show_hit_error_bar and Settings.hud_visible
+	add_child(_error_bar)
+
+	_hud = GameHud.new()
+	_hud.is_taiko = _is_taiko
+	_hud.show_combo = _is_taiko
+	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hud.visible = Settings.hud_visible
+	if _settings.practice:
+		_hud.badge = "PRATICA"
+	elif _autoplay:
+		_hud.badge = "AUTOMATICO"
+	add_child(_hud)
+
+	_router = TouchInputRouter.new()
+	add_child(_router)
+	_router.setup(_clock, _full_map.mode, 4)
+	_router.mouse_as_touch = _args.has("mouse-touch")
+	_router.lane_pressed.connect(_on_lane_pressed)
+	_router.lane_released.connect(_on_lane_released)
+	_overlay.visible = _router.mouse_as_touch or DisplayServer.is_touchscreen_available()
+
+	_pause_button = Button.new()
+	_pause_button.text = "II"
+	_pause_button.focus_mode = Control.FOCUS_NONE
+	_pause_button.tooltip_text = "Pausa"
+	_pause_button.pressed.connect(_pause)
+	add_child(_pause_button)
+
+	if _settings.practice:
+		_practice_panel = PracticePanel.new()
+		_practice_panel.changed.connect(_on_practice_changed)
+		add_child(_practice_panel)
+
+	_pause_menu = PauseMenu.new()
+	add_child(_pause_menu)
+	_countdown = _pause_menu.countdown_label()
+	add_child(_countdown)
+	_pause_menu.resume_requested.connect(_resume)
+	_pause_menu.retry_requested.connect(_retry)
+	_pause_menu.quit_requested.connect(_quit)
+	_pause_menu.offset_step.connect(_on_offset_step)
+	_pause_menu.speed_step.connect(_on_speed_step)
+
+
+func _visual_mods() -> Array[int]:
+	var out: Array[int] = []
+	for id in [ModId.Id.HIDDEN, ModId.Id.FADE_IN, ModId.Id.FLASHLIGHT, ModId.Id.CONSTANT_SPEED]:
+		if _settings.has_mod(id):
+			out.append(id)
+	return out
+
+
+func _load_background(b: BeatmapData) -> Texture2D:
+	var path: String = b.background_path()
+	if path == "":
+		return null
+	var real: String = AudioLoader._find_case_insensitive(path)
+	if real == "":
+		return null
+	var img := Image.load_from_file(real)
+	if img == null or img.is_empty():
+		return null
+	return ImageTexture.create_from_image(img)
+
+
+## Posiziona i figli secondo dimensione del viewport, area sicura e layout touch.
+func _layout() -> void:
+	if _clock == null:
+		return
+	var vs: Vector2 = get_viewport_rect().size
+	var safe: Rect2 = TouchInputRouter.viewport_safe_rect(vs)
+	_router.refresh_layout()
+	_hud.safe_rect = safe
+	_hud.queue_redraw()
+	var bar_w: float = minf(380.0, safe.size.x * 0.6)
+	if _is_taiko:
+		_taiko.position = Vector2(safe.position.x, safe.position.y + safe.size.y * 0.12)
+		_taiko.size = Vector2(safe.size.x, safe.size.y * 0.34)
+		_overlay.taiko_zones = _router.taiko_zones()
+		var bar_y: float = _taiko.position.y + _taiko.size.y + 10.0
+		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, bar_y)
+	else:
+		var zones: Array[Rect2] = _router.mania_zones()
+		var bottom: float = TouchLayout.mania_lane_bottom(safe, Settings.mania_bottom_margin)
+		_mania.position = Vector2.ZERO
+		_mania.size = Vector2(vs.x, bottom)
+		_mania.columns_override = zones
+		_overlay.mania_zones = zones
+		var hit_y: float = bottom * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
+		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
+	_error_bar.size = Vector2(bar_w, 24.0)
+	_pause_button.position = Vector2(safe.end.x - 66.0, safe.position.y + 84.0)
+	_pause_button.size = Vector2(52.0, 44.0)
+	var blocked: Array[Rect2] = [Rect2(_pause_button.position, _pause_button.size).grow(6.0)]
+	if _practice_panel != null:
+		_practice_panel.reset_size()
+		var ps: Vector2 = _practice_panel.get_combined_minimum_size()
+		_practice_panel.position = Vector2(safe.get_center().x - ps.x * 0.5, safe.position.y + 34.0)
+		blocked.append(Rect2(_practice_panel.position, ps).grow(6.0))
+	_router.blocked_rects = blocked
+	_overlay.queue_redraw()
+
+
+# ------------------------------------------------------------------ partita
+
+## (Ri)avvia la partita o il tratto di pratica: processori nuovi, effetti azzerati, clock da capo.
+func _start_play() -> void:
+	_rate = ModSystem.effective_rate(_settings)
+	if _settings.practice:
+		_setup_practice_range()
+		_map = _slice(_full_map, _loop_a, _loop_b)
+	else:
+		_map = _full_map
+	_ruleset = Ruleset.create(_map, _settings)
+	var judgeable: int = _ruleset.judgeable_count()
+	_score = ScoreProcessor.create(_map, _settings, judgeable)
+	_health = HealthProcessor.create(_map, _settings, judgeable)
+	_ruleset.judged.connect(_on_judged)
+	_health.failed_now.connect(_on_failed)
+	_first_ms = float(_map.first_object_time_ms())
+	_last_ms = float(_map.last_object_end_ms())
+	_frames = _ruleset.autoplay_frames() if _autoplay else []
+	_frame_i = 0
+	_prev_combo = 0
+	_pressed.fill(false)
+	_error_bar.clear()
+	_error_bar.windows = _ruleset.windows
+	_error_bar.rate = _rate
+	if _is_taiko:
+		_taiko.set_beatmap(_map)
+		_taiko.reset_effects()
+	else:
+		_mania.rate = _rate
+		_mania.set_beatmap(_map)
+		_mania.reset_effects()
+	_clock.set_rate(_rate, not ModSystem.changes_pitch(_settings))
+	_router.release_all()
+	_router.enabled = not _autoplay
+	_state = PlayState.PLAYING
+	_clock.start(_loop_a if _settings.practice else 0.0, true)
+	if _practice_panel != null:
+		_practice_panel.set_info(_loop_a, _loop_b, _rate)
+	_update_pause_values()
+
+
+func _process(_delta: float) -> void:
+	if _state == PlayState.EMPTY or _clock == null:
+		return
+	if _state == PlayState.COUNTDOWN:
+		var left: int = _countdown_end - Time.get_ticks_usec()
+		if left <= 0:
+			_countdown.visible = false
+			_state = PlayState.PLAYING
+			_router.enabled = not _autoplay
+			_clock.resume()
+		else:
+			_countdown.text = str(int(ceil(left / 1000000.0)))
+	var t: float = _clock.time_ms()
+	if _state == PlayState.PLAYING:
+		_run_autoplay(t)
+		_ruleset.update(t)
+		var holding: int = 0
+		if _ruleset is ManiaRuleset:
+			holding = (_ruleset as ManiaRuleset).holding_count()
+		_health.update(t, holding)
+	_draw_frame(t)
+	if _state == PlayState.PLAYING:
+		_check_end(t)
+	_debug_capture(t)
+
+
+func _draw_frame(t: float) -> void:
+	var vt: float = t - Settings.visual_offset_ms
+	for l in 4:
+		_pressed[l] = _router.is_lane_down(l) if not _autoplay else _pressed[l]
+	if _is_taiko:
+		_taiko.states = _ruleset.states
+		_taiko.combo = _score.combo
+		_taiko.pressed = _pressed
+		_taiko.set_time(vt)
+	else:
+		_mania.states = _ruleset.states
+		_mania.combo = _score.combo
+		_mania.pressed = _pressed
+		_mania.set_time(vt)
+	_overlay.pressed = _pressed
+	if _overlay.visible:
+		_overlay.queue_redraw()
+	var progress: float = (t - _first_ms) / maxf(1.0, _last_ms - _first_ms)
+	_hud.set_values(_health.hp, _score.score, _score.accuracy(), progress, _score.combo)
+
+
+func _run_autoplay(t: float) -> void:
+	while _frame_i < _frames.size() and float(_frames[_frame_i][0]) <= t:
+		var f: Array = _frames[_frame_i]
+		_frame_i += 1
+		var lane: int = int(f[1])
+		if bool(f[2]):
+			_pressed[lane] = true
+			_ruleset.press(lane, float(f[0]))
+			_hit_feedback(lane)
+		else:
+			_pressed[lane] = false
+			_ruleset.release(lane, float(f[0]))
+
+
+func _check_end(t: float) -> void:
+	if _settings.practice:
+		if t > _loop_b + LOOP_TAIL_MS * _rate:
+			_start_play()  # loop: si riparte da A
+		return
+	if _ruleset.is_finished() and t > _last_ms + END_DELAY_MS * _rate:
+		_finish()
+
+
+func _finish() -> void:
+	_state = PlayState.DONE
+	_router.enabled = false
+	_clock.stop()
+	Game.save_result(_score.build_result(_health))
+	Router.goto(Router.RESULTS)
+
+
+# ------------------------------------------------------------------ input ed eventi
+
+func _on_lane_pressed(lane: int, time_ms: float) -> void:
+	if _state != PlayState.PLAYING:
+		return
+	_ruleset.press(lane, time_ms)
+	_hit_feedback(lane)
+
+
+func _on_lane_released(lane: int, time_ms: float) -> void:
+	if _state != PlayState.PLAYING:
+		return
+	_ruleset.release(lane, time_ms)
+
+
+func _hit_feedback(lane: int) -> void:
+	if _is_taiko:
+		_taiko.flash_lane(lane)
+		Sfx.play("kat" if TaikoRuleset.lane_is_kat(lane) else "don")
+	else:
+		Sfx.play("hit", 0.7)
+
+
+func _on_judged(e: HitEvent) -> void:
+	_score.apply(e)
+	_health.apply(e)
+	if e.has_offset() and Judgement.is_basic(e.judgement):
+		_error_bar.add(e.offset_ms, e.judgement)
+	if _is_taiko:
+		_taiko.on_judged(e)
+	else:
+		_mania.on_judged(e)
+	if _score.combo == 0 and _prev_combo >= COMBO_BREAK_MIN:
+		Sfx.play("combo_break")
+	_prev_combo = _score.combo
+
+
+func _on_failed() -> void:
+	if _settings.practice or _state != PlayState.PLAYING:
+		return
+	_state = PlayState.FAILED
+	_router.release_all()
+	_router.enabled = false
+	_clock.pause()
+	_pause_menu.open("fallito")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
+		handle_back()
+		get_viewport().set_input_as_handled()
+
+
+## Esc / tasto Indietro di Android (chiamato dal Router). true = gestito qui.
+func handle_back() -> bool:
+	match _state:
+		PlayState.PLAYING, PlayState.COUNTDOWN:
+			_pause()
+		PlayState.PAUSED:
+			_resume()
+		_:
+			_quit()
+	return true
+
+
+func _notification(what: int) -> void:
+	# app in secondo piano o finestra che perde il focus: pausa automatica
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if _state == PlayState.PLAYING and _photo_path == "":
+			_pause()
+
+
+func _pause() -> void:
+	if _state != PlayState.PLAYING and _state != PlayState.COUNTDOWN:
+		return
+	_state = PlayState.PAUSED
+	_countdown.visible = false
+	_clock.pause()
+	_router.release_all()
+	_router.enabled = false
+	_pressed.fill(false)
+	_update_pause_values()
+	_pause_menu.open("pausa")
+	Sfx.play("ui_back")
+
+
+func _resume() -> void:
+	if _state != PlayState.PAUSED:
+		return
+	_pause_menu.hide()
+	_state = PlayState.COUNTDOWN
+	_countdown_end = Time.get_ticks_usec() + COUNTDOWN_USEC
+	_countdown.text = "2"
+	_countdown.visible = true
+
+
+func _retry() -> void:
+	_pause_menu.hide()
+	_countdown.visible = false
+	_clock.stop()
+	_start_play()
+
+
+func _quit() -> void:
+	_state = PlayState.DONE
+	if _clock != null:
+		_clock.stop()
+	Router.goto(Router.SONG_SELECT)
+
+
+func _on_offset_step(delta_ms: float) -> void:
+	var path: String = _full_map.osu_path
+	var v: float = Settings.map_offset(path) + delta_ms
+	Settings.set_map_offset(path, v)
+	_clock.audio_offset_ms = Settings.audio_offset_ms + v
+	_update_pause_values()
+
+
+func _on_speed_step(delta: int) -> void:
+	if _is_taiko:
+		_taiko.scroll_multiplier = clampf(snappedf(_taiko.scroll_multiplier + 0.1 * delta, 0.1), 0.5, 3.0)
+		Settings.set_value("taiko_scroll_multiplier", _taiko.scroll_multiplier)
+	else:
+		_mania.scroll_speed = clampf(_mania.scroll_speed + delta, 1.0, 40.0)
+		_settings.scroll_speed = _mania.scroll_speed
+		Settings.set_value("scroll_speed", _mania.scroll_speed)
+	_update_pause_values()
+
+
+func _update_pause_values() -> void:
+	if _pause_menu == null or _full_map == null:
+		return
+	var off: float = Settings.map_offset(_full_map.osu_path)
+	var speed: String = ("%.1f×" % _taiko.scroll_multiplier).replace(".", ",") if _is_taiko else str(int(_mania.scroll_speed))
+	_pause_menu.set_values("%+d ms" % int(off), speed)
+
+
+# ------------------------------------------------------------------ pratica
+
+## Punti A e B del loop: dalle impostazioni, oppure tutta la mappa se sono -1.
+func _setup_practice_range() -> void:
+	if _loop_a < 0.0:
+		_loop_a = float(_settings.loop_start_ms) if _settings.loop_start_ms >= 0 else float(_full_map.first_object_time_ms())
+	if _loop_b < 0.0:
+		_loop_b = float(_settings.loop_end_ms) if _settings.loop_end_ms >= 0 else float(_full_map.last_object_end_ms())
+	var end_map: float = float(_full_map.last_object_end_ms())
+	_loop_a = clampf(_loop_a, 0.0, end_map)
+	_loop_b = clampf(_loop_b, _loop_a + 500.0, end_map + 500.0)
+
+
+## Copia della mappa con i soli oggetti che iniziano tra a e b.
+static func _slice(b: BeatmapData, a: float, end: float) -> BeatmapData:
+	var out: BeatmapData = b.duplicate_beatmap()
+	var kept: Array[HitObjectData] = []
+	for o in out.hit_objects:
+		if o.time_ms >= a and o.time_ms <= end:
+			kept.append(o)
+	out.hit_objects = kept
+	out.sort_and_reindex()
+	return out
+
+
+func _on_practice_changed(what: String, delta: float) -> void:
+	var now: float = _clock.time_ms()
+	match what:
+		"a":
+			_loop_a = now if delta == 0.0 else _loop_a + delta
+			_loop_a = clampf(_loop_a, 0.0, _loop_b - 500.0)
+		"b":
+			_loop_b = now if delta == 0.0 else _loop_b + delta
+			_loop_b = maxf(_loop_b, _loop_a + 500.0)
+		"rate":
+			_settings.custom_rate = clampf(snappedf(_settings.custom_rate + delta, 0.05), ModSystem.RATE_MIN, ModSystem.RATE_MAX)
+	_start_play()
+
+
+# ------------------------------------------------------------------ messaggi e debug
+
+func _show_message(text: String) -> void:
+	_message = Label.new()
+	_message.text = text
+	_message.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_message.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	add_child(_message)
+
+
+## Screenshot automatico (--foto=, --foto-ms=) ed eventuale pausa (--pausa-ms=), poi esce.
+func _debug_capture(t: float) -> void:
+	if _pause_ms > -INF and t >= _pause_ms and _state == PlayState.PLAYING:
+		_pause_ms = -INF
+		_pause()
+	if _photo_path == "" or _photo_taken or t < _photo_ms:
+		return
+	if _photo_ms == -INF and _state != PlayState.PAUSED:
+		return
+	_photo_taken = true
+	await RenderingServer.frame_post_draw
+	var img: Image = get_viewport().get_texture().get_image()
+	img.save_png(_photo_path)
+	print("[gameplay] screenshot salvato: ", _photo_path)
+	get_tree().quit()

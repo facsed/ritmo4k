@@ -1,0 +1,108 @@
+## Test della matematica dello scorrimento: posizioni integrate con gli SV, velocità costante,
+## tempo a schermo 4K, velocità del Tamburo e barline.
+extends TestCase
+
+const MAPPA_SV := """osu file format v14
+
+[General]
+AudioFilename: a.mp3
+Mode: 3
+
+[Difficulty]
+CircleSize:4
+OverallDifficulty:8
+
+[TimingPoints]
+0,500,4,1,0,60,1,0
+1000,-50,4,1,0,60,0,0
+2000,-200,4,1,0,60,0,0
+3000,400,3,1,0,60,1,0
+
+[HitObjects]
+64,192,500,1,0,0:0:0:0:
+64,192,4000,1,0,0:0:0:0:
+"""
+
+const MAPPA_TAMBURO := """osu file format v14
+
+[General]
+AudioFilename: a.mp3
+Mode: 1
+
+[Difficulty]
+OverallDifficulty:5
+SliderMultiplier:1.4
+
+[TimingPoints]
+0,500,4,1,0,60,1,0
+2000,-50,4,1,0,60,0,1
+
+[HitObjects]
+256,192,1000,1,0,0:0:0:0:
+256,192,3000,1,8,0:0:0:0:
+"""
+
+
+func _mappa(testo: String) -> BeatmapData:
+	var b: BeatmapData = OsuParser.parse_text(testo, "res://x")
+	assert_not_null(b, OsuParser.last_error)
+	return b
+
+
+func test_posizione_integrata_sugli_sv() -> void:
+	var m: ScrollMapper = ScrollMapper.for_mania(_mappa(MAPPA_SV))
+	assert_almost(m.position_at(500.0), 500.0, 0.001, "SV 1 fino a 1000")
+	assert_almost(m.position_at(1500.0), 1000.0 + 500.0 * 2.0, 0.001, "SV 2 da 1000")
+	assert_almost(m.position_at(2500.0), 3000.0 + 500.0 * 0.5, 0.001, "SV 0,5 da 2000")
+	assert_almost(m.position_at(3500.0), 3500.0 + 500.0, 0.001, "il rosso a 3000 riporta SV 1")
+	assert_almost(m.multiplier_at(1999.0), 2.0)
+	assert_almost(m.multiplier_at(2000.0), 0.5, 0.0001, "il nuovo SV vale già al suo istante")
+
+
+func test_posizione_prima_dello_zero() -> void:
+	var m: ScrollMapper = ScrollMapper.for_mania(_mappa(MAPPA_SV))
+	assert_almost(m.position_at(-1500.0), -1500.0, 0.001, "preavviso: estrapolazione lineare")
+
+
+func test_velocita_costante_ignora_sv() -> void:
+	var m: ScrollMapper = ScrollMapper.for_mania(_mappa(MAPPA_SV), true)
+	assert_eq(m.segment_count(), 1)
+	assert_almost(m.position_at(2500.0), 2500.0, 0.001)
+
+
+func test_posizione_monotonica() -> void:
+	var m: ScrollMapper = ScrollMapper.from_segments(PackedFloat64Array([0.0, 100.0, 200.0]), PackedFloat64Array([1.0, 10000.0, 0.01]))
+	var prev: float = -INF
+	for t in range(-100, 400, 7):
+		var p: float = m.position_at(float(t))
+		assert_true(p >= prev, "t=%d" % t)
+		prev = p
+	assert_almost(m.position_at(200.0), 100.0 + 100.0 * 10000.0, 0.01, "SV estremi senza tetto")
+
+
+func test_stesso_istante_rosso_e_verde() -> void:
+	var b: BeatmapData = _mappa(MAPPA_SV.replace("2000,-200,4,1,0,60,0,0", "2000,-200,4,1,0,60,0,0\n2000,500,4,1,0,60,1,0"))
+	var m: ScrollMapper = ScrollMapper.for_mania(b)
+	assert_almost(m.multiplier_at(2100.0), 0.5, 0.0001, "a parità di tempo il verde (dopo il rosso) vince")
+
+
+func test_tempo_a_schermo() -> void:
+	assert_almost(ScrollMapper.mania_time_on_screen(20.0, 402.0), 13720.0 * 402.0 / 480.0 / 20.0, 0.001)
+	assert_almost(ScrollMapper.mania_time_on_screen(40.0, 480.0), 343.0, 0.001)
+	assert_almost(ScrollMapper.mania_time_on_screen(0.0, 480.0), 13720.0, 0.001, "velocità limitata a 1..40")
+
+
+func test_velocita_tamburo() -> void:
+	var b: BeatmapData = _mappa(MAPPA_TAMBURO)
+	# 245 unità per beat a 120 BPM: 0,49 unità/ms
+	assert_almost(ScrollMapper.taiko_velocity(b, 1000.0), 0.49, 0.0001)
+	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0), 0.98, 0.0001, "SV 2")
+	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.5), 1.47, 0.0001, "moltiplicatore utente")
+	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.0, true), 0.49, 0.0001, "velocità costante")
+
+
+func test_barline() -> void:
+	var b: BeatmapData = _mappa(MAPPA_SV)
+	var bars: PackedFloat64Array = ScrollMapper.barline_times(b, 4500.0)
+	# rosso 500 ms × 4 = 2000 ms da 0 a 3000; poi 400 × 3 = 1200 ms da 3000 a 4500
+	assert_eq(bars, PackedFloat64Array([0.0, 2000.0, 3000.0, 4200.0]))
