@@ -70,6 +70,13 @@ static func parse_text(text: String, folder: String = "", headers_only: bool = f
 static func parse_file_report(path: String, headers_only: bool, report: Dictionary) -> BeatmapData:
 	report["error"] = ""
 	report["skipped"] = 0
+	# I chart StepMania (.sm/.ssc, anche "file.ssc#n") li legge SmParser: così ogni chiamante
+	# (anteprima, risultati...) funziona senza sapere da che formato arriva la mappa.
+	if SmParser.is_sm_file(path):
+		var sm: BeatmapData = SmParser.parse_file(path, headers_only)
+		if sm == null:
+			report["error"] = "Chart StepMania non leggibile: " + path
+		return sm
 	if not FileAccess.file_exists(path):
 		report["error"] = "File non trovato: " + path
 		return null

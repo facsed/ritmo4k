@@ -211,7 +211,8 @@ static func bands_for(b: BeatmapData, result: PlayResult) -> Array[Dictionary]:
 func _beatmap_for_windows() -> BeatmapData:
 	if Game.selected_beatmap != null and Game.selected_beatmap.osu_path == _result.osu_path:
 		return Game.selected_beatmap
-	if _result.osu_path != "" and FileAccess.file_exists(_result.osu_path):
+	# I chart StepMania hanno percorsi "file.ssc#n": si controlla il file vero, senza "#n".
+	if _result.osu_path != "" and FileAccess.file_exists(_result.osu_path.get_slice("#", 0)):
 		var b: BeatmapData = OsuParser.parse_file(_result.osu_path, true)
 		if b != null:
 			return b
