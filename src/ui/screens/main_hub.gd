@@ -52,7 +52,7 @@ func _build() -> void:
 	grid.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(grid)
 	grid.add_child(_tile("Gioca", "Scegli un brano 4K o Tamburo", Palette.ACCENT_MANIA, _on_play, true))
-	grid.add_child(_tile("Importa", "Mappe .osz e skin .osk", Palette.ACCENT_KAT,
+	grid.add_child(_tile("Importa", "Mappe .osz, pack .sm/.ssc, skin .osk", Palette.ACCENT_KAT,
 			func() -> void: Router.goto(Router.IMPORT)))
 	grid.add_child(_tile("Skin & layout touch", "Aspetto e zone di tocco", Palette.ACCENT_DON,
 			func() -> void: _open_settings(SettingsScreen.TAB_TOUCH)))

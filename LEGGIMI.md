@@ -110,3 +110,14 @@ Prima di fare commit, mettete i vostri nomi nel repo:
 - Grafica integrata con shader; Impostazioni → Gioco → Grafica: vsync, limite fps, prestazioni a schermo.
 - Su Windows il profilo audio non distingue cuffie e altoparlanti se il dispositivo d'uscita è "Default":
   scegli il profilo a mano nella scheda Offset quando cambi uscita.
+
+## Versione 0.4
+- Note lunghe: con le skin a note rotonde il corpo non esce più dai lati della testa; la skin integrata ha un corpo a capsula.
+- Combo e numeri con font nuovi (Rubik e Barlow Condensed, licenza OFL in assets/fonts/licenses).
+- Anteprima del chart nel song select in autoplay: colpi, combo e giudizi.
+- Wizard dell'offset riparato (i pulsanti ora rispondono).
+- Chart StepMania/Etterna: Importa → trascina un pack .zip o una cartella con file .sm/.ssc
+  (.rar/.7z: estraili prima). Le mine sono spente di default.
+- Pratica: pannello verticale a destra, riducibile a linguetta.
+- Classifica dei punteggi locali a sinistra durante la partita (confronto al tempo t con i tuoi replay).
+- Hub: "Continua" è ora un player con l'ultima canzone giocata (play/pausa, precedente/successiva).
