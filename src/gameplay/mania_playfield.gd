@@ -661,7 +661,7 @@ func _emit_sparks(lane: int, j: int) -> void:
 	var dir: float = PI * 0.5 if _upscroll else -PI * 0.5
 	var col: Color = _colours[lane].lerp(Color.WHITE, 0.35)
 	if j == Judgement.Type.PERFECT:
-		col = Palette.ACCENT_GOLD.lerp(Color.WHITE, 0.25)
+		col = Palette.judgement_glow_color(Judgement.Type.PERFECT)
 	_particles.emit(n, origin, dir, 1.7, size.y * 0.9, 420.0, maxf(4.0, _col_w[lane] * 0.09), col)
 
 

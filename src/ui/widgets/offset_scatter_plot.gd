@@ -72,7 +72,11 @@ func _draw() -> void:
 			continue
 		var x: float = plot.position.x + (e.time_ms - t0) / span * plot.size.x
 		if not e.has_offset():
-			draw_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), Color(Palette.ACCENT_DON, 0.35), 1.0)
+			draw_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), Color(Palette.JUDGE_MANCATO, 0.3), 1.0)
+			# marcatore × sul bordo: il MANCATO si riconosce anche senza distinguere i colori
+			var by: float = plot.end.y - 5.0
+			draw_line(Vector2(x - 3.5, by - 3.5), Vector2(x + 3.5, by + 3.5), Palette.JUDGE_MANCATO, 1.5)
+			draw_line(Vector2(x - 3.5, by + 3.5), Vector2(x + 3.5, by - 3.5), Palette.JUDGE_MANCATO, 1.5)
 			continue
 		var y: float = mid - clampf(e.offset_ms, -yr, yr) * k
 		draw_circle(Vector2(x, y), 2.2, Palette.judgement_color(e.judgement))

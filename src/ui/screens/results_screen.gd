@@ -183,7 +183,8 @@ func _judgement_rows() -> Array[Dictionary]:
 	if taiko:
 		types = [Judgement.Type.GREAT, Judgement.Type.OK, Judgement.Type.MISS]
 	for j in types:
-		out.append({"judgement": j, "label": Judgement.label_taiko(j) if taiko else Judgement.label(j), "count": _result.count(j)})
+		out.append({"judgement": j, "label": Judgement.label_taiko(j) if taiko else Judgement.label(j), "count": _result.count(j),
+				"color": Palette.judgement_color_taiko(j) if taiko else Palette.judgement_color(j)})
 	return out
 
 

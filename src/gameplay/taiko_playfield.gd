@@ -221,7 +221,7 @@ func on_judged(e: HitEvent) -> void:
 		var kat: bool = e.lane == TaikoRuleset.Lane.KAT_LEFT or e.lane == TaikoRuleset.Lane.KAT_RIGHT
 		var col: Color = (Palette.ACCENT_KAT if kat else Palette.ACCENT_DON).lerp(Color.WHITE, 0.3)
 		if e.judgement == Judgement.Type.GREAT or e.judgement == Judgement.Type.PERFECT:
-			col = Palette.ACCENT_GOLD.lerp(Color.WHITE, 0.2)
+			col = Palette.judgement_color_taiko(Judgement.Type.GREAT).lerp(Color.WHITE, 0.2)
 		var origin := Vector2(_rx + dx * _k, _cy)
 		_particles.emit(16 if big else 10, origin, 0.0, TAU, _lane_h * 2.2, 380.0, maxf(4.0, _lane_h * 0.05), col)
 
@@ -687,7 +687,7 @@ func _draw_fx() -> void:
 			continue
 		var f: float = float(age) / EFFECT_USEC
 		var r: float = (_r_big if _fx_big[i] == 1 else _r_small) * (1.0 + 0.6 * f)
-		var col: Color = Palette.ACCENT_GOLD if j == Judgement.Type.GREAT or j == Judgement.Type.PERFECT else Palette.TEXT_PRIMARY
+		var col: Color = Palette.judgement_color_taiko(Judgement.Type.GREAT) if j == Judgement.Type.GREAT or j == Judgement.Type.PERFECT else Palette.TEXT_PRIMARY
 		var g: float = r * 2.4
 		_fx.draw_texture_rect(dot, Rect2(p.x - g, p.y - g, g * 2.0, g * 2.0), false, Color(col, 0.35 * (1.0 - f)))
 	if not _skinned:
@@ -759,7 +759,7 @@ func _draw_hit_rings(now_usec: int) -> void:
 			continue
 		var f: float = float(age) / EFFECT_USEC
 		var r: float = (_r_big if _fx_big[i] == 1 else _r_small) * (1.0 + 0.6 * f)
-		var col: Color = Palette.ACCENT_GOLD if j == Judgement.Type.GREAT or j == Judgement.Type.PERFECT else Palette.TEXT_PRIMARY
+		var col: Color = Palette.judgement_color_taiko(Judgement.Type.GREAT) if j == Judgement.Type.GREAT or j == Judgement.Type.PERFECT else Palette.TEXT_PRIMARY
 		_shapes.add(SdfBatch.Shape.RING, Vector2(_rx + _fx_x[i] * _k, _cy), Vector2(r, maxf(2.0, 5.0 * _k) * (1.0 - f * 0.5)), Color(col, 1.0 - f), 1.0 - f)
 
 
@@ -817,7 +817,7 @@ func _draw_labels(now_usec: int) -> void:
 			return
 	if _font == null:
 		return
-	var col: Color = Palette.ACCENT_DON if j == Judgement.Type.MISS else (Palette.ACCENT_GOLD if j == Judgement.Type.GREAT else Palette.TEXT_PRIMARY)
+	var col: Color = Palette.judgement_color_taiko(j as Judgement.Type)
 	var fs: int = int(maxf(14.0, 22.0 * _k))
 	_top.draw_string(_font, Vector2(p.x - 100.0, _cy - _lane_h * 0.5 - 6.0 - 12.0 * f * _k), Judgement.label_taiko(j as Judgement.Type),
 			HORIZONTAL_ALIGNMENT_CENTER, 200.0, fs, Color(col, 1.0 - f))
