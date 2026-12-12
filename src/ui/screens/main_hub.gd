@@ -1,6 +1,6 @@
 ## Main Hub: titolo "Ritmo4K", quattro grandi ingressi (Gioca, Importa, Skin & layout touch,
 ## Calibrazione & impostazioni) e la scorciatoia all'ultima mappa giocata.
-## Se la libreria è vuota avvia la scansione. Grafica procedurale (HubBackdrop).
+## All'apertura verifica la libreria in background (una volta per sessione, Library.verify_once). Grafica procedurale (HubBackdrop).
 class_name MainHub
 extends UiScreen
 
@@ -61,8 +61,8 @@ func _build() -> void:
 	Library.scan_started.connect(_update_library_label)
 	Library.scan_progress.connect(_on_scan_progress)
 	Library.library_changed.connect(_on_library_changed)
-	if Library.get_all().is_empty() and not Library.is_scanning():
-		Library.scan_async()
+	# Cache verificata una volta per sessione (anche quando la lista dalla cache non è vuota).
+	Library.verify_once()
 	_on_library_changed()
 
 
