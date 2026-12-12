@@ -595,11 +595,21 @@ func _play_one(info: BeatmapInfo, rate: float = 1.0) -> void:
 		_fail(name + ": Song Select " + p)
 	select._mods = [ModId.Id.AUTOPLAY]
 	select._custom_rate = rate
+	# v0.7: nella sola partita a rate diverso si prova anche l'OD scelto nel pannello.
+	var want_od: float = -1.0
+	if rate != 1.0:
+		want_od = check_od_hp_panel(select, info, name)
 	select._on_play()
 	var gp: Node = await _wait_scene(Router.GAMEPLAY)
 	if gp == null:
 		_fail(name + ": la partita non parte")
 		return
+	if want_od >= 0.0:
+		var played: BeatmapData = gp.get("_full_map")
+		if played == null or absf(played.overall_difficulty - want_od) > 0.001:
+			_fail(name + ": la partita non usa l'OD scelto nel pannello")
+		if Game.selected_beatmap != null and absf(Game.selected_beatmap.overall_difficulty - info.overall_difficulty) > 0.001:
+			_fail(name + ": l'OD scelto ha modificato la mappa della libreria")
 	# Orologio simulato al posto di quello vero (l'audio non serve).
 	var real: SongClock = gp.get("_clock")
 	if _expect_offsets:
@@ -670,7 +680,42 @@ func _play_one(info: BeatmapInfo, rate: float = 1.0) -> void:
 	if auto_badges != 1:
 		_fail("%s: %d badge 'Automatico' nei Risultati (atteso 1)" % [name, auto_badges])
 	var r: PlayResult = Game.last_result
+	if want_od >= 0.0 and r != null and (absf(r.od_used - want_od) > 0.001 or not r.od_custom):
+		_fail("%s: il risultato non registra l'OD scelto (od_used %.1f, atteso %.1f)" % [name, r.od_used, want_od])
 	print("  OK      %s  acc %.2f%%  combo %d/%d  grado %s" % [name, r.accuracy * 100.0, r.max_combo, r.max_possible_combo, r.grade] if r != null else name)
+
+
+## v0.7: apre "Precisione e vita", sposta l'OD di un passo e controlla riga e impostazioni.
+## Restituisce l'OD base atteso in partita.
+func check_od_hp_panel(select: SongSelectScreen, info: BeatmapInfo, name: String) -> float:
+	select._open_od_hp()
+	var panel: OdHpPanel = select._od_hp_panel
+	if panel == null or not panel.is_open:
+		_fail(name + ": il pannello Precisione e vita non si apre")
+		return -1.0
+	panel._step_od(-1 if info.overall_difficulty >= 5.0 else 1)
+	var want: float = panel.current_od()
+	if count_texts_containing(select._stats, "*") != 1:
+		_fail(name + ": la riga OD · HP non segnala il valore cambiato")
+	panel.close_panel()
+	if panel.is_open:
+		_fail(name + ": il pannello Precisione e vita non si chiude")
+	return want
+
+
+## Quanti pulsanti o Label (ancora vivi) hanno un testo che contiene part.
+static func count_texts_containing(root: Node, part: String) -> int:
+	var n: int = 0
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var node: Node = stack.pop_back()
+		if node.is_queued_for_deletion():
+			continue
+		if (node is Label and (node as Label).text.contains(part)) or (node is Button and (node as Button).text.contains(part)):
+			n += 1
+		for c in node.get_children():
+			stack.append(c)
+	return n
 
 
 ## Problemi di un risultato di autoplay (vuoto = valido).
@@ -719,6 +764,16 @@ static func check_bands(b: BeatmapData) -> PackedStringArray:
 			if absf(float(bands[i]["ms"]) - w.window(w.order[i])) > 0.01:
 				out.append("bande dei Risultati diverse dalle finestre di gioco (modalità %d)" % mode)
 				break
+	# v0.7: con un OD scelto a mano le bande seguono l'OD giocato (od_used), non quello della mappa.
+	var custom := PlayResult.new()
+	custom.mode = b.mode
+	custom.od_used = 9.5
+	var played: BeatmapData = b.duplicate_beatmap()
+	played.overall_difficulty = 9.5
+	var pw: HitWindows = HitWindows.create(played, PlaySettings.new())
+	var cb: Array[Dictionary] = ResultsScreen.bands_for(b, custom)
+	if absf(float(cb[0]["ms"]) - pw.window(pw.order[0])) > 0.01:
+		out.append("bande dei Risultati: OD scelto (od_used) ignorato")
 	return out
 
 

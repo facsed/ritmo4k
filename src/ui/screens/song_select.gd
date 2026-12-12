@@ -111,6 +111,9 @@ var _drawer: UiDrawer
 var _drawer_multiplier: Label
 ## true dopo GIOCA: uscendo non si passa la canzone all'hub.
 var _leaving_to_play: bool = false
+## v0.7: OD/HP scelti per la mappa selezionata (si azzerano al cambio di mappa) e il loro pannello.
+var _od_hp := OdHpOverrides.new()
+var _od_hp_panel: OdHpPanel = null
 
 
 func _build() -> void:
@@ -384,6 +387,7 @@ func _on_item_selected(info: BeatmapInfo) -> void:
 	if _current != null and _current.osu_path == info.osu_path:
 		return
 	_current = info
+	_sync_od_hp(info)
 	_token += 1
 	_load_due_usec = Time.get_ticks_usec() + LOAD_DELAY_USEC
 	_beatmap = null
@@ -469,9 +473,12 @@ func _fill_stats() -> void:
 		["NPS medio", UiFormat.decimal(SongListLogic.nps_of(info) * r, 1)],
 		["NPS picco", UiFormat.decimal(peak * r, 1)],
 		["Note", "%d (lunghe %d)" % [info.object_count, info.hold_count] if info.mode == BeatmapData.Mode.MANIA else str(info.object_count)],
-		["OD · HP", "%s · %s" % [UiFormat.decimal(info.overall_difficulty, 1), UiFormat.decimal(info.hp_drain, 1)]],
+		["OD · HP", OdHpPanel.row_text(info.overall_difficulty, info.hp_drain, _od_hp.od_override, _od_hp.hp_override, int(info.mode))],
 	]
 	for row in rows:
+		if String(row[0]) == "OD · HP":
+			_stats.add_child(_od_hp_cell(String(row[1])))  # v0.7: riga toccabile
+			continue
 		var cell := Ui.hbox(8)
 		Ui.expand(cell)
 		var k := Ui.label(String(row[0]), "SmallLabel")
@@ -485,6 +492,65 @@ func _fill_stats() -> void:
 		Ui.expand(v)
 		cell.add_child(v)
 		_stats.add_child(cell)
+
+
+# ------------------------------------------------------------------ v0.7: OD e HP scelti
+
+## Cambio di mappa: OD/HP tornano a quelli della mappa. Alla prima selezione dopo che la
+## schermata è stata ricreata (ritorno da Risultati) si riprendono quelli dell'ultima partita,
+## se è la stessa mappa: chi rigioca con OD 9 non deve reimpostarlo ogni volta.
+func _sync_od_hp(info: BeatmapInfo) -> void:
+	if _od_hp.map_path == "":
+		var last_path: String = Game.selected_info.osu_path if Game.selected_info != null else ""
+		_od_hp.restore(info.osu_path, last_path, Game.play_settings)
+	else:
+		_od_hp.select(info.osu_path)
+
+
+## Cella "OD · HP": un pulsante alto 48 px (bersaglio touch) che apre il pannello. Se un valore
+## è stato cambiato il testo passa al colore d'accento e il valore ha l'asterisco.
+func _od_hp_cell(text: String) -> Control:
+	var cell := Ui.hbox(8)
+	Ui.expand(cell)
+	var k := Ui.label("OD · HP", "SmallLabel")
+	k.custom_minimum_size.x = 82
+	cell.add_child(k)
+	# Pulsante normale (con sfondo), non "fantasma": deve vedersi che si può toccare.
+	var b := Ui.button(text, _open_od_hp, "", UiTheme.TOUCH_MIN)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_override("font", UiTheme.mono_font())
+	b.add_theme_font_size_override("font_size", 16)
+	var color: Color = Palette.ACCENT_GOLD if text.contains("*") else Palette.TEXT_PRIMARY
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		b.add_theme_color_override(state, color)
+	b.tooltip_text = "Precisione e vita: scegli OD e HP per la prossima partita"
+	b.clip_text = true
+	Ui.expand(b)
+	cell.add_child(b)
+	return cell
+
+
+func _open_od_hp() -> void:
+	if _current == null:
+		return
+	if _od_hp_panel == null:
+		_od_hp_panel = OdHpPanel.new()
+		add_child(_od_hp_panel)
+		_od_hp_panel.changed.connect(_on_od_hp_changed)
+	var mode: int = int(_current.mode)
+	# Stesse impostazioni della partita (mod della modalità, rate, punteggio classico/moderno):
+	# così la finestra in ms mostrata nel pannello è esattamente quella che si giocherà.
+	var s: PlaySettings = Settings.make_play_settings(_current.osu_path)
+	s.mods = _active_mods_for_mode(mode)
+	s.custom_rate = _custom_rate
+	_od_hp_panel.open_for(mode, _current.overall_difficulty, _current.hp_drain,
+			_od_hp.od_override, _od_hp.hp_override, s, _current.source_format)
+
+
+func _on_od_hp_changed(od_override: float, hp_override: float) -> void:
+	_od_hp.od_override = od_override
+	_od_hp.hp_override = hp_override
+	_fill_stats()
 
 
 ## Colonne della griglia delle statistiche: due solo se c'è spazio per i valori interi.
@@ -512,6 +578,7 @@ func _fill_best(info: BeatmapInfo) -> void:
 		var extra: String = GradeStyle.mods_text(r.mods)
 		if not is_equal_approx(r.rate, 1.0):
 			extra += " " + UiFormat.rate(r.rate)
+		extra += " " + DifficultyResolver.format_od_badge(r.od_used, r.od_custom)  # v0.7: "OD 8,5"
 		if extra.strip_edges() != "":
 			row.add_child(Ui.label(extra.strip_edges(), "SmallLabel"))
 		_best_box.add_child(row)
@@ -903,6 +970,7 @@ func _on_play() -> void:
 	var s: PlaySettings = Settings.make_play_settings(info.osu_path)
 	s.mods = _active_mods_for_mode(int(info.mode))
 	s.custom_rate = _custom_rate
+	_od_hp.copy_to(s)  # v0.7: OD/HP scelti nel pannello "Precisione e vita"
 	if _practice:
 		s.practice = true
 		var a: float = _loop_a if _loop_a >= 0.0 else float(info.first_object_ms)
@@ -925,6 +993,9 @@ func _on_skin() -> void:
 
 
 func handle_back() -> bool:
+	if _od_hp_panel != null and _od_hp_panel.is_open:
+		_od_hp_panel.close_panel()
+		return true
 	if _drawer.is_open:
 		_drawer.close_drawer()
 		return true
