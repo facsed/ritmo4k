@@ -261,3 +261,29 @@ Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tie
 ### HUD
 - `GameHud.set_values()` va chiamata a ogni frame come prima: confronta valori quantizzati e non fa
   nulla se non cambia niente di visibile. `HitErrorBar` si ridisegna solo mentre le tacche sfumano.
+
+## Versione 0.6 – contratti nuovi
+
+### Skin: stato degli asset (`ManiaSkinSpec.SkinAssetState`)
+- `PRESENT` / `ABSENT` / `SUPPRESSED`: una chiave del `skin.ini` che punta a un'immagine vuota o
+  inesistente (es. `_blank`) è SOPPRESSA. Per luci, hint, lampi e giudizi (`explicit_only`) niente
+  ripiego procedurale: un elemento soppresso non si disegna. Manifest skin: schema 4.
+
+### Palette dei giudizi (`src/ui/theme/palette.gd`)
+- `judgement_color(j)`, `judgement_color_taiko(j)`, `judgement_glow_color(j)`: unica fonte dei colori
+  per popup, barra degli scarti, grafico e risultati. Costanti `JUDGE_*`.
+
+### Salta (`src/core/gameplay/skip_controller.gd`, puro)
+- `configure(objects, rate, approach_ms, practice)`, `evaluate(t_ms) -> SkipState` (kind INTRO/BREAK,
+  `target_ms`). Intro se la prima nota è a ≥ 3 s, pause se lo spazio è ≥ 8 s. UI: `SkipButton`.
+
+### Importazione globale
+- `ImportQueue` (src/core/import/, puro): tipo dei file, doppioni (percorso+dimensione+data, poi sha256),
+  riepilogo, falliti in JSON.
+- Autoload `ImportService` (src/app/): `enqueue_paths(paths)`, `retry_failed()`, segnali `batch_started`,
+  `job_started`, `job_progress`, `job_finished`, `beatmap_imported`, `skin_imported`, `batch_finished`,
+  `deferred_for_gameplay`. Ascolta `files_dropped` della finestra principale; in partita accoda soltanto
+  (`Router.is_in_gameplay()`). `show_toasts=false` dove c'è già un'altra lista (schermata Importa).
+
+### Diagnostica
+- `CrashLogger` (src/runtime/): errori e stack GDScript in `user://logs/crash_trace.log`.
