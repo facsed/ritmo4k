@@ -29,6 +29,11 @@ var flip_v: bool = false
 var z: int = 0
 ## Quando è visibile: "always", "pressed", "released", "kiai", "holding", "event".
 var visible_when: String = "always"
+## v0.6: elemento che la skin vuole nascosto (chiave esplicita in skin.ini con file mancante o
+## "_blank"): non si disegna nulla, nemmeno il ripiego testuale o procedurale.
+var suppressed: bool = false
+## Elemento che questo oggetto rappresenta anche quando key è "" (es. "hit300g").
+var source_key: String = ""
 
 
 static func make(p_id: String, p_key: String, p_rect: Rect2, p_anchor: Vector2, p_z: int) -> SkinDrawItem:

@@ -272,6 +272,53 @@ Colour4: 0,0,0,255
 	return dir
 
 
+## v0.6 (piano 3.1): skin che nasconde luci e MAX con "_blank" (file _blank.png ASSENTE), ma con
+## nella cartella i file predefiniti luminosissimi: nessuno deve comparire al colpo.
+## Tasti con contorno chiaro da premuto (KeyImage#D): quello deve restare visibile.
+static func render_blank() -> String:
+	var dir: String = fresh_dir("render_blank")
+	_write(dir.path_join("skin.ini"), """[General]
+Name: Prova Blank
+Version: 2.5
+
+[Mania]
+Keys: 4
+ColumnWidth: 50,50,50,50
+ColumnLineWidth: 0,0,0,0,0
+BarlineHeight: 0
+HitPosition: 420
+JudgementLine: 0
+Colour1: 0,0,0,255
+Colour2: 0,0,0,255
+Colour3: 0,0,0,255
+Colour4: 0,0,0,255
+ColourLight1: 255,255,255,0
+StageHint: _blank
+StageLight: _blank
+LightingN: _blank
+LightingL: _blank
+Hit300g: _blank
+""")
+	var white := Color(1, 1, 1, 1)
+	save(vgrad(60, 400, white, white), dir, "mania-stage-light.png")
+	save(vgrad(200, 40, white, white), dir, "mania-stage-hint.png")
+	save(vgrad(120, 120, white, white), dir, "lightingN.png")
+	save(vgrad(120, 120, white, white), dir, "lightingL.png")
+	save(vgrad(200, 80, white, white), dir, "mania-hit300g.png")
+	for idx in ["1", "2"]:
+		save(rhombus(100, 80, 10, 30, Color(0.35, 0.75, 1.0)), dir, "mania-note%s.png" % idx)
+		var key: Image = _img(100, 160)
+		key.fill(Color(0.1, 0.1, 0.12, 1.0))
+		save(key, dir, "mania-key%s.png" % idx)
+		var keyd: Image = _img(100, 160)
+		keyd.fill(Color(0.1, 0.1, 0.12, 1.0))
+		keyd.fill_rect(Rect2i(0, 0, 100, 8), Color(1.0, 0.85, 0.2))  # contorno illuminato
+		keyd.fill_rect(Rect2i(0, 0, 8, 160), Color(1.0, 0.85, 0.2))
+		keyd.fill_rect(Rect2i(92, 0, 8, 160), Color(1.0, 0.85, 0.2))
+		save(keyd, dir, "mania-key%sD.png" % idx)
+	return dir
+
+
 ## Archetipo "Percy": coda 1×1 trasparente e corpo altissimo (64×6000) pieno, con 120 righe
 ## trasparenti in cima e la terminazione arrotondata disegnata subito sotto: ripetuto dalla coda
 ## (NoteBodyStyle 1), la fascia vuota "accorcia" la LN dal lato della coda.

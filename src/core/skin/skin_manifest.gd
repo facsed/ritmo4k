@@ -6,7 +6,7 @@ extends RefCounted
 ## Versione dello schema della cache: cambiarla invalida tutte le cache esistenti.
 ## 2 (v0.4): ogni fotogramma registra anche "empty" (immagine tutta trasparente).
 ## 3 (v0.5): nuovi elementi della barra della salute (scorebar-*): le cache vecchie non li hanno.
-const SCHEMA := 3
+const SCHEMA := 4  # v0.6: elementi opzionali soppressi (_blank) non ripiegano sul nome predefinito
 
 var schema: int = SCHEMA
 ## Firma della cartella sorgente (nomi + date di modifica dei file): se cambia si ricompila.

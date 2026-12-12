@@ -459,8 +459,11 @@ func _layout_skin(s: SkinConfig) -> void:
 			"lighting_l":
 				_lighting_l[it.column] = i
 			"judgement":
-				# senza immagine (key "") il giudizio si scrive come testo alla stessa quota
-				if it.key != "":
+				# senza immagine (key "") il giudizio si scrive come testo alla stessa quota;
+				# v0.6: se la skin lo sopprime (Hit300g: _blank) non si mostra proprio nulla.
+				if it.suppressed:
+					_judge_item[_judgement_for_key(it.source_key)] = -1
+				elif it.key != "":
 					_judge_item[_judgement_for_key(it.key)] = i
 
 
@@ -678,10 +681,8 @@ func _draw_skinned(s: SkinConfig, now_usec: int) -> void:
 		if it2.id == "stage_light":
 			if not _is_down(it2.column):
 				continue
-			if _item_el[idx] == null:
-				# luce procedurale col colore ColourLight# della skin
-				_band_from_line(self, it2.column, size.y * 0.42, Color(it2.colour, 0.38))
-				continue
+			if _item_el[idx] == null or _item_el[idx].first_frame() == null or _item_el[idx].first_frame().empty:
+				continue  # v0.6: nessuna luce procedurale sulle skin importate (né per _blank.png vuoto)
 			var elapsed: float = (now_usec - _press_usec[it2.column]) / 1000.0
 			_blit(self, _item_el[idx], PlayfieldMath.frame_at(_item_el[idx], elapsed), _shift(it2.rect), false, it2.flip_v, it2.colour)
 			continue
@@ -916,9 +917,7 @@ func _draw_fx_skinned(now_usec: int) -> void:
 			if a <= 0.0 and age_ms > PlayfieldMath.LIGHTING_FADE_IN_MS:
 				continue
 			_blit(_fx, _el_lighting_n, PlayfieldMath.frame_at(_el_lighting_n, age_ms), _lighting_rect(items[_lighting_n[c]], c), false, false, Color(1, 1, 1, a))
-		elif age_ms < FLASH_USEC / 1000.0:
-			var f: float = 1.0 - age_ms * 1000.0 / FLASH_USEC
-			_band_from_line(_fx, c, size.y * 0.16, Color(_colours[c], 0.45 * f))
+		# v0.6: senza LightingN nella skin nessun lampo procedurale (prima: "quadrati illuminati").
 
 
 ## Rettangolo del lampo centrato sulla colonna vera (il layout lo centra su quella della skin).
@@ -1030,6 +1029,8 @@ func _draw_popup(now_usec: int) -> void:
 		return
 	var age: int = now_usec - _popup_usec
 	if _skinned and _judge_item.has(_popup_j):
+		if int(_judge_item[_popup_j]) < 0:
+			return  # giudizio soppresso dalla skin
 		var it: SkinDrawItem = _L.items[int(_judge_item[_popup_j])]
 		var e: SkinElement = _item_el[int(_judge_item[_popup_j])]
 		if e != null:

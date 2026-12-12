@@ -210,6 +210,38 @@ func image(ini_key: String) -> String:
 	return str(images.get(ini_key.to_lower(), ""))
 
 
+## v0.6 (piano 3.1): stato tri-valore degli elementi OPZIONALI della skin 4K.
+##  PRESENT    il file c'è (e non è un'immagine vuota): si disegna;
+##  ABSENT     la chiave manca da [Mania] e manca anche il file col nome predefinito;
+##  SUPPRESSED la chiave c'è in [Mania] (es. "LightingN: _blank") ma il file non esiste o è
+##             trasparente: lo skinner vuole NASCONDERE l'elemento. Nessun ripiego, né sul nome
+##             predefinito (lightingN.png nella cartella) né sul bagliore procedurale.
+## Stessa regola di ppy/osu LegacyHitExplosion.cs: il nome predefinito vale solo se la CHIAVE
+## di configurazione manca, mai se manca il file.
+enum SkinAssetState { PRESENT, ABSENT, SUPPRESSED }
+
+## Elementi opzionali -> chiave di skin.ini che li sceglie.
+const OPTIONAL_INI_KEYS: Dictionary = {
+	"stage_light": "StageLight",
+	"stage_hint": "StageHint",
+	"lighting_n": "LightingN",
+	"lighting_l": "LightingL",
+	"hit300g": "Hit300g",
+}
+
+
+## true se l'elemento ha la chiave esplicita in [Mania] (con un valore non vuoto).
+func is_explicit(element_key: String) -> bool:
+	return OPTIONAL_INI_KEYS.has(element_key) and image(str(OPTIONAL_INI_KEYS[element_key])) != ""
+
+
+## Stato dell'elemento dato se la skin compilata ne ha un'immagine visibile (has_image).
+func asset_state(element_key: String, has_image: bool) -> SkinAssetState:
+	if has_image:
+		return SkinAssetState.PRESENT
+	return SkinAssetState.SUPPRESSED if is_explicit(element_key) else SkinAssetState.ABSENT
+
+
 ## Indice "1" o "2" del nome predefinito per la colonna c: le colonne alterne a partire dai
 ## bordi usano mania-note1/mania-note2 (per 4 tasti: 1-2-2-1).
 static func default_index(c: int) -> String:

@@ -7,7 +7,8 @@
 ## - elementi animabili: prima nome<sep>0, nome<sep>1, ... finché ne manca uno (ogni fotogramma
 ##   sceglie da solo fra @2x e normale); se nome<sep>0 non c'è, l'immagine singola;
 ## - elementi non animabili: l'immagine singola, e come ultimo ripiego il fotogramma 0;
-## - i nomi dell'elemento si provano in ordine (nome da skin.ini, poi nome predefinito).
+## - i nomi dell'elemento si provano in ordine (nome da skin.ini, poi nome predefinito);
+##   per gli elementi opzionali con chiave esplicita (def.explicit_only) solo il nome di skin.ini.
 class_name SkinResolver
 extends RefCounted
 
@@ -60,4 +61,6 @@ static func resolve(def: SkinElementDef, index: Dictionary) -> Dictionary:
 				frames.append(single)
 		if not frames.is_empty():
 			return {"frames": frames, "name": normalize(name), "level": level}
+		if def.explicit_only:
+			return {}  # chiave esplicita con file mancante: elemento soppresso, niente predefinito
 	return {}

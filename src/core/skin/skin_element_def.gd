@@ -42,6 +42,10 @@ var max_logical: float = 0.0
 var fallback_keys: PackedStringArray = PackedStringArray()
 ## Ordine personalizzato dei fotogrammi (vuoto = 0, 1, 2, ...).
 var sequence: PackedInt32Array = PackedInt32Array()
+## v0.6: true se names[0] viene da una chiave esplicita di skin.ini per un elemento opzionale
+## (StageLight, StageHint, LightingN, LightingL, Hit300g): se quel file manca NON si prova il
+## nome predefinito (vedi ManiaSkinSpec.SkinAssetState.SUPPRESSED).
+var explicit_only: bool = false
 ## Numero massimo di fotogrammi considerati.
 var max_frames: int = 128
 
