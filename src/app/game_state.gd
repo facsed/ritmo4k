@@ -18,6 +18,11 @@ var scores: ScoreStorage = ScoreStorage.new("user://")
 var _scores_task: int = -1
 
 
+## Solo prove automatiche (smoke test): la partita preme "Salta" da sola appena può.
+var debug_auto_skip: bool = false
+## Salti eseguiti in questa sessione, come SkipController.Kind (diagnostica e smoke test).
+var debug_skip_log: Array[int] = []
+
 ## Logger diagnostico con backtrace (v0.6), registrato una volta sola per processo.
 static var _crash_logger: CrashLogger = null
 

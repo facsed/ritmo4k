@@ -17,6 +17,7 @@ func _ready() -> void:
 	for mode in [BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO]:
 		await _run(mode)
 	await _practice_panel()
+	await _skip_button_blocks()
 	await _music_service()
 	await _player_card()
 	for line in (load("res://tests/unit/ui/router_cases.gd").new() as TestCase).run_all():
@@ -120,6 +121,35 @@ func _run(mode: int) -> void:
 			_fail("%s: router acceso con il pannello grande" % name)
 	w._release_audio()
 	w.queue_free()
+	await _frames(2)
+
+
+## v0.6 (piano 3.5): un tocco sul pulsante "Salta" non è mai un colpo sulle colonne.
+func _skip_button_blocks() -> void:
+	var clock := SongClock.new()
+	add_child(clock)
+	var router := TouchInputRouter.new()
+	add_child(router)
+	router.setup(clock, BeatmapData.Mode.MANIA, 4)
+	var b := SkipButton.new()
+	add_child(b)
+	router.register_blocked_control(b)
+	b.size = SkipButton.SKIP_BUTTON_MIN_SIZE
+	b.position = Vector2(1280, 720) - b.size - Vector2(20, 20)
+	b.visible = true
+	await _frames(2)
+	var t := InputEventScreenTouch.new()
+	t.index = 3
+	t.pressed = true
+	t.position = b.get_global_rect().get_center()
+	if router.handle_event(t):
+		_fail("Salta: il tocco sul pulsante è diventato un colpo")
+	b.visible = false
+	t.index = 4
+	if not router.handle_event(t):
+		_fail("Salta: con il pulsante nascosto il tocco non arriva al gioco")
+	for n: Node in [b, router, clock]:
+		n.queue_free()
 	await _frames(2)
 
 

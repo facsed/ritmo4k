@@ -41,6 +41,10 @@ class FakeClock extends SongClock:
 	func time_ms() -> float:
 		return now_ms - judge_offset_ms()
 
+	## Il pulsante "Salta" (v0.6) sposta il tempo grezzo, come SongClock.seek.
+	func seek(ms: float) -> void:
+		now_ms = ms
+
 
 var _failures: int = 0
 var _expect_skinned: bool = false
@@ -372,6 +376,7 @@ func _phase_flow() -> void:
 		await _play_one(info)
 	await _phase_skin(infos)
 	await _phase_offsets(infos)
+	await _phase_skip()
 
 
 ## Offset a 3 livelli diversi da zero (dispositivo, visivo, mappa), a rate 1 e 1,5: l'automatico
@@ -405,6 +410,68 @@ func _phase_offsets(infos: Array[BeatmapInfo]) -> void:
 	for info in picked:
 		Settings.map_offsets.erase(info.osu_path)
 	Settings.save_settings()
+
+
+## v0.6 (piano 3.5): mappa con intro di 10 s e una pausa di 12 s, autoplay con "Salta"
+## premuto appena possibile: due salti, e il risultato deve restare al 100%.
+const SKIP_DIR := "user://songs/_smoke_salta"
+
+
+func _phase_skip() -> void:
+	print("- pulsante Salta in automatico")
+	var src_dir: String = "res://songs/prova_120bpm"
+	DirAccess.make_dir_recursive_absolute(SKIP_DIR)
+	var wav: PackedByteArray = FileAccess.get_file_as_bytes(src_dir.path_join("prova_120bpm.wav"))
+	var wf := FileAccess.open(SKIP_DIR.path_join("prova_120bpm.wav"), FileAccess.WRITE)
+	wf.store_buffer(wav)
+	wf.close()
+	var lines: PackedStringArray = FileAccess.get_file_as_string(src_dir.path_join("prova_120bpm_facile.osu")).split("\n")
+	var out: PackedStringArray = []
+	var in_objs: bool = false
+	var n: int = 0
+	for line in lines:
+		var l: String = line.strip_edges()
+		if l.begins_with("Version:"):
+			l = "Version:Salta"
+		if l == "[HitObjects]":
+			in_objs = true
+			out.append(l)
+			continue
+		if in_objs and l != "":
+			var p: PackedStringArray = l.split(",")
+			if p.size() < 5 or int(p[2]) > 14000:
+				continue
+			# +8 s di intro; dopo la decima nota una pausa di 12 s
+			p[2] = str(int(p[2]) + 8000 + (12000 if n >= 10 else 0))
+			n += 1
+			l = ",".join(p)
+		out.append(l)
+	var path: String = SKIP_DIR.path_join("salta.osu")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("\n".join(out))
+	f.close()
+	Library.scan_now()
+	var info: BeatmapInfo = null
+	for i in Library.get_all():
+		if i.osu_path == path:
+			info = i
+	if info == null:
+		_fail("Salta: mappa di prova non trovata nella libreria")
+	else:
+		Game.debug_skip_log.clear()
+		Game.debug_auto_skip = true
+		await _play_one(info)
+		Game.debug_auto_skip = false
+		# (l'intro può risultare saltata due volte: una dal clock vero prima che il test lo
+		# sostituisca con quello finto)
+		if not Game.debug_skip_log.has(SkipController.Kind.INTRO) or not Game.debug_skip_log.has(SkipController.Kind.BREAK):
+			_fail("Salta: salti eseguiti %s, attesi intro e pausa" % str(Game.debug_skip_log))
+		else:
+			print("  OK      Salta: intro e pausa saltate, automatico al 100%")
+	for fn in DirAccess.get_files_at(SKIP_DIR):
+		DirAccess.remove_absolute(SKIP_DIR.path_join(fn))
+	DirAccess.remove_absolute(SKIP_DIR)
+	Library.scan_now()
 
 
 ## Problemi degli offset del clock vero di una partita rispetto a quelli salvati.
