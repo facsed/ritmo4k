@@ -2,6 +2,7 @@
 extends TestCase
 
 
+
 ## L'offset audio è in ms reali: a rate 1,5 sposta il tempo della mappa di offset × 1,5.
 func test_offset_audio_scala_col_rate() -> void:
 	var c := SongClock.new()
@@ -93,6 +94,16 @@ func test_scarto_medio_solo_tocchi() -> void:
 	var empty: Array[HitEvent] = []
 	var none: Dictionary = CalibrationMath.press_offset_stats(empty)
 	assert_false(is_nan(float(none["mean"])) or is_nan(float(none["ur"])), "nessun NaN senza tocchi")
+
+## Impostazioni › Offset: «1 mappe hanno» era sbagliato, e una mappa riportata a 0 in pausa
+## contava come personalizzata.
+func test_frase_offset_mappe() -> void:
+	assert_eq(UiFormat.map_offsets_count({}), 0)
+	assert_eq(UiFormat.map_offsets_count({"a.osu": 8.0, "b.osu": 0.0, "c.osu": -5.0}), 2, "lo 0 non conta")
+	assert_eq(UiFormat.map_offsets_phrase(0), "Nessuna mappa ha")
+	assert_eq(UiFormat.map_offsets_phrase(1), "1 mappa ha")
+	assert_eq(UiFormat.map_offsets_phrase(3), "3 mappe hanno")
+
 
 ## SongClock fuori dall'albero: il player interno non è ancora suo figlio, va liberato a mano.
 func _free_clock(c: SongClock) -> void:

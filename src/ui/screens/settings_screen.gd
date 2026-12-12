@@ -241,8 +241,8 @@ func _build_offset() -> void:
 
 	# 4. Mappa: si regola in partita (pausa) o dai Risultati.
 	_section(col, "3 · OFFSET PER MAPPA")
-	var n: int = Settings.map_offsets.size()
-	var info := Ui.label("%d mappe hanno un offset personalizzato (in ms di brano: si regola in pausa o con «Applica lo scarto medio» nei Risultati)." % n, "MutedLabel")
+	var n: int = UiFormat.map_offsets_count(Settings.map_offsets)
+	var info := Ui.label("%s un offset personalizzato (in ms di brano: si regola in pausa o con «Applica lo scarto medio» nei Risultati)." % UiFormat.map_offsets_phrase(n), "MutedLabel")
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(info)
 	var reset := Ui.button("Azzera gli offset di tutte le mappe", func() -> void:
