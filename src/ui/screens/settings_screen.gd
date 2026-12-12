@@ -154,6 +154,10 @@ func _build_game() -> void:
 	_toggle(col, "Mostra HUD (punteggio, vita, combo)", "hud_visible")
 	_toggle(col, "Tamburo: effetti di colpo al centro del recettore", "taiko_snap_hit_effects")
 	_toggle(col, "PC: usa il mouse come un dito (prova dei layout touch)", "debug_mouse_touch")
+	_section(col, "GRAFICA")
+	_choice(col, "Sincronia verticale (PC)", "vsync_mode", ["Veloce", "Attiva", "Spenta"], ["mailbox", "on", "off"])
+	_choice(col, "Limite di fotogrammi", "max_fps", ["Nessuno", "60", "120", "144", "240"], [0, 60, 120, 144, 240])
+	_toggle(col, "Mostra le prestazioni (draw call, tempo per frame)", "debug_perf_overlay")
 
 
 ## Scheda Offset: modello a 3 livelli (profilo del dispositivo audio, schermo, mappa).
