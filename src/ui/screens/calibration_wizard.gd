@@ -141,6 +141,13 @@ func _build() -> void:
 	_confirm.confirmed.connect(_leave)
 	_confirm.cancelled.connect(_on_confirm_cancelled)
 
+	# Il router riceve solo i clic che nessun Control ha preso: radice e contenitori a tutto
+	# schermo non devono "mangiarli" (STOP è il default dei Control), i pannelli sì.
+	for c: Control in [self, safe, body, _center, _error_bar]:
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c: Control in [_top, _panel, _mini]:
+		_router.register_blocked_control(c)
+
 	get_viewport().size_changed.connect(_layout)
 	_show_profile()
 	if user_args().has("fase") and not is_photo_mode():
@@ -263,13 +270,9 @@ func _layout() -> void:
 	_hint.text = _tap_hint()
 	_hint.position = Vector2(safe.end.x - 616.0, _mini.position.y + ms.y + 6.0)
 	_hint.size = Vector2(600.0, 24.0)
-	# Router: i tocchi sui pannelli non sono colpi.
-	var blocked: Array[Rect2] = [Rect2(_top.position, Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)).grow(8.0)]
-	if _panel.visible:
-		blocked.append(Rect2(_panel.position, _panel.size).grow(6.0))
-	if _mini.visible:
-		blocked.append(Rect2(_mini.position, _mini.size).grow(6.0))
-	_router.blocked_rects = blocked
+	# Router: i tocchi sui pannelli non sono colpi. I pannelli sono registrati come Control
+	# bloccanti (_build): qui resta solo un bordo di respiro attorno al «‹», piccolo bersaglio.
+	_router.blocked_rects = [Rect2(_top.position, Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)).grow(8.0)]
 
 
 ## Tamburo: quota del pannello sotto la corsia (lane_bottom = fondo della corsia).
@@ -305,9 +308,15 @@ func _clear_panel() -> void:
 
 
 ## Mostra il pannello grande (true) o la striscia compatta (false) e riallinea tutto.
+## Il router è acceso solo con la striscia compatta, cioè nelle fasi in cui si tocca a tempo:
+## con il pannello grande ogni clic è per i pulsanti.
 func _use_big_panel(big: bool) -> void:
 	_panel.visible = big
 	_mini.visible = not big
+	_router.set_enabled(not big and not _confirm.visible)
+	if not big:
+		# Nessun focus nelle fasi a tempo: Spazio o Invio come tasti di corsia non devono premere «Annulla».
+		get_viewport().gui_release_focus()
 	_layout.call_deferred()
 
 
@@ -335,8 +344,13 @@ func _buttons(secondary: String, on_secondary: Callable, primary: String, on_pri
 		row.add_child(s)
 	var p := Ui.button(primary, on_primary, "AccentButton", 60)
 	p.clip_text = true
+	p.focus_mode = Control.FOCUS_ALL
 	Ui.expand(p, true, false, 1.3)
 	row.add_child(p)
+	# Tastiera e controller: Invio preme subito il pulsante principale della fase, Tab/frecce gli altri.
+	(func() -> void:
+		if is_instance_valid(p) and p.is_visible_in_tree():
+			p.grab_focus()).call_deferred()
 
 
 ## Piccolo pulsante di passo (±1, ±10 ms): largo quanto basta, alto per il pollice.
@@ -837,16 +851,15 @@ func handle_back() -> bool:
 		return true
 	if _running:
 		_clock.pause()
-	# Router spento: riceve gli eventi prima dei pulsanti e "mangerebbe" i clic sulle zone di tocco.
-	_router.release_all()
-	_router.enabled = false
+	# Router spento finché la conferma è aperta (un clic per chiuderla non è un colpo).
+	_router.set_enabled(false)
 	_confirm.ask("Uscire dalla calibrazione?", "Gli offset provati qui non verranno salvati.",
 			"Esci senza salvare", "Continua")
 	return true
 
 
 func _on_confirm_cancelled() -> void:
-	_router.enabled = true
+	_router.set_enabled(_mini.visible)  # di nuovo acceso solo nelle fasi a tempo
 	if _running and _clock.is_paused():
 		_clock.resume()
 
