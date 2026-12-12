@@ -420,6 +420,16 @@ func _place_preview(taiko: bool) -> void:
 	_mania_slot.visible = not taiko
 
 
+## v0.6: mappa appena importata (trascinata qui o dal selettore): la si seleziona subito.
+## Chiamata da ImportService a scansione finita. true se la mappa è nella lista.
+func select_imported(osu_path: String) -> bool:
+	Settings.last_played_osu = osu_path
+	if _list == null:
+		return false
+	_refresh_list()
+	return _list.select_path(osu_path, true)
+
+
 func _fill_info(info: BeatmapInfo) -> void:
 	_title.text = info.display_title()
 	_subtitle.text = "%s  ·  mappa di %s" % [info.display_artist(), info.creator if info.creator != "" else "?"]

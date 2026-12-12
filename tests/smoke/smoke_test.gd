@@ -377,6 +377,7 @@ func _phase_flow() -> void:
 	await _phase_skin(infos)
 	await _phase_offsets(infos)
 	await _phase_skip()
+	await _phase_import_drop()
 
 
 ## Offset a 3 livelli diversi da zero (dispositivo, visivo, mappa), a rate 1 e 1,5: l'automatico
@@ -471,6 +472,70 @@ func _phase_skip() -> void:
 	for fn in DirAccess.get_files_at(SKIP_DIR):
 		DirAccess.remove_absolute(SKIP_DIR.path_join(fn))
 	DirAccess.remove_absolute(SKIP_DIR)
+	Library.scan_now()
+
+
+## v0.6 (piano 3.3): file trascinati sulla finestra (fuori dalla schermata Importa) entrano nella
+## coda globale: un .osz nuovo viene importato, una sua copia identica è un doppione, un .txt
+## viene ignorato; alla fine la mappa nuova è in libreria e il servizio lo segnala.
+const DROP_DIR := "user://smoke_drop"
+
+
+func _phase_import_drop() -> void:
+	print("- trascinamento globale e coda di importazione")
+	DirAccess.make_dir_recursive_absolute(DROP_DIR)
+	var osz: String = DROP_DIR.path_join("trascinata.osz")
+	var copy: String = DROP_DIR.path_join("trascinata_copia.osz")
+	var txt: String = DROP_DIR.path_join("note.txt")
+	var zip := ZIPPacker.new()
+	zip.open(ProjectSettings.globalize_path(osz))
+	zip.start_file("prova_120bpm.wav")
+	zip.write_file(FileAccess.get_file_as_bytes("res://songs/prova_120bpm/prova_120bpm.wav"))
+	zip.close_file()
+	var osu: String = FileAccess.get_file_as_string("res://songs/prova_120bpm/prova_120bpm_facile.osu")
+	zip.start_file("trascinata.osu")
+	zip.write_file(osu.replace("Version:", "Version:Trascinata ").to_utf8_buffer())
+	zip.close_file()
+	zip.close()
+	DirAccess.copy_absolute(osz, copy)
+	var tf := FileAccess.open(txt, FileAccess.WRITE)
+	tf.store_string("non è una mappa")
+	tf.close()
+	ImportService.show_toasts = false
+	var got: Array = []
+	var on_map := func(p: String) -> void: got.append(p)
+	ImportService.beatmap_imported.connect(on_map)
+	var finished: Array = []
+	var on_done := func(s: ImportQueue.ImportBatchSummary) -> void: finished.append(s)
+	ImportService.batch_finished.connect(on_done)
+	# Come il sistema operativo: il segnale della finestra principale, dalla schermata corrente.
+	get_tree().root.files_dropped.emit(PackedStringArray([ProjectSettings.globalize_path(osz), ProjectSettings.globalize_path(copy), ProjectSettings.globalize_path(txt)]))
+	var frames: int = 0
+	while finished.is_empty() and frames < 1800:
+		await get_tree().process_frame
+		frames += 1
+	ImportService.beatmap_imported.disconnect(on_map)
+	ImportService.batch_finished.disconnect(on_done)
+	ImportService.show_toasts = true
+	if finished.is_empty():
+		_fail("importazione trascinata: la coda non è finita")
+	else:
+		var s: ImportQueue.ImportBatchSummary = finished[0]
+		if s.imported != 1 or s.duplicates != 1 or s.skipped != 1 or got.size() != 1:
+			_fail("importazione trascinata: riepilogo «%s», mappe segnalate %d" % [s.text(), got.size()])
+		else:
+			print("  OK      trascinamento: ", s.text())
+	# Pulizia: la cartella estratta in user://songs e i file di prova.
+	if not got.is_empty():
+		var song_dir: String = str(got[0]).get_base_dir()
+		for fn in DirAccess.get_files_at(song_dir):
+			DirAccess.remove_absolute(song_dir.path_join(fn))
+		DirAccess.remove_absolute(song_dir)
+	for fn in DirAccess.get_files_at(DROP_DIR):
+		DirAccess.remove_absolute(DROP_DIR.path_join(fn))
+	DirAccess.remove_absolute(DROP_DIR)
+	if FileAccess.file_exists(ImportService.FAILED_PATH):
+		DirAccess.remove_absolute(ImportService.FAILED_PATH)
 	Library.scan_now()
 
 
