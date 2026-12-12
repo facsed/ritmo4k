@@ -345,7 +345,8 @@ func _on_mode_filter(index: int) -> void:
 
 
 func _refresh_list() -> void:
-	var groups: Array[Dictionary] = SongListLogic.build(Library.get_all(), _search.text,
+	# Ricerca tollerante ai refusi (Library.search_all), poi filtro di modalità e ordinamento.
+	var groups: Array[Dictionary] = SongListLogic.build_from_search(Library.search_all(_search.text),
 			Settings.song_filter_mode, Settings.song_sort)
 	_list.set_groups(groups)
 	var n: int = _list.visible_infos().size()

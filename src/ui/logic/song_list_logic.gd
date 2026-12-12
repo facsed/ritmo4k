@@ -9,6 +9,10 @@ const FILTER_ALL := -1
 const SORT_KEYS: Array[String] = ["title", "bpm", "duration", "nps"]
 const SORT_LABELS: Array[String] = ["Titolo", "BPM", "Durata", "NPS"]
 
+## Script della libreria (autoload "Library", senza class_name): qui serve solo la sua ricerca
+## statica, che funziona anche senza autoload (test).
+const LibrarySearch := preload("res://src/runtime/beatmap_library.gd")
+
 
 ## True se la modalità della mappa si può giocare in Ritmo4K.
 static func is_playable(info: BeatmapInfo) -> bool:
@@ -37,15 +41,21 @@ static func matches(info: BeatmapInfo, query: String) -> bool:
 
 
 ## Filtra per testo e modalità (FILTER_ALL oppure un valore di BeatmapData.Mode).
+## Il testo passa da LibrarySearch.search (BeatmapLibrary): prima parole esatte, poi, se non trova nulla,
+## ricerca sfocata che tollera i refusi ("tamburri" trova "tamburi").
 static func filter(infos: Array[BeatmapInfo], query: String, mode_filter: int) -> Array[BeatmapInfo]:
+	return filter_mode(LibrarySearch.search(infos, query, true), mode_filter)
+
+
+## Solo il filtro di modalità (e giocabilità), per liste già cercate (Library.search_all).
+static func filter_mode(infos: Array[BeatmapInfo], mode_filter: int) -> Array[BeatmapInfo]:
 	var out: Array[BeatmapInfo] = []
 	for info in infos:
 		if not is_playable(info):
 			continue
 		if mode_filter != FILTER_ALL and int(info.mode) != mode_filter:
 			continue
-		if matches(info, query):
-			out.append(info)
+		out.append(info)
 	return out
 
 
@@ -110,3 +120,9 @@ static func group_by_set(infos: Array[BeatmapInfo]) -> Array[Dictionary]:
 ## Tutto il percorso in un colpo: filtro → ordinamento → gruppi.
 static func build(infos: Array[BeatmapInfo], query: String, mode_filter: int, sort_key: String) -> Array[Dictionary]:
 	return group_by_set(sorted(filter(infos, query, mode_filter), sort_key))
+
+
+## Come build, ma da una lista già cercata (Library.search_all, che tiene in memoria i testi di
+## ricerca e non li ricostruisce a ogni tasto). Filtri e ordinamenti restano gli stessi.
+static func build_from_search(searched: Array[BeatmapInfo], mode_filter: int, sort_key: String) -> Array[Dictionary]:
+	return group_by_set(sorted(filter_mode(searched, mode_filter), sort_key))

@@ -157,15 +157,38 @@ func _build_game() -> void:
 
 
 ## Scheda Offset: modello a 3 livelli (profilo del dispositivo audio, schermo, mappa).
-## Logica e formule in OffsetConfig / SongClock; qui solo i controlli.
+## Ordine: prima la calibrazione guidata (il modo consigliato), poi i tre livelli dal più
+## generale al più specifico, in fondo le opzioni avanzate. Formule in OffsetConfig / SongClock.
 func _build_offset() -> void:
 	var col := _scroll_column(_content)
-	var note := Ui.label("Valori positivi = giudizi e note più tardi. Il modo più semplice per trovarli è la calibrazione guidata.", "MutedLabel")
+	var cfg: OffsetConfig = Settings.offset_config()
+	var hz: float = Settings.current_refresh_hz()
+	var bucket: int = OffsetConfig.refresh_bucket(hz)
+	var profile_name: String = OffsetConfig.profile_label(cfg.active_profile)
+
+	# 1. Calibrazione guidata.
+	var cal_card := PanelContainer.new()
+	cal_card.add_theme_stylebox_override("panel", UiTheme.box(Color(Palette.ACCENT_MANIA, 0.07), Palette.ACCENT_MANIA, 1, 12, 16, 12))
+	col.add_child(cal_card)
+	var cal_row := Ui.hbox(16)
+	cal_card.add_child(cal_row)
+	var cal_text := Ui.vbox(4)
+	Ui.expand(cal_text)
+	cal_row.add_child(cal_text)
+	cal_text.add_child(Ui.label("Calibrazione guidata", "HeaderLabel"))
+	var cal_desc := Ui.label("3 fasi sul vero campo di gioco: ascolto, allineamento delle note, verifica. Salva l'offset audio sul profilo «%s» e quello visivo per %d Hz." % [profile_name, bucket], "SmallLabel")
+	cal_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cal_text.add_child(cal_desc)
+	var cal := Ui.button("Avvia  ›", func() -> void: Router.goto(Router.CALIBRATION), "AccentButton")
+	cal.custom_minimum_size.x = 160
+	cal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cal_row.add_child(cal)
+	var note := Ui.label("Convenzione: valori positivi = giudizi e note più tardi. Chi tocca sempre in ritardo aumenta l'offset.", "MutedLabel")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(note)
-	var cfg: OffsetConfig = Settings.offset_config()
 
-	_section(col, "AUDIO: PROFILO DEL DISPOSITIVO")
+	# 2. Audio: un valore per profilo (altoparlanti, cuffie, Bluetooth, personalizzato).
+	_section(col, "1 · AUDIO: PROFILO DEL DISPOSITIVO")
 	var labels: Array = []
 	for id in OffsetConfig.PROFILE_IDS:
 		labels.append(OffsetConfig.profile_label(id))
@@ -182,41 +205,40 @@ func _build_offset() -> void:
 	col.add_child(row)
 	if not OS.has_feature("mobile"):
 		_build_output_device_row(col)
-	var profile_name: String = OffsetConfig.profile_label(cfg.active_profile)
 	var audio := UiLabeledSlider.new("Offset audio (%s)" % profile_name, -300, 300, 1, cfg.audio_offset_ms(), _fmt_ms)
 	audio.value_changed.connect(func(v: float) -> void: Settings.set_device_audio_offset(v))
 	col.add_child(audio)
-	var hint := Ui.label("Ogni profilo ricorda il suo valore: le cuffie Bluetooth arrivano molto più tardi delle casse." +
-			("" if OS.has_feature("mobile") else " Su PC il profilo segue il dispositivo d'uscita."), "SmallLabel")
+	var others: PackedStringArray = []
+	for id in OffsetConfig.PROFILE_IDS:
+		if id != cfg.active_profile:
+			others.append("%s %s" % [OffsetConfig.profile_label(id), UiFormat.signed_ms(cfg.audio_offset_ms(id), 0)])
+	var hint := Ui.label("Altri profili: " + " · ".join(others) + "." +
+			(" Su Android il profilo si sceglie qui." if OS.has_feature("mobile") else " Su PC il profilo segue il dispositivo d'uscita."), "SmallLabel")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(hint)
 
-	_section(col, "SCHERMO")
-	var hz: float = Settings.current_refresh_hz()
-	var bucket: int = OffsetConfig.refresh_bucket(hz)
+	# 3. Schermo: un valore per frequenza (60, 120, 144 Hz... hanno ritardi diversi).
+	_section(col, "2 · SCHERMO: OFFSET VISIVO PER FREQUENZA")
 	var visual := UiLabeledSlider.new("Offset visivo (%d Hz)" % bucket, -300, 300, 1, cfg.visual_offset_ms(hz), _fmt_ms)
 	visual.value_changed.connect(func(v: float) -> void: Settings.set_visual_offset(v))
 	col.add_child(visual)
+	var saved_hz: Array = cfg.visual_offsets.keys()
+	saved_hz.sort()
+	var parts: PackedStringArray = []
+	for k in saved_hz:
+		parts.append("%d Hz %s" % [int(k), UiFormat.signed_ms(float(cfg.visual_offsets[k]), 0)])
+	var vtext: String = "Positivo = note disegnate più tardi. "
 	if not cfg.has_visual_offset_for(hz) and not cfg.visual_offsets.is_empty():
-		col.add_child(Ui.label("Valore preso dalla frequenza calibrata più vicina: muovilo per salvarne uno per %d Hz." % bucket, "SmallLabel"))
-	var cal := Ui.button("Calibrazione guidata  ›", func() -> void: Router.goto(Router.CALIBRATION), "AccentButton")
-	cal.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	cal.custom_minimum_size.x = 300
-	col.add_child(cal)
+		vtext += "Per %d Hz non c'è un valore: si usa quello della frequenza più vicina finché non lo muovi. " % bucket
+	vtext += ("Salvati: " + " · ".join(parts) + ".") if not parts.is_empty() else "Nessuna frequenza calibrata."
+	var vhint := Ui.label(vtext, "SmallLabel")
+	vhint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(vhint)
 
-	_section(col, "FILE AUDIO MP3")
-	_slider(col, "Offset dei file .mp3", "mp3_offset_ms", -100, 100, 1, _fmt_ms)
-	var mp3_note := Ui.label("Di solito 0. Serve solo per mappe tarate su programmi che non tolgono il ritardo iniziale dei file mp3.", "SmallLabel")
-	mp3_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(mp3_note)
-
-	_section(col, "AUDIO DEL DISPOSITIVO")
-	_slider(col, "Buffer audio richiesto (si applica al riavvio)", "output_latency_ms", 5, 100, 1,
-			func(v: float) -> String: return "%d ms" % roundi(v))
-	_toggle(col, "Diagnostica dell'orologio in partita (debug)", "debug_clock_overlay")
-	_section(col, "OFFSET PER MAPPA")
+	# 4. Mappa: si regola in partita (pausa) o dai Risultati.
+	_section(col, "3 · OFFSET PER MAPPA")
 	var n: int = Settings.map_offsets.size()
-	var info := Ui.label("%d mappe hanno un offset personalizzato (si regola in partita o dai Risultati)." % n, "MutedLabel")
+	var info := Ui.label("%d mappe hanno un offset personalizzato (in ms di brano: si regola in pausa o con «Applica lo scarto medio» nei Risultati)." % n, "MutedLabel")
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(info)
 	var reset := Ui.button("Azzera gli offset di tutte le mappe", func() -> void:
@@ -227,6 +249,15 @@ func _build_offset() -> void:
 	reset.disabled = n == 0
 	col.add_child(reset)
 
+	# 5. Avanzate.
+	_section(col, "AVANZATE")
+	_slider(col, "Offset dei file .mp3", "mp3_offset_ms", -100, 100, 1, _fmt_ms)
+	var mp3_note := Ui.label("Di solito 0: il gioco decodifica gli mp3 senza ritardo iniziale. Serve solo per mappe tarate su programmi che non lo tolgono.", "SmallLabel")
+	mp3_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(mp3_note)
+	_slider(col, "Buffer audio richiesto (si applica al riavvio)", "output_latency_ms", 5, 100, 1,
+			func(v: float) -> String: return "%d ms" % roundi(v))
+	_toggle(col, "Diagnostica dell'orologio in partita (debug)", "debug_clock_overlay")
 
 ## PC: scelta del dispositivo d'uscita. Il profilo audio segue il dispositivo (associazione salvata).
 func _build_output_device_row(col: Control) -> void:

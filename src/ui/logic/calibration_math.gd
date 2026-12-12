@@ -100,6 +100,17 @@ static func press_offset_stats(events: Array[HitEvent]) -> Dictionary:
 	return {"mean": mean(v), "ur": stdev(v) * 10.0, "count": v.size()}
 
 
+## "Applica lo scarto medio" dei Risultati: nuovo offset della mappa in ms di BRANO.
+## Lo scarto medio degli HitEvent è in ms REALI (già diviso per il rate); a rate r vale r volte
+## tanto in tempo di brano (OffsetConfig.map_offset_after_mean). Scarto positivo = tocchi in
+## ritardo = offset della mappa più alto (giudizi più tardi, convenzione unica del progetto).
+static func map_offset_after_results(current_map_ms: float, events: Array[HitEvent], rate: float) -> float:
+	var stats: Dictionary = press_offset_stats(events)
+	if int(stats["count"]) == 0:
+		return current_map_ms
+	return OffsetConfig.map_offset_after_mean(current_map_ms, float(stats["mean"]), rate)
+
+
 ## Offset audio da salvare (Settings.audio_offset_ms), arrotondato al ms.
 static func audio_offset_from(analysis: Dictionary) -> float:
 	return roundf(float(analysis.get("median", 0.0)))

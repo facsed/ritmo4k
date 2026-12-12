@@ -7,12 +7,39 @@ class_name ImportScreen
 extends UiScreen
 
 const IMPORT_DIR := "user://import"
+## Script della libreria (autoload "Library"): qui serve solo una funzione statica, chiamata
+## dal thread di estrazione (le funzioni statiche non toccano lo stato dell'autoload).
+const LibraryScript := preload("res://src/runtime/beatmap_library.gd")
+## Modalità foto: skin di prova costruite al volo e installate in una cartella a parte.
+const DEMO_SKIN_SOURCE := "res://tests/data/skins/skin_prova"
+const DEMO_DIR := "user://import_demo"
 
 var _log: VBoxContainer
 var _folder_list: VBoxContainer
 var _scan_button: Button
 var _busy: bool = false
 var _dialog: FileDialog
+
+# --- coda di importazione (vedi _import_files)
+var _queue: PackedStringArray = []
+var _queue_index: int = 0
+var _maps_found: int = 0
+var _skins_added: int = 0
+var _current_fraction: float = 0.0
+var _current_phase: String = ""
+var _skin_job: SkinJob = null
+## Cartella di destinazione delle skin (user://skins; in modalità foto una cartella di prova).
+var _skins_root: String = SkinLoader.SKINS_ROOT
+## Estrazione .osz sul WorkerThreadPool: id del task (-1 = nessuno) e risultato protetto da mutex.
+var _osz_task: int = -1
+var _osz_path: String = ""
+var _osz_mutex := Mutex.new()
+var _osz_result: String = ""
+var _osz_count: int = 0
+var _osz_error: String = ""
+var _progress_box: VBoxContainer
+var _progress_label: Label
+var _progress_bar: ProgressBar
 
 
 func _build() -> void:
@@ -48,6 +75,19 @@ func _build() -> void:
 	var rcol := Ui.vbox(8)
 	right.add_child(rcol)
 	rcol.add_child(Ui.label("Attività", "HeaderLabel"))
+	# Avanzamento della coda: visibile solo durante un'importazione.
+	_progress_box = Ui.vbox(6)
+	_progress_box.visible = false
+	rcol.add_child(_progress_box)
+	_progress_label = Ui.label("", "SmallLabel")
+	_progress_label.clip_text = true
+	_progress_box.add_child(_progress_label)
+	_progress_bar = ProgressBar.new()
+	_progress_bar.min_value = 0.0
+	_progress_bar.max_value = 1.0
+	_progress_bar.step = 0.001
+	_progress_bar.custom_minimum_size.y = 22
+	_progress_box.add_child(_progress_bar)
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	Ui.expand(scroll, true, true)
@@ -172,42 +212,132 @@ func _on_files_dropped(files: PackedStringArray) -> void:
 	_import_files(files)
 
 
-## Importa i file uno alla volta, lasciando disegnare un frame tra l'uno e l'altro
-## così l'interfaccia mostra l'avanzamento invece di bloccarsi.
+## Importa i file uno alla volta SENZA bloccare l'interfaccia:
+## - skin (.osk): SkinLoader.import_osk_async, che estrae e compila su un thread e manda
+##   l'avanzamento per fasi (segnale progress) e l'esito (segnale completed);
+## - mappe (.osz): l'estrazione dello zip gira su un thread del WorkerThreadPool; a fine coda una
+##   sola scansione incrementale in background (Library.scan_async) aggiunge le mappe nuove.
+## La barra mostra l'avanzamento di tutta la coda (ImportProgress, logica testata).
 func _import_files(paths: PackedStringArray) -> void:
 	if _busy:
-		UiToast.show_on(self, "Attendi la fine dell'importazione in corso", Palette.ACCENT_GOLD)
+		# Coda già in corso: i file nuovi si aggiungono in fondo.
+		for p in paths:
+			_queue.append(p)
+		_update_progress()
 		return
+	_queue = paths.duplicate()
+	_queue_index = 0
+	_maps_found = 0
+	_skins_added = 0
 	_busy = true
-	var maps: int = 0
-	var skins: int = 0
-	for p in paths:
-		var ext: String = p.get_extension().to_lower()
-		_log_line("Importo " + p.get_file() + "…", Palette.TEXT_MUTED)
-		await get_tree().process_frame
-		if not is_inside_tree():
-			return
-		if ext == "osz":
-			var n: int = Library.import_osz(p)
-			if n > 0:
-				maps += n
-				_log_line("✓ %s: %d mappe aggiunte" % [p.get_file(), n], Palette.ACCENT_MANIA)
-			else:
-				_log_line("✗ %s: nessuna mappa trovata (%s)" % [p.get_file(), OszImporter.last_error], Palette.ACCENT_DON)
-		elif ext == "osk":
-			var name: String = SkinLoader.import_osk(p)
-			if name != "":
-				skins += 1
-				_log_line("✓ Skin \"%s\" installata" % name, Palette.ACCENT_MANIA)
-			else:
-				_log_line("✗ %s: skin non valida (%s)" % [p.get_file(), OszImporter.last_error], Palette.ACCENT_DON)
-		else:
-			_log_line("✗ %s: formato non supportato (servono .osz o .osk)" % p.get_file(), Palette.ACCENT_DON)
-	_busy = false
-	if maps + skins > 0:
-		UiToast.show_on(self, "Importate %d mappe e %d skin" % [maps, skins])
-	_refresh_folder_list()
+	_progress_box.visible = true
+	_next_in_queue()
 
+
+## Passa al prossimo file della coda (o chiude l'importazione).
+func _next_in_queue() -> void:
+	_current_fraction = 0.0
+	_current_phase = ""
+	if not is_inside_tree():
+		return
+	if _queue_index >= _queue.size():
+		_finish_queue()
+		return
+	var p: String = _queue[_queue_index]
+	var ext: String = p.get_extension().to_lower()
+	_log_line("Importo " + p.get_file() + "…", Palette.TEXT_MUTED)
+	_update_progress()
+	if ext == "osk":
+		_skin_job = SkinLoader.import_osk_async(p, _skins_root)
+		_skin_job.progress.connect(_on_skin_progress)
+		_skin_job.completed.connect(_on_skin_completed.bind(p))
+	elif ext == "osz":
+		_current_phase = "estrazione"
+		_osz_path = p
+		_osz_result = ""
+		_osz_task = WorkerThreadPool.add_task(_extract_osz.bind(p), false, "Importazione mappa")
+	else:
+		_log_line("✗ %s: formato non supportato (servono .osz o .osk)" % p.get_file(), Palette.ACCENT_DON)
+		_queue_index += 1
+		_next_in_queue.call_deferred()
+
+
+## Gira su un thread: solo estrazione (OszImporter è logica senza nodi). Nessun segnale qui.
+func _extract_osz(path: String) -> void:
+	var folder: String = OszImporter.import_osz(path)
+	var count: int = 0
+	if folder != "":
+		var files: PackedStringArray = []
+		LibraryScript.collect_osu_files(folder, files)
+		count = files.size()
+	_osz_mutex.lock()
+	_osz_result = folder
+	_osz_count = count
+	_osz_error = OszImporter.last_error
+	_osz_mutex.unlock()
+
+
+func _process(_delta: float) -> void:
+	if _osz_task < 0 or not WorkerThreadPool.is_task_completed(_osz_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_osz_task)
+	_osz_task = -1
+	_osz_mutex.lock()
+	var folder: String = _osz_result
+	var count: int = _osz_count
+	var err: String = _osz_error
+	_osz_mutex.unlock()
+	if folder != "" and count > 0:
+		_maps_found += count
+		_log_line("✓ %s: %d mappe estratte" % [_osz_path.get_file(), count], Palette.ACCENT_MANIA)
+	else:
+		_log_line("✗ %s: nessuna mappa trovata (%s)" % [_osz_path.get_file(), err], Palette.ACCENT_DON)
+	_queue_index += 1
+	_next_in_queue()
+
+
+func _on_skin_progress(done: int, total: int, phase: String) -> void:
+	_current_phase = phase
+	_current_fraction = ImportProgress.skin_fraction(phase, done, total)
+	_update_progress()
+
+
+func _on_skin_completed(skin_name: String, ok: bool, path: String) -> void:
+	if not is_inside_tree():
+		return
+	if ok:
+		_skins_added += 1
+		_log_line("✓ Skin \"%s\" installata" % skin_name, Palette.ACCENT_MANIA)
+	else:
+		var why: String = _skin_job.error if _skin_job != null else ""
+		_log_line("✗ %s: skin non valida (%s)" % [path.get_file(), why], Palette.ACCENT_DON)
+	_skin_job = null
+	_queue_index += 1
+	_next_in_queue()
+
+
+func _finish_queue() -> void:
+	_busy = false
+	_progress_bar.value = 1.0
+	_progress_label.text = "Importazione completata"
+	if _maps_found > 0:
+		# Le mappe estratte entrano in libreria con una scansione incrementale in background.
+		_rescan()
+	if _maps_found + _skins_added > 0:
+		UiToast.show_on(self, "Importate %d mappe e %d skin" % [_maps_found, _skins_added])
+	_refresh_folder_list()
+	var hide_timer: SceneTreeTimer = get_tree().create_timer(1.5)
+	hide_timer.timeout.connect(func() -> void:
+		if not _busy and is_instance_valid(_progress_box):
+			_progress_box.visible = false)
+
+
+func _update_progress() -> void:
+	var n: int = _queue.size()
+	_progress_bar.value = ImportProgress.overall(_queue_index, n, _current_fraction)
+	var name: String = _queue[_queue_index].get_file() if _queue_index < n else ""
+	var phase: String = (" · " + ImportProgress.phase_label(_current_phase)) if _current_phase != "" else ""
+	_progress_label.text = "File %d di %d: %s%s" % [mini(_queue_index + 1, n), n, name, phase]
 
 func _import_from_folders() -> void:
 	var files: PackedStringArray = _pending_files()
@@ -244,6 +374,10 @@ func _log_line(text: String, color: Color) -> void:
 
 
 func _exit_tree() -> void:
+	# Un'estrazione .osz ancora in corso va attesa: il task usa questo nodo.
+	if _osz_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_osz_task)
+		_osz_task = -1
 	# La finestra sopravvive al cambio di schermata: il segnale va scollegato a mano.
 	var w: Window = get_window()
 	if w != null and w.files_dropped.is_connected(_on_files_dropped):
@@ -256,3 +390,39 @@ func handle_back() -> bool:
 		return true
 	Router.back()
 	return true
+
+
+## Foto di verifica (--azione=import): crea qualche .osk di prova dalla skin dei test e li
+## importa in user://import_demo/skins, così si vede la barra di avanzamento in azione.
+func _on_before_photo() -> void:
+	if str(user_args().get("azione", "")) != "import":
+		return
+	_skins_root = DEMO_DIR.path_join("skins")
+	var paths: PackedStringArray = []
+	for i in 4:
+		var osk: String = DEMO_DIR.path_join("skin_prova_%d.osk" % (i + 1))
+		if _make_demo_osk(osk):
+			paths.append(osk)
+	_import_files(paths)
+
+
+static func _make_demo_osk(dest: String) -> bool:
+	DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
+	var zip := ZIPPacker.new()
+	if zip.open(ProjectSettings.globalize_path(dest)) != OK:
+		return false
+	_zip_dir(zip, DEMO_SKIN_SOURCE, "")
+	zip.close()
+	return true
+
+
+static func _zip_dir(zip: ZIPPacker, dir: String, prefix: String) -> void:
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".import") or f.ends_with(".uid"):
+			continue
+		var data: PackedByteArray = FileAccess.get_file_as_bytes(dir.path_join(f))
+		zip.start_file(prefix + f)
+		zip.write_file(data)
+		zip.close_file()
+	for d in DirAccess.get_directories_at(dir):
+		_zip_dir(zip, dir.path_join(d), prefix + d + "/")
