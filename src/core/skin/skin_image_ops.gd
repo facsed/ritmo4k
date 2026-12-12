@@ -78,10 +78,10 @@ static func trim(img: Image) -> Dictionary:
 	if used.size.x <= 0 or used.size.y <= 0:
 		var empty := Image.create(1, 1, false, Image.FORMAT_RGBA8)
 		empty.fill(Color(0, 0, 0, 0))
-		return {"image": empty, "offset": Vector2i.ZERO}
+		return {"image": empty, "offset": Vector2i.ZERO, "empty": true}
 	if used.position == Vector2i.ZERO and used.size == img.get_size():
-		return {"image": img, "offset": Vector2i.ZERO}
-	return {"image": img.get_region(used), "offset": used.position}
+		return {"image": img, "offset": Vector2i.ZERO, "empty": false}
+	return {"image": img.get_region(used), "offset": used.position, "empty": false}
 
 
 ## Ritaglio centrato a un lato massimo (in pixel dell'immagine), come i cerchi del Tamburo.

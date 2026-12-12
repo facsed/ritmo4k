@@ -32,6 +32,7 @@ class SourceImage:
 	var texel_scale: float = 1.0
 	var full_size: Vector2i = Vector2i.ZERO
 	var offset: Vector2i = Vector2i.ZERO
+	var empty: bool = false
 	var percy_meta: Dictionary = {}
 	var dedicated: bool = false
 	var page: int = -1
@@ -264,6 +265,7 @@ func _prepare_task(i: int) -> void:
 		var t: Dictionary = SkinImageOps.trim(img)
 		img = t["image"]
 		s.offset = t["offset"]
+		s.empty = bool(t.get("empty", false))
 	var limit: int = options.page_size - options.extrude * 2
 	if img.get_width() > limit or img.get_height() > limit:
 		s.dedicated = true
@@ -370,6 +372,7 @@ func _make_element(ref: Dictionary) -> SkinElement:
 		f.region = Rect2i(s.position, s.image.get_size()) if s.image != null else Rect2i()
 		f.offset = s.offset
 		f.source_size = s.full_size
+		f.empty = s.empty
 		f.texel_scale = s.texel_scale
 		f.hd = s.hd
 		f.file = s.rel

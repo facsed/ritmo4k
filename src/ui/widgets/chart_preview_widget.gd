@@ -2,13 +2,26 @@
 ## (ManiaPlayfield o TaikoPlayfield di Agent B) in sola lettura (`preview_mode`), dentro un
 ## Control con `clip_contents` così le note non escono dal riquadro.
 ## Il Song Select lo guida con `set_time(preview_time_ms)` a ogni frame.
+##
+## AUTOPLAY (v0.4): un PreviewAutoplayController colpisce ogni nota al suo tempo con giudizio
+## massimo; il renderer, in preview_mode con preview_effects, mostra recettori accesi, lampi,
+## note che spariscono, note lunghe tenute, combo che sale e il giudizio "MAX".
+## Un salto all'indietro (ripartenza del loop) o in avanti (seek) riparte da combo 0.
 class_name ChartPreviewWidget
 extends Control
 
 var is_taiko: bool = false
 var playfield: Control = null
 
+## Salto in avanti oltre il quale non si "recuperano" i colpi saltati ma si riparte da lì.
+const JUMP_MS := 250.0
+
 var _status: Label
+var _auto := PreviewAutoplayController.new()
+var _has_map: bool = false
+var _last_t: float = NAN
+## Evento riusato per gli effetti (nessuna allocazione per colpo).
+var _ev := HitEvent.new()
 var _pause_badge: PanelContainer = null
 
 
@@ -40,7 +53,10 @@ func set_mode(taiko: bool) -> void:
 		var m := ManiaPlayfield.new()
 		m.preview_mode = true
 		m.scroll_speed = Settings.scroll_speed
+		m.particles_enabled = false  # nel riquadro piccolo le scintille sono solo rumore
 		playfield = m
+	playfield.set("preview_effects", true)
+	playfield.set("autoplay", _auto)
 	playfield.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	playfield.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(playfield)
@@ -53,6 +69,10 @@ func set_beatmap(b: BeatmapData, skin: SkinConfig, visual_mods: Array[int]) -> v
 	playfield.set("skin", skin)
 	playfield.set("visual_mods", visual_mods)
 	playfield.call("set_beatmap", b)
+	_auto.bind(b)
+	_has_map = b != null
+	_last_t = NAN
+	playfield.call("reset_effects")
 	show_status("" if b != null else "Anteprima non disponibile")
 
 
@@ -63,8 +83,40 @@ func set_visual_mods(mods: Array[int]) -> void:
 
 
 func set_time(t_ms: float) -> void:
-	if playfield != null:
-		playfield.call("set_time", t_ms)
+	if playfield == null:
+		return
+	if _has_map:
+		_advance(t_ms)
+	playfield.call("set_time", t_ms)
+
+
+## Fa avanzare l'autoplay e ne passa il risultato al renderer.
+func _advance(t: float) -> void:
+	if is_nan(_last_t) or t < _last_t - 1.0 or t > _last_t + JUMP_MS:
+		_auto.seek(t)
+		playfield.call("reset_effects")
+	else:
+		_auto.step(t)
+	_last_t = t
+	playfield.set("combo", _auto.combo)
+	var lanes: Array[bool] = playfield.get("pressed")
+	if not is_taiko:
+		for c in lanes.size():
+			lanes[c] = _auto.lane_lit(c, t)
+	for k in _auto.event_count():
+		var oi: int = _auto.event_object(k)
+		_ev.object_index = oi
+		_ev.is_tail = _auto.event_is_tail(k)
+		_ev.time_ms = t
+		_ev.offset_ms = 0.0
+		if is_taiko:
+			_ev.judgement = Judgement.Type.GREAT
+			var kat: bool = (playfield.get("beatmap") as BeatmapData).hit_objects[oi].is_kat
+			_ev.lane = TaikoRuleset.Lane.KAT_LEFT if kat else TaikoRuleset.Lane.DON_LEFT
+		else:
+			_ev.judgement = Judgement.Type.PERFECT
+			_ev.lane = _auto.event_lane(k)
+		playfield.call("on_judged", _ev)
 
 
 ## Messaggio sopra l'anteprima ("Caricamento…"); stringa vuota per nasconderlo.

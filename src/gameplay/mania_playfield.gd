@@ -39,6 +39,11 @@ var time_ms: float = 0.0
 var states: PackedByteArray = PackedByteArray()
 ## Sola lettura: niente tasti illuminati, niente effetti di giudizio.
 var preview_mode: bool = false
+## Anteprima con effetti (autoplay del Song Select): recettori, lampi, combo e giudizi visibili
+## anche in preview_mode. I comandi restano in sola lettura.
+var preview_effects: bool = false
+## Autoplay dell'anteprima: se presente, gli stati degli oggetti si leggono da lui.
+var autoplay: PreviewAutoplayController = null
 ## Colonne premute (illuminazione), aggiornate dal gameplay.
 var pressed: Array[bool] = [false, false, false, false]
 ## Mod visive attive (ModId.Id): HIDDEN, FADE_IN, FLASHLIGHT, CONSTANT_SPEED.
@@ -105,6 +110,9 @@ var _el_keyd: Array[SkinElement] = [null, null, null, null]
 var _skin_note_h := PackedFloat32Array([0, 0, 0, 0])
 var _skin_head_h := PackedFloat32Array([0, 0, 0, 0])
 var _skin_tail_h := PackedFloat32Array([0, 0, 0, 0])
+# distanza quota -> centro di testa e coda (il corpo va da un centro all'altro)
+var _head_off := PackedFloat32Array([0, 0, 0, 0])
+var _tail_off := PackedFloat32Array([0, 0, 0, 0])
 var _body_style := PackedInt32Array([0, 0, 0, 0])
 var _flip_note := PackedByteArray([0, 0, 0, 0])
 var _flip_head := PackedByteArray([0, 0, 0, 0])
@@ -136,8 +144,7 @@ var _press_usec := PackedInt64Array([0, 0, 0, 0])
 var _was_pressed := PackedByteArray([0, 0, 0, 0])
 var _popup_j: int = -1
 var _popup_usec: int = 0
-var _combo_shown: int = -1
-var _combo_text: String = ""
+var _combo_fx := ComboText.new()
 var _particles := ParticlePool.new(160, 777)
 var _last_usec: int = 0
 var _warm_frames: int = 0
@@ -147,7 +154,6 @@ var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vecto
 var _quad_col := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
 var _tiles := PackedFloat32Array()
 var _band := PackedFloat32Array([0, 0])
-var _font: Font
 
 # strati
 var _shapes: SdfBatch
@@ -158,7 +164,6 @@ static var _soft_dot: Texture2D = null
 
 
 func _ready() -> void:
-	_font = get_theme_default_font()
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	# le pagine atlas hanno le mipmap: con il filtro "con mipmap" le skin ad alta risoluzione
@@ -199,9 +204,14 @@ func set_time(ms: float) -> void:
 	queue_redraw()
 
 
+## Sola lettura senza effetti (anteprima statica).
+func _quiet() -> bool:
+	return preview_mode and not preview_effects
+
+
 ## Da chiamare per ogni giudizio (bagliore sulla colonna e popup). Ignorato in anteprima.
 func on_judged(e: HitEvent) -> void:
-	if preview_mode or not Judgement.is_basic(e.judgement):
+	if _quiet() or not Judgement.is_basic(e.judgement):
 		return
 	var now: int = Time.get_ticks_usec()
 	_popup_j = e.judgement
@@ -223,6 +233,8 @@ func reset_effects() -> void:
 	_flash_long.fill(0)
 	_popup_j = -1
 	_particles.clear()
+	_combo_fx.reset()
+	_was_pressed.fill(0)
 
 
 ## Prepara shader e materiali prima della partita: per qualche frame disegna (invisibili) una
@@ -320,6 +332,7 @@ func _forced_columns() -> bool:
 
 
 func _layout_builtin(s: SkinConfig) -> void:
+	_combo_fx.use_skin_digits(null)
 	_L = null
 	_pages.clear()
 	var k: float = size.y / 480.0
@@ -344,6 +357,7 @@ func _layout_builtin(s: SkinConfig) -> void:
 
 
 func _layout_skin(s: SkinConfig) -> void:
+	_combo_fx.use_skin_digits(s)
 	var m: ManiaSkinSpec = s.spec.mania
 	_pages = s.pages
 	var sizes: Dictionary = _full_sizes(s)
@@ -384,6 +398,11 @@ func _layout_skin(s: SkinConfig) -> void:
 		_skin_note_h[c] = _L.note_height(c, "note%d" % c)
 		_skin_head_h[c] = _L.note_height(c, head_key) if head_key != "" else 0.0
 		_skin_tail_h[c] = _L.note_height(c, tail_key) if tail_key != "" else 0.0
+		# testa con immagine: appoggiata sulla quota, centro a metà altezza; testa procedurale: già
+		# centrata. Coda vuota (PNG trasparente) o assente: il corpo arriva fino alla quota.
+		_head_off[c] = _skin_head_h[c] * 0.5 if _el_head[c] != null else 0.0
+		var tf: SkinFrame = _el_tail[c].first_frame() if _el_tail[c] != null else null
+		_tail_off[c] = _skin_tail_h[c] * 0.5 if tf != null and not tf.empty else 0.0
 		_body_style[c] = _L.body_style(c)
 		_flip_note[c] = 1 if _upscroll and m.note_flip_column[c] else 0
 		_flip_head[c] = 1 if _upscroll and m.note_flip_head[c] else 0
@@ -490,7 +509,7 @@ func _draw() -> void:
 		for shape in [SdfBatch.Shape.NOTE, SdfBatch.Shape.BODY, SdfBatch.Shape.RECEPTOR]:
 			_shapes.add(shape, Vector2(4, 4), Vector2(2, 2), Color(1, 1, 1, 0.0), 0.0)
 	_shapes.commit()
-	if not preview_mode and _particles.alive_count() > 0:
+	if not _quiet() and _particles.alive_count() > 0:
 		_particles.update(dt_ms)
 	_fx.queue_redraw()
 	_top.queue_redraw()
@@ -498,7 +517,7 @@ func _draw() -> void:
 
 func _track_presses(now_usec: int) -> void:
 	for c in KEYS:
-		var down: bool = not preview_mode and c < pressed.size() and pressed[c]
+		var down: bool = not _quiet() and c < pressed.size() and pressed[c]
 		if down and _was_pressed[c] == 0:
 			_press_usec[c] = now_usec
 		_was_pressed[c] = 1 if down else 0
@@ -509,6 +528,9 @@ func _is_down(c: int) -> bool:
 
 
 func _state(i: int) -> int:
+	if autoplay != null:
+		# anteprima: lo stato lo tiene l'autoplay (letto, mai copiato: niente allocazioni)
+		return autoplay.states[i] if i < autoplay.states.size() else Ruleset.ObjectState.PENDING
 	return states[i] if i < states.size() else Ruleset.ObjectState.PENDING
 
 
@@ -544,7 +566,7 @@ func _draw_builtin(s: SkinConfig, now_usec: int) -> void:
 	# 2) forme SDF: recettori, poi corpi, poi note (in quest'ordine dentro il MultiMesh)
 	for c in KEYS:
 		var glow: float = 0.0
-		if not preview_mode:
+		if not _quiet():
 			if _is_down(c):
 				glow = 0.8
 			var age: int = now_usec - _flash_usec[c]
@@ -566,17 +588,19 @@ func _draw_builtin(s: SkinConfig, now_usec: int) -> void:
 		if st == Ruleset.ObjectState.HIT:
 			continue
 		var c: int = clampi(o.column, 0, KEYS - 1)
-		var a: float = NOTE_ALPHA_MISSED if st == Ruleset.ObjectState.MISSED else 1.0
+		var tint: Color = PlayfieldMath.ln_body_tint(st)
 		var head_p: float = maxf(_head_pos[i], _pos_now) if st == Ruleset.ObjectState.HOLDING else _head_pos[i]
 		var y_head: float = _y(head_p)
 		var y_tail: float = _y(_tail_pos[i])
-		var inset: float = _col_w[c] * 0.2
+		# capsula larga 0,6 volte la testa, da centro testa a centro coda (le forme sono centrate)
+		var bw: float = (_col_w[c] - 6.0) * PlayfieldMath.BUILTIN_BODY_RATIO
 		var top: float = minf(y_head, y_tail)
-		var body := Rect2(_col_x[c] + inset, top, _col_w[c] - inset * 2.0, absf(y_head - y_tail))
-		_shapes.add_rect(SdfBatch.Shape.BODY, body, Color(_colours[c], a), 1.0 if st == Ruleset.ObjectState.HOLDING else 0.0)
-		# coda: barretta sottile
-		var tail := Rect2(_col_x[c] + inset * 0.7, y_tail - _note_h * 0.18, _col_w[c] - inset * 1.4, _note_h * 0.36)
-		_shapes.add_rect(SdfBatch.Shape.NOTE, tail, Color(_colours[c], a * 0.9), 0.0)
+		var body := Rect2(_col_x[c] + (_col_w[c] - bw) * 0.5, top, bw, absf(y_head - y_tail))
+		_shapes.add_rect(SdfBatch.Shape.BODY, body, _colours[c] * tint, 1.0 if st == Ruleset.ObjectState.HOLDING else 0.0)
+		# coda: barretta sottile poco più larga del corpo
+		var tw: float = bw * 1.25
+		var tail := Rect2(_col_x[c] + (_col_w[c] - tw) * 0.5, y_tail - _note_h * 0.18, tw, _note_h * 0.36)
+		_shapes.add_rect(SdfBatch.Shape.NOTE, tail, Color(_colours[c] * tint, tint.a * 0.9), 0.0)
 	for i in range(r.x, r.y):
 		var o2: HitObjectData = objs[i]
 		var st2: int = _state(i)
@@ -687,12 +711,15 @@ func _draw_skin_notes() -> void:
 		if st == Ruleset.ObjectState.HIT:
 			continue
 		var c: int = clampi(o.column, 0, KEYS - 1)
-		var tint := Color(1, 1, 1, NOTE_ALPHA_MISSED if st == Ruleset.ObjectState.MISSED else 1.0)
+		var tint: Color = PlayfieldMath.ln_body_tint(st)
 		var head_p: float = maxf(_head_pos[i], _pos_now) if st == Ruleset.ObjectState.HOLDING else _head_pos[i]
 		var y_head: float = _y(head_p)
 		var y_tail: float = _y(_tail_pos[i])
 		var holding_ms: float = (Time.get_ticks_usec() - _hold_usec[c]) / 1000.0 if st == Ruleset.ObjectState.HOLDING else 0.0
-		_draw_skin_body(c, y_head, y_tail, tint, holding_ms)
+		# il corpo va dal centro della testa al centro della coda (estremità coperte dai dischi)
+		var span: Vector2 = PlayfieldMath.ln_body_span(y_head, _head_off[c], y_tail, _tail_off[c], _upscroll)
+		if PlayfieldMath.ln_body_visible(span, _upscroll):
+			_draw_skin_body(c, span.x, span.y, tint, holding_ms)
 		_draw_skin_tail(c, y_tail, tint)
 	for i in range(r.x, r.y):
 		var o2: HitObjectData = objs[i]
@@ -744,8 +771,9 @@ func _draw_skin_body(c: int, y_head: float, y_tail: float, tint: Color, holding_
 		return
 	var e: SkinElement = _el_body[c]
 	if e == null or e.frames.is_empty():
-		var inset: float = _col_w[c] * 0.2
-		_shapes.add_rect(SdfBatch.Shape.BODY, Rect2(_col_x[c] + inset, top, _col_w[c] - inset * 2.0, bottom - top), Color(_colours[c], tint.a), 0.0)
+		var bw: float = (_col_w[c] - 6.0) * PlayfieldMath.BUILTIN_BODY_RATIO
+		var col: Color = _colours[c] * tint
+		_shapes.add_rect(SdfBatch.Shape.BODY, Rect2(_col_x[c] + (_col_w[c] - bw) * 0.5, top, bw, bottom - top), col, 0.0)
 		return
 	var f: SkinFrame = e.frames[clampi(PlayfieldMath.frame_at(e, holding_ms), 0, e.frames.size() - 1)]
 	if f.page < 0 or f.page >= _pages.size():
@@ -800,7 +828,7 @@ func _blit(ci: CanvasItem, e: SkinElement, frame_i: int, dst: Rect2, flip_h: boo
 # ------------------------------------------------------------------ effetti additivi
 
 func _draw_fx() -> void:
-	if size.x < 4.0 or preview_mode:
+	if size.x < 4.0 or _quiet():
 		return
 	var now_usec: int = Time.get_ticks_usec()
 	if _warm_frames > 0:
@@ -900,7 +928,7 @@ func _draw_top() -> void:
 	if size.x < 4.0:
 		return
 	_draw_mod_covers()
-	if preview_mode:
+	if _quiet():
 		return
 	var now_usec: int = Time.get_ticks_usec()
 	_draw_combo()
@@ -947,14 +975,13 @@ func _cover_fade(y: float, h: float, c_from: Color, c_to: Color) -> void:
 
 
 func _draw_combo() -> void:
-	if _font == null or not show_combo or combo < 2:
+	if not show_combo:
 		return
-	if combo != _combo_shown:
-		_combo_shown = combo
-		_combo_text = str(combo)
+	var now_usec: int = Time.get_ticks_usec()
+	_combo_fx.set_combo(combo, now_usec)
 	var fs: int = int(clampf(_stage_w * 0.16, 18.0, 72.0))
-	var col: Color = Color(1, 1, 1, 0.85) if _skinned else Color(Palette.TEXT_PRIMARY, 0.45)
-	_top.draw_string(_font, Vector2(_stage_x, _combo_y + fs * 0.35), _combo_text, HORIZONTAL_ALIGNMENT_CENTER, _stage_w, fs, col)
+	# combo al centro dello stage: un po' trasparente per non coprire le note che passano
+	_combo_fx.draw(_top, Vector2(_stage_x + _stage_w * 0.5, _combo_y), fs, now_usec, 0.9 if _skinned else 0.75)
 
 
 func _draw_popup(now_usec: int) -> void:
@@ -976,12 +1003,19 @@ func _draw_popup(now_usec: int) -> void:
 			var sz: Vector2 = r.size * bounce
 			_blit(_top, e, PlayfieldMath.frame_at(e, age_ms), Rect2(c - sz * 0.5, sz), false, false, Color(1, 1, 1, minf(1.0, f * 2.0)))
 			return
-	if _font == null:
-		return
-	var grow: float = 1.0 + 0.15 * clampf(float(age) / 80000.0, 0.0, 1.0)
-	var fs2: int = int(clampf(_stage_w * 0.12, 16.0, 56.0) * grow)
-	_top.draw_string(_font, Vector2(_stage_x, _score_y + fs2 * 0.35), Judgement.label(_popup_j as Judgement.Type), HORIZONTAL_ALIGNMENT_CENTER,
-			_stage_w, fs2, Color(Palette.judgement_color(_popup_j as Judgement.Type), f))
+	# giudizio testuale con il font della combo: pop 100 ms, poi sfuma; contorno per leggerlo
+	# sopra le note. Scala con draw_set_transform: nessuna nuova dimensione di glifi da generare.
+	var font: Font = GameTypography.get_combo_font()
+	var age_ms2: float = age / 1000.0
+	var grow: float = 1.0 + 0.18 * sin(PI * clampf(age_ms2 / 100.0, 0.0, 1.0))
+	var fs2: int = int(clampf(_stage_w * 0.11, 16.0, 52.0))
+	var a2: float = minf(1.0, f * 2.0)
+	var label: String = Judgement.label(_popup_j as Judgement.Type)
+	_top.draw_set_transform(Vector2(_stage_x + _stage_w * 0.5, _score_y), 0.0, Vector2(grow, grow))
+	var bx: float = -_stage_w * 0.5
+	_top.draw_string_outline(font, Vector2(bx, fs2 * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, _stage_w, fs2, 6, Color(GameTypography.OUTLINE_COLOUR, 0.85 * a2))
+	_top.draw_string(font, Vector2(bx, fs2 * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, _stage_w, fs2, Color(Palette.judgement_color(_popup_j as Judgement.Type), a2))
+	_top.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
 ## Fascia sfumata che parte dalla linea di giudizio (colore pieno lì) e si estende per h pixel

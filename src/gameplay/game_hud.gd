@@ -31,6 +31,8 @@ var _progress: float = 0.0
 ## Testi già pronti: si riformattano (allocando una stringa) solo quando cambia il valore.
 var _score_text: String = "00000000"
 var _acc_text: String = "100,00%"
+var _combo_fx := ComboText.new()
+## Testo della combo (letto dai test di prestazione; il disegno lo fa _combo_fx).
 var _combo_text: String = ""
 var _font: Font
 var _mono: Font
@@ -39,9 +41,9 @@ var _mono: Font
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_font = get_theme_default_font()
-	var sf := SystemFont.new()
-	sf.font_names = PackedStringArray(["JetBrains Mono", "Consolas", "DejaVu Sans Mono", "Roboto Mono", "Menlo", "monospace"])
-	_mono = sf
+	# numeri dell'HUD: condensato Bold con cifre tabulari (il punteggio non "balla")
+	_mono = GameTypography.get_hud_numeric_font()
+	_combo_fx.suffix = "×"
 
 
 ## Chiamata a ogni frame dal gameplay: confronta interi, e solo se qualcosa di VISIBILE è
@@ -65,6 +67,7 @@ func set_values(hp: float, score: int, accuracy: float, progress: float, combo: 
 	if combo != _combo:
 		_combo = combo
 		_combo_text = "%d×" % combo
+		_combo_fx.set_combo(combo, Time.get_ticks_usec())
 	queue_redraw()
 
 
@@ -104,7 +107,10 @@ func _draw() -> void:
 		draw_string(_mono, Vector2(text_right - 400.0, safe.position.y + m + 56.0), _acc_text, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 20, Palette.TEXT_MUTED)
 	if _font == null:
 		return
-	if show_combo and _combo >= 2:
-		draw_string(_font, Vector2(bar.position.x, bar.end.y + 36.0), _combo_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 30, Palette.TEXT_PRIMARY)
+	if show_combo:
+		var now_usec: int = Time.get_ticks_usec()
+		_combo_fx.draw(self, Vector2(bar.position.x + 60.0, bar.end.y + 26.0), 30, now_usec)
+		if _combo_fx.is_animating(now_usec):
+			queue_redraw()
 	if badge != "":
 		draw_string(_font, Vector2(safe.position.x, safe.position.y + m + 12.0), badge, HORIZONTAL_ALIGNMENT_CENTER, safe.size.x, 18, Palette.ACCENT_GOLD)

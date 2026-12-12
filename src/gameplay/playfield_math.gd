@@ -11,6 +11,42 @@
 class_name PlayfieldMath
 extends RefCounted
 
+## Modulazione del corpo LN per stato (ObjectState): in arrivo, tenuto (più chiaro), mancato o
+## rilasciato in anticipo (scurito e semitrasparente, così si capisce subito che è "perso").
+const BODY_TINT_PENDING := Color(1.0, 1.0, 1.0, 1.0)
+const BODY_TINT_HOLDING := Color(1.12, 1.12, 1.12, 1.0)
+const BODY_TINT_MISSED := Color(0.45, 0.45, 0.45, 0.65)
+## Larghezza del corpo a capsula della skin integrata rispetto alla testa.
+const BUILTIN_BODY_RATIO := 0.6
+
+
+## Colore con cui modulare corpo e coda di una LN nello stato dato (Ruleset.ObjectState).
+static func ln_body_tint(state: int) -> Color:
+	match state:
+		1:  # HOLDING
+			return BODY_TINT_HOLDING
+		3:  # MISSED (anche rilascio anticipato)
+			return BODY_TINT_MISSED
+	return BODY_TINT_PENDING
+
+
+## Estremi verticali del corpo di una LN: dal CENTRO della testa al CENTRO della coda.
+## y_head / y_tail sono le quote dei due estremi (dove la nota "tocca" la linea); head_off e
+## tail_off sono le distanze tra quota e centro del disegno (metà altezza per le immagini
+## appoggiate sulla quota, 0 per forme già centrate o per code vuote/assenti).
+## Così le due estremità rettangolari del corpo restano sotto i dischi di testa e coda e non
+## spuntano dalla loro curvatura. Restituisce (y lato testa, y lato coda); il corpo va disegnato
+## solo se ln_body_visible() (una LN cortissima ha i due centri "invertiti").
+static func ln_body_span(y_head: float, head_off: float, y_tail: float, tail_off: float, upscroll: bool) -> Vector2:
+	if upscroll:
+		return Vector2(y_head + head_off, y_tail - tail_off)
+	return Vector2(y_head - head_off, y_tail + tail_off)
+
+
+## True se il corpo ha lunghezza positiva (la testa sta più vicina alla linea della coda).
+static func ln_body_visible(span: Vector2, upscroll: bool) -> bool:
+	return span.y - span.x > 0.5 if upscroll else span.x - span.y > 0.5
+
 
 ## Dimensione logica (pixel SD) dell'immagine INTERA di un fotogramma, Percy compreso.
 ## Per un corpo Percy l'altezza è quella del file originale (fascia trasparente inclusa):
