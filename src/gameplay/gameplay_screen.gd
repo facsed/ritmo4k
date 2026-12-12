@@ -324,7 +324,12 @@ func _layout() -> void:
 		var bottom: float = TouchLayout.mania_lane_bottom(safe, Settings.mania_bottom_margin)
 		_mania.position = Vector2.ZERO
 		_mania.size = Vector2(vs.x, bottom)
-		_mania.columns_override = zones
+		# Colonne = zone touch quando si gioca col tocco (le dita devono cadere sulle colonne) e con
+		# la skin integrata; con una skin importata e la tastiera valgono le colonne della skin
+		# (ColumnWidth/ColumnSpacing), per un aspetto fedele.
+		var touch: bool = _router.mouse_as_touch or DisplayServer.is_touchscreen_available()
+		var no_zones: Array[Rect2] = []
+		_mania.columns_override = zones if (touch or _skin.is_builtin() or _skin.spec == null) else no_zones
 		_overlay.mania_zones = zones
 		var hit_y: float = bottom * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
 		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
