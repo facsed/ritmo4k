@@ -138,8 +138,8 @@ func _build() -> void:
 	Library.scan_progress.connect(_on_scan_progress)
 	Library.scan_finished.connect(_on_scan_finished)
 	_refresh_list()
-	if Library.get_all().is_empty() and not Library.is_scanning():
-		Library.scan_async()
+	# Cache verificata una volta per sessione (anche quando la lista dalla cache non è vuota).
+	Library.verify_once()
 	# Prove e foto: `-- --mappa=res://songs/.../x.osu` apre la schermata su quella mappa.
 	if user_args().has("mappa"):
 		preselect_path = String(user_args()["mappa"])

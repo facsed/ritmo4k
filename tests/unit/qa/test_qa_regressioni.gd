@@ -1,6 +1,9 @@
 ## Test di regressione dei bug trovati nella revisione incrociata (Agent D, QA).
 extends TestCase
 
+const LibraryScript := preload("res://src/runtime/beatmap_library.gd")
+const LibraryBench := preload("res://tests/unit/perf/test_perf_library.gd")
+
 
 ## L'offset audio è in ms reali: a rate 1,5 sposta il tempo della mappa di offset × 1,5.
 func test_offset_audio_scala_col_rate() -> void:
@@ -93,6 +96,43 @@ func test_scarto_medio_solo_tocchi() -> void:
 	var empty: Array[HitEvent] = []
 	var none: Dictionary = CalibrationMath.press_offset_stats(empty)
 	assert_false(is_nan(float(none["mean"])) or is_nan(float(none["ur"])), "nessun NaN senza tocchi")
+
+## Impostazioni › Offset: «1 mappe hanno» era sbagliato, e una mappa riportata a 0 in pausa
+## contava come personalizzata.
+func test_frase_offset_mappe() -> void:
+	assert_eq(UiFormat.map_offsets_count({}), 0)
+	assert_eq(UiFormat.map_offsets_count({"a.osu": 8.0, "b.osu": 0.0, "c.osu": -5.0}), 2, "lo 0 non conta")
+	assert_eq(UiFormat.map_offsets_phrase(0), "Nessuna mappa ha")
+	assert_eq(UiFormat.map_offsets_phrase(1), "1 mappa ha")
+	assert_eq(UiFormat.map_offsets_phrase(3), "3 mappe hanno")
+
+
+## Libreria: con la cache all'avvio la lista non è mai vuota, quindi la vecchia condizione
+## "scansiona solo se vuota" non verificava mai la cache (mappe cancellate che restavano in
+## lista, mappe nuove invisibili, vecchia library_cache.json letta a ogni avvio).
+func test_libreria_verifica_la_cache_una_volta() -> void:
+	var root: String = PerfHelpers.temp_dir("qa_verifica_libreria")
+	var songs: String = root.path_join("songs")
+	LibraryBench.write_maps(songs, 0, 1)
+	var real: Array[BeatmapInfo] = LibraryScript.scan_folders([songs], {})
+	var ghost: BeatmapInfo = BeatmapInfo.from_dict(real[0].to_dict())
+	ghost.osu_path = root.path_join("cancellata/mappa.osu")
+	var cached: Array[BeatmapInfo] = [real[0], ghost]
+	var cache: String = root.path_join("cache.bin")
+	LibraryScript.save_cache_file(cache, cached)
+	var lib: Node = LibraryScript.new()
+	lib.cache_path = cache
+	lib.song_roots = [songs] as Array[String]
+	lib._ready()
+	assert_eq(lib.get_all().size(), 2, "avvio a caldo: anche la mappa cancellata, dalla cache")
+	assert_true(lib.needs_verification(), "nessuna scansione ancora")
+	lib.scan_now()
+	assert_eq(lib.get_all().size(), 1, "la scansione toglie la mappa cancellata")
+	assert_false(lib.needs_verification())
+	lib.verify_once()  # già verificata: non riparte
+	assert_false(lib.is_scanning())
+	lib.free()
+
 
 ## SongClock fuori dall'albero: il player interno non è ancora suo figlio, va liberato a mano.
 func _free_clock(c: SongClock) -> void:

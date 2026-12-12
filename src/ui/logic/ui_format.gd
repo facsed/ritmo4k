@@ -49,6 +49,23 @@ static func score(v: int) -> String:
 	return ("-" if v < 0 else "") + out
 
 
+## Quante mappe hanno un offset personalizzato (diverso da 0), con il singolare giusto:
+## "Nessuna mappa ha", "1 mappa ha", "3 mappe hanno". Le voci tornate a 0 (es. +5 e poi −5
+## in pausa) non contano.
+static func map_offsets_count(offsets: Dictionary) -> int:
+	var n: int = 0
+	for k in offsets:
+		if absf(float(offsets[k])) > 0.0001:
+			n += 1
+	return n
+
+
+static func map_offsets_phrase(n: int) -> String:
+	if n <= 0:
+		return "Nessuna mappa ha"
+	return "1 mappa ha" if n == 1 else "%d mappe hanno" % n
+
+
 ## Prossimo valore di rate: passi da 0,05 tra ModSystem.RATE_MIN e RATE_MAX.
 ## `steps` può essere negativo. Il risultato è sempre arrotondato al passo (niente 1,0500001).
 static func step_rate(current: float, steps: int) -> float:

@@ -47,6 +47,8 @@ var song_roots: Array[String] = SONG_ROOTS.duplicate()
 
 var _infos: Array[BeatmapInfo] = []
 var _scanning: bool = false
+## true dopo la prima scansione completa di questa sessione (vedi verify_once).
+var _verified: bool = false
 var _task_id: int = -1
 ## Cache su disco caricata: osu_path -> BeatmapInfo.
 var _cache: Dictionary = {}
@@ -82,6 +84,22 @@ func _ready() -> void:
 
 func is_scanning() -> bool:
 	return _scanning
+
+
+## true se in questa sessione la lista viene ancora solo dalla cache su disco (nessuna scansione).
+func needs_verification() -> bool:
+	return not _verified
+
+
+## Verifica la cache UNA volta per sessione con la scansione incrementale in background: toglie
+## le mappe cancellate, aggiunge quelle copiate a mano e quelle nuove di un aggiornamento del
+## gioco, e scrive la cache binaria (dopo la v0.2 si leggeva la vecchia JSON a ogni avvio).
+## Prima la scansione partiva solo con la libreria vuota, ma con la cache all'avvio non lo è mai.
+## Le schermate (Hub, Song Select) la chiamano all'apertura; dopo la prima volta non fa nulla.
+func verify_once() -> void:
+	if _verified or _scanning:
+		return
+	scan_async()
 
 
 ## Tutte le mappe conosciute (4K e Tamburo).
@@ -585,6 +603,7 @@ func _finish_scan(result: Array[BeatmapInfo], dirs: Dictionary) -> void:
 	_search_dirty = true
 	save_cache_file(cache_path, _infos, _dirs)
 	_scanning = false
+	_verified = true
 	scan_finished.emit(_infos.size())
 	library_changed.emit()
 
