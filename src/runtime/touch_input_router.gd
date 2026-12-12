@@ -1,7 +1,10 @@
 ## Router dell'input di gioco: multitouch raw (InputEventScreenTouch/Drag) + tastiera (+ mouse
 ## come dito per provare i layout touch su PC). Mappa dito -> corsia con FingerLaneTracker e
-## prende il tempo della canzone dal SongClock NEL MOMENTO in cui arriva l'evento (in _input,
-## prima del disegno del frame). Niente Button: i Button perdono i tocchi negli accordi.
+## prende il tempo della canzone dal SongClock NEL MOMENTO in cui arriva l'evento (in
+## _unhandled_input, prima del disegno del frame). Niente Button: i Button perdono i tocchi negli accordi.
+## v0.4: riceve solo gli eventi che la GUI non ha preso (pulsanti e pannelli hanno la precedenza),
+## si accende con set_enabled() solo quando servono i colpi, e i pannelli si registrano con
+## register_blocked_control().
 ## Interfaccia CONGELATA (segnali e funzioni statiche), proprietario: Agent B.
 class_name TouchInputRouter
 extends Node
@@ -19,10 +22,23 @@ static var debug_insets: Vector4 = Vector4.ZERO
 
 ## Debug PC: il tasto sinistro del mouse fa da dito (per provare i layout touch).
 var mouse_as_touch: bool = false
-## false = input ignorato (pausa, autoplay).
-var enabled: bool = true
-## Rettangoli (coordinate del viewport) in cui i tocchi NON sono di gioco (pulsante pausa, pannelli).
+## false = input ignorato (pausa, autoplay, fasi del wizard senza tocchi). Equivale a set_enabled().
+var enabled: bool:
+	get:
+		return _enabled
+	set(value):
+		set_enabled(value)
+## Rettangoli (coordinate del viewport) in cui i tocchi NON sono di gioco. Compatibilità v0.3:
+## meglio register_blocked_control(), che legge la posizione vera del Control al momento del tocco.
 var blocked_rects: Array[Rect2] = []
+
+## Control sopra i quali un tocco non è un colpo (pannelli, pulsanti). Controllati all'arrivo
+## dell'evento: niente rettangoli calcolati prima che il layout dei contenitori sia stabile.
+var _blocked_controls: Array[Control] = []
+## Dita (indice del tocco) che hanno iniziato un colpo: solo i loro rilasci sono "di gioco".
+## Il rilascio di un dito partito su un pulsante deve arrivare al pulsante (i Button scattano al rilascio).
+var _game_touches: Dictionary = {}
+var _enabled: bool = true
 
 var _clock: SongClock
 var _is_taiko: bool = false
@@ -62,6 +78,7 @@ func _exit_tree() -> void:
 
 
 func _ready() -> void:
+	set_process_unhandled_input(_enabled)
 	get_viewport().size_changed.connect(refresh_layout)
 	refresh_layout()
 
@@ -91,6 +108,28 @@ func is_lane_down(lane: int) -> bool:
 func release_all() -> void:
 	_emit(_tracker.release_all(), _now())
 	_mouse_down = false
+	_game_touches.clear()
+
+
+## Accende o spegne il router. Spento non riceve più eventi (set_process_unhandled_input) e
+## rilascia le corsie tenute, così nessuna nota lunga resta "premuta" in pausa o fuori fase.
+func set_enabled(active: bool) -> void:
+	if not active and _enabled:
+		release_all()
+	_enabled = active
+	set_process_unhandled_input(active)
+
+
+## Un Control sopra il quale tocchi e clic non sono colpi (pannello pratica, pulsante pausa...).
+## Si controlla al momento dell'evento solo se è visibile: un pannello ridotto o nascosto
+## blocca solo quello che si vede.
+func register_blocked_control(ctrl: Control) -> void:
+	if ctrl != null and not _blocked_controls.has(ctrl):
+		_blocked_controls.append(ctrl)
+
+
+func unregister_blocked_control(ctrl: Control) -> void:
+	_blocked_controls.erase(ctrl)
 
 
 func _notification(what: int) -> void:
@@ -98,27 +137,42 @@ func _notification(what: int) -> void:
 		release_all()
 
 
-func _input(event: InputEvent) -> void:
+## Perché _unhandled_input e non _input: in _input il router vedeva gli eventi PRIMA dei pulsanti
+## e, con il mouse come dito, ne consumava i rilasci (bug del wizard v0.3). Qui arrivano solo gli
+## eventi che nessun Control ha preso: un tocco su un pulsante resta al pulsante. Per questo i
+## Control a tutto schermo sopra le zone di gioco (playfield, HUD, sfondi) usano MOUSE_FILTER_IGNORE.
+## Nessun ritardo: tutti gli stadi dell'input girano nello stesso frame, prima di _process.
+func _unhandled_input(event: InputEvent) -> void:
 	if handle_event(event):
 		get_viewport().set_input_as_handled()
 
 
-## Logica dell'input separata da _input (si può chiamare con eventi costruiti a mano).
+## Logica dell'input separata da _unhandled_input (si può chiamare con eventi costruiti a mano).
 ## Restituisce true se l'evento era di gioco.
 func handle_event(event: InputEvent) -> bool:
-	if not enabled:
+	if not _enabled:
 		return false
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
+		# Tocco "finto" creato dal mouse (emulate_touch_from_mouse): con mouse_as_touch il mouse
+		# conta già come dito 0, contarlo due volte farebbe due colpi per clic.
+		if mouse_as_touch and t.device == InputEvent.DEVICE_ID_EMULATION:
+			return false
 		if t.pressed:
 			if _is_blocked(t.position):
 				return false
+			_game_touches[t.index] = true
 			_emit(_tracker.touch_down(t.index, _lane_at(t.position)), _now())
-		else:
-			_emit(_tracker.touch_up(t.index), _now())
+			return true
+		if not _game_touches.has(t.index):
+			return false  # dito partito su un pulsante: il rilascio è suo
+		_game_touches.erase(t.index)
+		_emit(_tracker.touch_up(t.index), _now())
 		return true
 	if event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
+		if not _game_touches.has(d.index):
+			return false
 		_emit(_tracker.touch_move(d.index, _lane_at(d.position)), _now())
 		return true
 	if event is InputEventKey:
@@ -140,9 +194,13 @@ func handle_event(event: InputEvent) -> bool:
 				return false
 			_mouse_down = true
 			_emit(_tracker.touch_down(MOUSE_FINGER, _lane_at(mb.position)), _now())
-		else:
-			_mouse_down = false
-			_emit(_tracker.touch_up(MOUSE_FINGER), _now())
+			return true
+		# IL BUG del wizard: qui il rilascio veniva sempre consumato, anche quando la pressione era
+		# andata a un pulsante. Ora si prende solo il rilascio di un clic iniziato come colpo.
+		if not _mouse_down:
+			return false
+		_mouse_down = false
+		_emit(_tracker.touch_up(MOUSE_FINGER), _now())
 		return true
 	if mouse_as_touch and _mouse_down and event is InputEventMouseMotion:
 		var mm := event as InputEventMouseMotion
@@ -157,9 +215,17 @@ func _lane_at(p: Vector2) -> int:
 	return TouchLayout.mania_lane_at(_mania_zones, p)
 
 
+## p in coordinate del viewport (quelle degli eventi in _unhandled_input).
 func _is_blocked(p: Vector2) -> bool:
 	for r in blocked_rects:
 		if r.has_point(p):
+			return true
+	for i in range(_blocked_controls.size() - 1, -1, -1):
+		var c: Control = _blocked_controls[i]
+		if not is_instance_valid(c):
+			_blocked_controls.remove_at(i)  # liberato senza unregister: lo dimentichiamo
+			continue
+		if c.is_visible_in_tree() and Rect2(Vector2.ZERO, c.size).has_point(c.make_canvas_position_local(p)):
 			return true
 	return false
 
