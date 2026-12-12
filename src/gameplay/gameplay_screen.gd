@@ -76,6 +76,8 @@ var _photo_taken: bool = false
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Il router legge i tocchi in _unhandled_input: la radice non deve fermarli (STOP è il default).
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_parse_args()
 	var bg := ColorRect.new()
 	bg.color = Palette.BG_CANVAS
@@ -265,11 +267,15 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_pause_button.tooltip_text = "Pausa"
 	_pause_button.pressed.connect(_pause)
 	add_child(_pause_button)
+	_router.register_blocked_control(_pause_button)
 
 	if _settings.practice:
 		_practice_panel = PracticePanel.new()
+		_practice_panel.collapsed = PracticePanel.initial_collapsed(get_viewport_rect().size, Settings.practice_panel_collapsed)
 		_practice_panel.changed.connect(_on_practice_changed)
+		_practice_panel.collapsed_changed.connect(func(_c: bool) -> void: _layout.call_deferred())
 		add_child(_practice_panel)
+		_router.register_blocked_control(_practice_panel)
 
 	_pause_menu = PauseMenu.new()
 	add_child(_pause_menu)
@@ -336,12 +342,15 @@ func _layout() -> void:
 	_error_bar.size = Vector2(bar_w, 24.0)
 	_pause_button.position = Vector2(safe.end.x - 66.0, safe.position.y + 84.0)
 	_pause_button.size = Vector2(52.0, 44.0)
+	# Pulsante pausa e pannello pratica sono Control bloccanti del router (controllati al momento
+	# del tocco); il rettangolo resta come bordo di respiro attorno al piccolo pulsante pausa.
 	var blocked: Array[Rect2] = [Rect2(_pause_button.position, _pause_button.size).grow(6.0)]
 	if _practice_panel != null:
-		_practice_panel.reset_size()
-		var ps: Vector2 = _practice_panel.get_combined_minimum_size()
-		_practice_panel.position = Vector2(safe.get_center().x - ps.x * 0.5, safe.position.y + 34.0)
-		blocked.append(Rect2(_practice_panel.position, ps).grow(6.0))
+		# Fascia destra (budget spaziale): colonna centrata tra il pulsante pausa e il fondo.
+		_practice_panel.place(safe, _pause_button.position.y + _pause_button.size.y + 12.0, safe.end.y - 12.0)
+		if _is_taiko and not _practice_panel.collapsed:
+			# il Tamburo scorre da destra: la corsia si ferma prima del pannello, le note restano visibili
+			_taiko.size.x = maxf(200.0, _practice_panel.position.x - 8.0 - safe.position.x)
 	_router.blocked_rects = blocked
 	_overlay.queue_redraw()
 
@@ -386,6 +395,7 @@ func _start_play() -> void:
 	_clock.start(_loop_a if _settings.practice else 0.0, true)
 	if _practice_panel != null:
 		_practice_panel.set_info(_loop_a, _loop_b, _rate)
+		_practice_panel.set_playing(true)
 	_update_pause_values()
 
 
@@ -421,6 +431,8 @@ func _process(delta: float) -> void:
 			_state = PlayState.PLAYING
 			_router.enabled = not _autoplay
 			_clock.resume()
+			if _practice_panel != null:
+				_practice_panel.set_playing(true)
 		else:
 			_countdown.text = str(int(ceil(left / 1000000.0)))
 	var t: float = _clock.time_ms()
@@ -584,6 +596,8 @@ func _pause() -> void:
 	_router.enabled = false
 	_pressed.fill(false)
 	_update_pause_values()
+	if _practice_panel != null:
+		_practice_panel.set_playing(false)
 	_pause_menu.open("pausa")
 	Sfx.play("ui_back")
 
