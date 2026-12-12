@@ -127,3 +127,12 @@ Prima di fare commit, mettete i vostri nomi nel repo:
 - Barra della vita presa dalla skin (anche animata), ruotata accanto allo stage.
 - Combo e giudizi con cifre, posizione e animazione della skin; le animazioni di Ritmo4K restano sulla skin integrata.
 - Tasti premuti, luci e barline secondo le regole della skin.
+
+## Versione 0.6
+- Skin con immagini `_blank`: luci dello stage, lampi e giudizi soppressi davvero (niente più quadrati illuminati).
+- Testi e tag lunghi non allargano più le schermate: titoli che scorrono, tag a pillola con "+N".
+- Trascinamento di mappe, skin, pack e cartelle da qualsiasi schermata, coda in background con avviso
+  ("Attiva skin", "Apri in selezione"); in partita i file aspettano la fine. Su Android selettore di sistema.
+- Giudizi con una palette nuova e leggibile (MAX azzurro-bianco, 300 oro, 200 verde, 100 blu, 50 rosa, mancato rosso).
+- Pulsante "Salta" su intro e pause lunghe (anche con Spazio).
+- Calibrazione: la prova "tocca a vista" senza audio non si blocca più; gli errori finiscono in `logs/crash_trace.log`.
