@@ -38,6 +38,13 @@ var practice: bool = false
 var loop_start_ms: int = -1
 var loop_end_ms: int = -1
 
+## v0.7: OD e HP scelti dal giocatore nel Song Select (pannello "Precisione e vita").
+## -1 = usa il valore della mappa. Sostituiscono il valore BASE della mappa (BeatmapData resta
+## intatto: si applicano alla copia di ModSystem.apply_to_beatmap); FACILE/DURO agiscono sopra.
+## Si azzerano al cambio di mappa. L'OD finisce nel punteggio (tag "OD 8,5"), l'HP no.
+var od_override: float = -1.0
+var hp_override: float = -1.0
+
 
 func has_mod(id: int) -> bool:
 	return id in mods

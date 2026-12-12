@@ -93,6 +93,12 @@ func best_scores(osu_path: String, limit: int = 10) -> Array[PlayResult]:
 	return scores.best_scores(osu_path, limit)
 
 
+## v0.7: osu_path -> timestamp (s) dell'ultima partita salvata (vedi ScoreStorage.last_played_map).
+func last_played_map() -> Dictionary:
+	_wait_scores()
+	return scores.last_played_map()
+
+
 ## Eventi di un risultato: quelli in memoria (partita appena finita) o, per un punteggio
 ## letto dall'indice, quelli del suo replay su disco (caricati solo adesso).
 func load_events(r: PlayResult) -> Array[HitEvent]:

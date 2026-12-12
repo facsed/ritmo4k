@@ -52,6 +52,10 @@ var _cache: Dictionary = {}
 ## PackedInt32Array con le posizioni in _lines. Così best_scores trova le righe senza decodificarle tutte.
 var _by_path: Dictionary = {}
 var _loaded: bool = false
+## v0.7: percorso -> timestamp (s) dell'ultima partita salvata. Costruito al primo uso
+## (last_played_map) e poi aggiornato a ogni save(): niente rilettura dei file.
+var _last_played: Dictionary = {}
+var _last_played_ready: bool = false
 ## Cosa è successo all'ultimo caricamento (per i test e il log): "ok", "empty", "migrated",
 ## "rebuilt" (indice ricostruito dai replay), "legacy_corrupt".
 var last_load_status: String = ""
@@ -191,6 +195,28 @@ func entries() -> Array[Dictionary]:
 	return out
 
 
+## v0.7: ultima partita GIOCATA per mappa (osu_path -> timestamp unix in secondi). Serve
+## all'ordinamento "Giocate di recente" e alla playlist dell'hub. Si basa solo sui punteggi
+## salvati (mai sulla semplice selezione o sull'importazione). Copia: modificarla non tocca niente.
+func last_played_map() -> Dictionary:
+	ensure_loaded()
+	if not _last_played_ready:
+		_last_played_ready = true
+		_last_played.clear()
+		for pos in _lines.size():
+			_note_played(_entry_at(pos))
+	return _last_played.duplicate()
+
+
+func _note_played(d: Dictionary) -> void:
+	var p: String = String(d.get("osu_path", ""))
+	if p == "":
+		return
+	var t: int = int(d.get("timestamp", 0))
+	if t >= int(_last_played.get(p, -1)):
+		_last_played[p] = t
+
+
 ## Eventi di una partita salvata (vuoto se il replay manca o è rotto).
 func load_events(id: String) -> Array[HitEvent]:
 	wait_writes()
@@ -228,6 +254,8 @@ static func entry_from_result(r: PlayResult) -> Dictionary:
 		"unstable_rate": _finite(r.unstable_rate), "mean_offset_ms": _finite(r.mean_offset_ms),
 		"grade": r.grade, "passed": r.passed, "final_hp": _finite(r.final_hp),
 		"timestamp": r.timestamp, "events": r.hit_events.size(),
+		"od_used": snappedf(r.od_used, 0.1) if r.od_used >= 0.0 else -1.0, "od_custom": r.od_custom,
+		"hp_used": snappedf(r.hp_used, 0.1) if r.hp_used >= 0.0 else -1.0,
 	}
 
 
@@ -423,6 +451,8 @@ static func _key_of_line(line: String) -> String:
 ## Aggiunge una voce nuova (già decodificata) e la sua riga.
 func _append_entry(entry: Dictionary, line: String) -> void:
 	_cache[_lines.size()] = entry
+	if _last_played_ready:
+		_note_played(entry)
 	_add_line(line, _path_key(String(entry.get("osu_path", ""))))
 
 
@@ -583,6 +613,8 @@ func _clear_memory() -> void:
 	_cache.clear()
 	_lines.clear()
 	_by_path.clear()
+	_last_played.clear()
+	_last_played_ready = false
 
 
 func _backup_legacy() -> void:

@@ -35,6 +35,14 @@ var practice: bool = false
 var autoplay: bool = false
 ## Unix time in secondi.
 var timestamp: int = 0
+## v0.7: OD base usato nella partita (quello della mappa o quello scelto dal giocatore,
+## PRIMA di FACILE/DURO), arrotondato a 0,1. -1 = sconosciuto (punteggi della v0.6).
+var od_used: float = -1.0
+## true se od_used è stato scelto dal giocatore (diverso da quello della mappa): mostra il tag "OD 8,5".
+var od_custom: bool = false
+## HP base usato (stesse regole di od_used). Salvato per completezza, ma NON genera tag e
+## NON entra nel filtro della classifica.
+var hp_used: float = -1.0
 
 
 func count(t: Judgement.Type) -> int:
@@ -74,7 +82,8 @@ func to_dict() -> Dictionary:
 		"max_possible_combo": max_possible_combo, "counts": counts,
 		"unstable_rate": unstable_rate, "mean_offset_ms": mean_offset_ms, "grade": grade,
 		"passed": passed, "final_hp": final_hp, "practice": practice, "autoplay": autoplay,
-		"timestamp": timestamp, "hit_events": ev,
+		"timestamp": timestamp, "od_used": od_used, "od_custom": od_custom, "hp_used": hp_used,
+		"hit_events": ev,
 	}
 
 
@@ -89,6 +98,10 @@ static func from_dict(d: Dictionary) -> PlayResult:
 	r.max_combo = int(r.max_combo)
 	r.max_possible_combo = int(r.max_possible_combo)
 	r.timestamp = int(r.timestamp)
+	# v0.7 (assenti nei punteggi della v0.6: restano -1 / false)
+	r.od_used = float(d.get("od_used", -1.0))
+	r.od_custom = bool(d.get("od_custom", false))
+	r.hp_used = float(d.get("hp_used", -1.0))
 	r.mode = int(d.get("mode", BeatmapData.Mode.MANIA)) as BeatmapData.Mode
 	r.scoring_mode = int(d.get("scoring_mode", 1)) as PlaySettings.ScoringMode
 	for m in d.get("mods", []):
