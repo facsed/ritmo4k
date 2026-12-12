@@ -4,7 +4,7 @@
 ## (Gameplay/Judgement/osu!mania):
 ##   CLASSIC (client classico / mod Classic, mappe 4K native):
 ##     MAX ±16, 300 = 64-3·OD, 200 = 97-3·OD, 100 = 127-3·OD, 50 = 151-3·OD, MISS = 188-3·OD
-##     (scritte nel sorgente come 34/67/97/121/158 + 3·(10-OD), con OD limitato a 0..10).
+##     (scritte nel sorgente come 34/67/97/121/158 + 3·(10-OD); qui OD limitato a 0..15, v0.7).
 ##   MODERN (lazer): uguali tranne il MAX, che si stringe con l'OD:
 ##     MAX = DifficultyRange(OD, 22.4, 19.4, 13.9) -> 22,4-0,6·OD (OD<=5) / 24,9-1,1·OD (OD>=5).
 ##   Ogni finestra = floor(base × moltiplicatore) + 0,5, inclusione "<=".
@@ -31,7 +31,9 @@ static func make(od: float, s: PlaySettings) -> ManiaHitWindows:
 	w.inclusive = true
 	w.order = [Judgement.Type.PERFECT, Judgement.Type.GREAT, Judgement.Type.GOOD, Judgement.Type.OK, Judgement.Type.MEH]
 	w.classic = s != null and s.scoring_mode == PlaySettings.ScoringMode.CLASSIC
-	od = clampf(od, 0.0, 10.0)
+	# Fino a 15 (non 10): l'OD scelto a mano può superare quello delle mappe. A OD 15 la finestra
+	# più stretta (MAX moderna) vale ancora 8,4 ms di base, quindi nessuna finestra diventa ≤ 0.
+	od = clampf(od, 0.0, DifficultyResolver.OD_MAX_MANIA)
 	var base: Dictionary = {
 		Judgement.Type.PERFECT: 16.0 if w.classic else HitWindows.difficulty_range(od, 22.4, 19.4, 13.9),
 		Judgement.Type.GREAT: 64.0 - 3.0 * od,

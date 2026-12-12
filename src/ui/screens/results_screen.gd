@@ -113,6 +113,10 @@ func _build_left(row: HBoxContainer) -> void:
 			badges.add_child(Ui.badge(String(d["name"]), Palette.ACCENT_MANIA))
 	if not is_equal_approx(_result.rate, 1.0):
 		badges.add_child(Ui.badge(UiFormat.rate(_result.rate), Palette.ACCENT_GOLD))
+	# v0.7: OD scelto a mano nel Song Select (l'HP non ha tag).
+	var od_tag: String = DifficultyResolver.format_od_badge(_result.od_used, _result.od_custom)
+	if od_tag != "":
+		badges.add_child(Ui.badge(od_tag, Palette.ACCENT_GOLD))
 	if not _result.passed:
 		badges.add_child(Ui.badge("FALLITA", Palette.ACCENT_DON))
 	if _result.practice:
@@ -195,7 +199,7 @@ static func bands_for(b: BeatmapData, result: PlayResult) -> Array[Dictionary]:
 	var s := PlaySettings.new()
 	s.mods = result.mods.duplicate()
 	s.scoring_mode = result.scoring_mode
-	var w: HitWindows = HitWindows.create(b, s)
+	var w: HitWindows = HitWindows.create(windows_beatmap(b, result), s)
 	# HitWindows è nella scala della mappa (× rate delle mod): dividendo torniamo a rate 1.
 	var r: float = ModSystem.effective_rate(s)
 	var out: Array[Dictionary] = []
@@ -203,6 +207,18 @@ static func bands_for(b: BeatmapData, result: PlayResult) -> Array[Dictionary]:
 		out.append({"judgement": j, "ms": w.window(j) / r})
 	out.append({"judgement": Judgement.Type.MISS, "ms": w.miss_window() / r})
 	return out
+
+
+## v0.7: le finestre vanno calcolate con l'OD con cui si è giocato davvero (od_used, che può
+## essere scelto a mano). Per HitWindows.create bastano modalità e OD: si crea una mappa vuota
+## invece di copiare tutte le note. Punteggi v0.6 (od_used < 0): la mappa così com'è.
+static func windows_beatmap(b: BeatmapData, result: PlayResult) -> BeatmapData:
+	if result.od_used < 0.0:
+		return b
+	var w := BeatmapData.new()
+	w.mode = b.mode
+	w.overall_difficulty = result.od_used
+	return w
 
 
 ## Mappa per l'OD: quella in memoria, altrimenti le sole intestazioni dal file, altrimenti default.

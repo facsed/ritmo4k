@@ -30,11 +30,13 @@ func fetch_entries(_map_key: String, filter: Dictionary) -> Array[LeaderboardEnt
 	var want_mods: Array[int] = []
 	want_mods.assign(filter.get("mods", []))
 	var want_rate: float = float(filter.get("rate", 1.0))
+	var want_od: float = float(filter.get("od", -1.0))
+	var map_od: float = float(filter.get("map_od", -1.0))
 	var limit: int = int(filter.get("limit", MAX_TIMELINES))
 	var with_tl: bool = bool(filter.get("with_timelines", true))
 	var picked: Array[PlayResult] = []
 	for r in _results:
-		if r != null and matches_scope(scope, r.mods, r.rate, want_mods, want_rate):
+		if r != null and matches_scope(scope, r.mods, r.rate, want_mods, want_rate, r.od_used, want_od, map_od):
 			picked.append(r)
 	picked.sort_custom(func(a: PlayResult, b: PlayResult) -> bool:
 		if a.score != b.score:
