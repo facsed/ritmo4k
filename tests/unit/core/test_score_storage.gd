@@ -260,3 +260,34 @@ func test_replay_formato() -> void:
 	var size: int = FileAccess.get_file_as_bytes(path).size()
 	print("    [bench] replay di 1500 eventi: %d byte compressi (%.1f byte/evento)" % [size, float(size) / 1500.0])
 	assert_true(size < 1500 * 19, "compresso (%d byte)" % size)
+
+
+## v0.7: ultima partita per mappa (ordinamento "Giocate di recente" e playlist dell'hub),
+## aggiornata anche dai salvataggi successivi senza rileggere i file.
+func test_ultima_partita_per_mappa() -> void:
+	var s := ScoreStorage.new(_root)
+	s.save(_result("a.osu", 100, 0, 1000))
+	s.save(_result("a.osu", 50, 0, 3000))
+	s.save(_result("b.ssc#1", 70, 0, 2000))
+	var m: Dictionary = s.last_played_map()
+	assert_eq(int(m["a.osu"]), 3000, "vale la partita più recente, non la migliore")
+	assert_eq(int(m["b.ssc#1"]), 2000, "anche i chart .ssc#n")
+	s.save(_result("c.osu", 1, 0, 4000))
+	assert_eq(int(s.last_played_map()["c.osu"]), 4000)
+	var s2 := ScoreStorage.new(_root)
+	assert_eq(int(s2.last_played_map()["a.osu"]), 3000, "dopo la rilettura dell'indice")
+
+
+## v0.7: OD usato e tag OD nei punteggi; quelli della v0.6 (senza campi) restano leggibili.
+func test_od_usato_andata_e_ritorno_e_v06() -> void:
+	var r := _result("a.osu", 100, 0, 1000)
+	r.od_used = 8.5
+	r.od_custom = true
+	r.hp_used = 9.0
+	var back: PlayResult = ScoreStorage.result_from_entry(ScoreStorage.entry_from_result(r))
+	assert_almost(back.od_used, 8.5, 0.001)
+	assert_true(back.od_custom)
+	assert_almost(back.hp_used, 9.0, 0.001)
+	var old: PlayResult = PlayResult.from_dict({"osu_path": "a.osu", "score": 5})
+	assert_almost(old.od_used, -1.0, 0.001)
+	assert_false(old.od_custom)

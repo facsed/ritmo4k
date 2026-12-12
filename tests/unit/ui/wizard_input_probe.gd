@@ -186,8 +186,9 @@ func _practice_panel() -> void:
 	Settings.practice_panel_collapsed = saved
 
 
-## MusicService (istanza nuova, non l'autoload): priorità, ripresa dal punto giusto, pausa
-## dell'utente, app in background, musica nei menu disattivata, passaggio al Song Select.
+## MusicService (istanza nuova, non l'autoload), v0.7 a intenti: silenzio in partita, ripresa
+## dal punto giusto, pausa dell'utente, app in background, musica nei menu disattivata,
+## passaggio al Song Select e canzone appena giocata nei Risultati.
 func _music_service() -> void:
 	var saved_menus: bool = Settings.music_in_menus
 	Settings.music_in_menus = true
@@ -196,30 +197,27 @@ func _music_service() -> void:
 	var info := BeatmapInfo.new()
 	info.osu_path = "res://prova.osu"
 	info.audio_path = "res://prova.ogg"
-	ms.set("_hub_wanted", true)
 	ms.set("current", info)
-	ms.call("_start_on_new_deck", _silence(20.0), 5.0)
+	(ms.get("load_state") as MusicLoadState).playing_path = info.audio_path
+	ms.set("intent", MusicIntent.hub())
+	ms.call("_start_on_new_deck", _silence(20.0), 5.0, 0.2)
 	_settle(ms)
 	if not ms.is_playing():
 		_fail("musica: non parte nell'hub")
-	ms.acquire_exclusive(MusicService.Owner.GAMEPLAY)
+	ms.apply_intent(MusicIntent.silent(&"gameplay"))
 	_settle(ms)
 	if ms.is_playing():
 		_fail("musica: suona durante la partita")
-	ms.enter_hub()  # richiesta dell'hub durante la partita: ignorata
-	_settle(ms)
-	if ms.is_playing():
-		_fail("musica: l'hub la riaccende durante la partita")
 	var paused_at: float = ms.get_playback_time_ms()
-	ms.release_exclusive(MusicService.Owner.GAMEPLAY)
+	ms.apply_intent(MusicIntent.hub())
 	_settle(ms)
 	if not ms.is_playing():
-		_fail("musica: non riprende al rilascio")
+		_fail("musica: non riprende tornando all'hub")
 	elif absf(ms.get_playback_time_ms() - paused_at) > 1000.0:
 		_fail("musica: riprende da %.0f ms invece che da %.0f" % [ms.get_playback_time_ms(), paused_at])
 	ms.toggle_pause()
-	ms.acquire_exclusive(MusicService.Owner.CALIBRATION_WIZARD)
-	ms.release_exclusive(MusicService.Owner.CALIBRATION_WIZARD)
+	ms.apply_intent(MusicIntent.silent(&"calibrazione"))
+	ms.apply_intent(MusicIntent.hub())
 	_settle(ms)
 	if ms.is_playing():
 		_fail("musica: riparte da sola dopo una pausa dell'utente")
@@ -235,11 +233,27 @@ func _music_service() -> void:
 		_fail("musica: non riprende al ritorno dell'app")
 	if ms.take_over("res://altra.ogg") >= 0.0:
 		_fail("musica: take_over di un'altra canzone dà una posizione")
-	ms.release_exclusive(MusicService.Owner.SONG_SELECT)
+	_settle(ms)
+	if ms.is_playing():
+		_fail("musica: il servizio suona sopra l'anteprima del Song Select")
+	ms.apply_intent(MusicIntent.hub())
 	_settle(ms)
 	if ms.take_over("res://prova.ogg") < 0.0:
 		_fail("musica: take_over della stessa canzone non dà la posizione")
-	ms.release_exclusive(MusicService.Owner.SONG_SELECT)
+	# Regressione v0.6: dopo la partita i Risultati devono chiedere la mappa GIOCATA, non il
+	# brano dell'hub rimasto sul deck.
+	var played := BeatmapInfo.new()
+	played.osu_path = "res://giocata.osu"
+	played.audio_path = "res://giocata.ogg"
+	ms.record_started_chart(played)
+	ms.apply_intent(MusicIntent.silent(&"gameplay"))
+	ms.apply_intent(MusicIntent.results())
+	if ms.get("current") != played or (ms.get("load_state") as MusicLoadState).requested_path != played.audio_path:
+		_fail("musica: i Risultati non chiedono la canzone appena giocata")
+	for i in 20:
+		ms.call("_process", 0.05)
+		if not ms.has_pending_load():
+			break
 	Settings.music_in_menus = false
 	ms.call("_on_setting_changed", "music_in_menus")
 	_settle(ms)

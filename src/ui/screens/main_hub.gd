@@ -134,14 +134,14 @@ func _on_library_changed() -> void:
 
 ## Card "Continua" = player musicale (MusicPlayerCard): brano dell'ultima mappa giocata, con
 ## precedente/successiva dalla cronologia. Creata una volta; al cambio della libreria si
-## aggiorna solo la musica (MusicService ricostruisce la cronologia).
+## aggiorna solo la musica (MusicService ricostruisce la playlist).
 func _build_continue() -> void:
 	if _player_card == null:
 		_player_card = MusicPlayerCard.new()
 		_player_card.open_requested.connect(_on_player_open)
 		_continue_slot.add_child(_player_card)
 	if not Library.is_scanning():
-		MusicService.enter_hub()
+		MusicService.apply_intent(MusicIntent.hub())
 
 
 ## Tap sulla card: Song Select su quella mappa (la musica prosegue senza ripartire).

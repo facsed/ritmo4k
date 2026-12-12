@@ -87,6 +87,7 @@ var _clock: SongClock
 var _search: LineEdit
 var _mode_chips: UiChoiceChips
 var _sort: OptionButton
+var _flat_toggle: Button
 var _list: SongListView
 var _status_label: Label
 var _preview: ChartPreviewWidget
@@ -111,6 +112,9 @@ var _drawer: UiDrawer
 var _drawer_multiplier: Label
 ## true dopo GIOCA: uscendo non si passa la canzone all'hub.
 var _leaving_to_play: bool = false
+## v0.7: OD/HP scelti per la mappa selezionata (si azzerano al cambio di mappa) e il loro pannello.
+var _od_hp := OdHpOverrides.new()
+var _od_hp_panel: OdHpPanel = null
 
 
 func _build() -> void:
@@ -184,11 +188,25 @@ func _build_left(left: VBoxContainer) -> void:
 	_mode_chips.selected.connect(_on_mode_filter)
 	filters.add_child(_mode_chips)
 	filters.add_child(Ui.spacer())
+	# Vista: un tocco passa da "per pacchetto/set" alla lista piatta (comoda per cercare per difficoltà).
+	_flat_toggle = Ui.button("Piatta", Callable(), "ChipButton")
+	_flat_toggle.toggle_mode = true
+	_flat_toggle.button_pressed = Settings.song_group_mode == SongListLogic.GROUP_FLAT
+	_flat_toggle.custom_minimum_size = Vector2(84, UiTheme.TOUCH_MIN)
+	_flat_toggle.tooltip_text = "Lista piatta: tutte le mappe senza gruppi"
+	_flat_toggle.toggled.connect(func(on: bool) -> void:
+		Settings.set_value("song_group_mode", SongListLogic.GROUP_FLAT if on else SongListLogic.GROUP_PACK)
+		_refresh_list())
+	filters.add_child(_flat_toggle)
 	_sort = OptionButton.new()
 	_sort.custom_minimum_size = Vector2(150, UiTheme.TOUCH_MIN)
+	# Larghezza fissa: "Giocate di recente" non deve allargare la colonna sinistra.
+	_sort.fit_to_longest_item = false
+	_sort.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_sort.clip_text = true
 	for i in SongListLogic.SORT_LABELS.size():
 		_sort.add_item(SongListLogic.SORT_LABELS[i], i)
-	_sort.select(maxi(0, SongListLogic.SORT_KEYS.find(Settings.song_sort)))
+	_sort.select(maxi(0, SongListLogic.SORT_KEYS.find(SongListLogic.normalize_sort_key(Settings.song_sort))))
 	_sort.item_selected.connect(func(i: int) -> void:
 		Settings.set_value("song_sort", SongListLogic.SORT_KEYS[i])
 		_refresh_list())
@@ -354,17 +372,21 @@ func _on_mode_filter(index: int) -> void:
 
 
 func _refresh_list() -> void:
-	# Ricerca tollerante ai refusi (Library.search_all), poi filtro di modalità e ordinamento.
-	var groups: Array[Dictionary] = SongListLogic.build_from_search(Library.search_all(_search.text),
-			Settings.song_filter_mode, Settings.song_sort)
-	_list.set_groups(groups)
-	var n: int = _list.visible_infos().size()
+	# Ricerca tollerante ai refusi (Library.search_all), poi filtro di modalità, gruppi e ordinamento.
+	# Le ultime partite servono solo all'ordinamento "Giocate di recente": altrimenti non si chiedono.
+	var sort_key: String = SongListLogic.normalize_sort_key(Settings.song_sort)
+	var last_played: Dictionary = Game.last_played_map() if sort_key == "recent" else {}
+	var groups: Array[SongGroup] = SongListLogic.build_from_search(Library.search_all(_search.text),
+			Settings.song_filter_mode, sort_key, Settings.song_group_mode, last_played)
+	_list.set_groups(groups, _search.text)
+	var n: int = _list.chart_count()
 	_status_label.text = "Scansione…" if Library.is_scanning() else "%d mappe" % n
-	# Se la mappa selezionata è sparita dal filtro, si passa alla prima visibile.
+	# Se la mappa selezionata è sparita dal filtro, si passa alla prima della lista.
+	# select_path apre il gruppo della mappa: svuotando la ricerca la selezione resta visibile.
 	if _current != null and _list.select_path(_current.osu_path):
 		return
 	if n > 0:
-		_list.select_path(_list.visible_infos()[0].osu_path, true)
+		_list.select_path(_list.all_infos()[0].osu_path, true)
 
 
 func _select_initial() -> void:
@@ -373,17 +395,22 @@ func _select_initial() -> void:
 		candidates.append(Game.selected_info.osu_path)
 	candidates.append(Settings.last_played_osu)
 	preselect_path = ""
+	# All'apertura i gruppi sono chiusi: si apre solo quello della mappa selezionata.
+	_list.collapse_all()
 	for p in candidates:
 		if p != "" and _list.select_path(p, true):
 			return
 	if not _list.is_empty() and _current == null:
-		_list.select_path(_list.visible_infos()[0].osu_path, true)
+		_list.select_path(_list.all_infos()[0].osu_path, true)
+	elif _current != null:
+		_list.select_path(_current.osu_path)
 
 
 func _on_item_selected(info: BeatmapInfo) -> void:
 	if _current != null and _current.osu_path == info.osu_path:
 		return
 	_current = info
+	_sync_od_hp(info)
 	_token += 1
 	_load_due_usec = Time.get_ticks_usec() + LOAD_DELAY_USEC
 	_beatmap = null
@@ -469,9 +496,12 @@ func _fill_stats() -> void:
 		["NPS medio", UiFormat.decimal(SongListLogic.nps_of(info) * r, 1)],
 		["NPS picco", UiFormat.decimal(peak * r, 1)],
 		["Note", "%d (lunghe %d)" % [info.object_count, info.hold_count] if info.mode == BeatmapData.Mode.MANIA else str(info.object_count)],
-		["OD · HP", "%s · %s" % [UiFormat.decimal(info.overall_difficulty, 1), UiFormat.decimal(info.hp_drain, 1)]],
+		["OD · HP", OdHpPanel.row_text(info.overall_difficulty, info.hp_drain, _od_hp.od_override, _od_hp.hp_override, int(info.mode))],
 	]
 	for row in rows:
+		if String(row[0]) == "OD · HP":
+			_stats.add_child(_od_hp_cell(String(row[1])))  # v0.7: riga toccabile
+			continue
 		var cell := Ui.hbox(8)
 		Ui.expand(cell)
 		var k := Ui.label(String(row[0]), "SmallLabel")
@@ -485,6 +515,65 @@ func _fill_stats() -> void:
 		Ui.expand(v)
 		cell.add_child(v)
 		_stats.add_child(cell)
+
+
+# ------------------------------------------------------------------ v0.7: OD e HP scelti
+
+## Cambio di mappa: OD/HP tornano a quelli della mappa. Alla prima selezione dopo che la
+## schermata è stata ricreata (ritorno da Risultati) si riprendono quelli dell'ultima partita,
+## se è la stessa mappa: chi rigioca con OD 9 non deve reimpostarlo ogni volta.
+func _sync_od_hp(info: BeatmapInfo) -> void:
+	if _od_hp.map_path == "":
+		var last_path: String = Game.selected_info.osu_path if Game.selected_info != null else ""
+		_od_hp.restore(info.osu_path, last_path, Game.play_settings)
+	else:
+		_od_hp.select(info.osu_path)
+
+
+## Cella "OD · HP": un pulsante alto 48 px (bersaglio touch) che apre il pannello. Se un valore
+## è stato cambiato il testo passa al colore d'accento e il valore ha l'asterisco.
+func _od_hp_cell(text: String) -> Control:
+	var cell := Ui.hbox(8)
+	Ui.expand(cell)
+	var k := Ui.label("OD · HP", "SmallLabel")
+	k.custom_minimum_size.x = 82
+	cell.add_child(k)
+	# Pulsante normale (con sfondo), non "fantasma": deve vedersi che si può toccare.
+	var b := Ui.button(text, _open_od_hp, "", UiTheme.TOUCH_MIN)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.add_theme_font_override("font", UiTheme.mono_font())
+	b.add_theme_font_size_override("font_size", 16)
+	var color: Color = Palette.ACCENT_GOLD if text.contains("*") else Palette.TEXT_PRIMARY
+	for state in ["font_color", "font_hover_color", "font_focus_color", "font_pressed_color"]:
+		b.add_theme_color_override(state, color)
+	b.tooltip_text = "Precisione e vita: scegli OD e HP per la prossima partita"
+	b.clip_text = true
+	Ui.expand(b)
+	cell.add_child(b)
+	return cell
+
+
+func _open_od_hp() -> void:
+	if _current == null:
+		return
+	if _od_hp_panel == null:
+		_od_hp_panel = OdHpPanel.new()
+		add_child(_od_hp_panel)
+		_od_hp_panel.changed.connect(_on_od_hp_changed)
+	var mode: int = int(_current.mode)
+	# Stesse impostazioni della partita (mod della modalità, rate, punteggio classico/moderno):
+	# così la finestra in ms mostrata nel pannello è esattamente quella che si giocherà.
+	var s: PlaySettings = Settings.make_play_settings(_current.osu_path)
+	s.mods = _active_mods_for_mode(mode)
+	s.custom_rate = _custom_rate
+	_od_hp_panel.open_for(mode, _current.overall_difficulty, _current.hp_drain,
+			_od_hp.od_override, _od_hp.hp_override, s, _current.source_format)
+
+
+func _on_od_hp_changed(od_override: float, hp_override: float) -> void:
+	_od_hp.od_override = od_override
+	_od_hp.hp_override = hp_override
+	_fill_stats()
 
 
 ## Colonne della griglia delle statistiche: due solo se c'è spazio per i valori interi.
@@ -512,6 +601,7 @@ func _fill_best(info: BeatmapInfo) -> void:
 		var extra: String = GradeStyle.mods_text(r.mods)
 		if not is_equal_approx(r.rate, 1.0):
 			extra += " " + UiFormat.rate(r.rate)
+		extra += " " + DifficultyResolver.format_od_badge(r.od_used, r.od_custom)  # v0.7: "OD 8,5"
 		if extra.strip_edges() != "":
 			row.add_child(Ui.label(extra.strip_edges(), "SmallLabel"))
 		_best_box.add_child(row)
@@ -903,6 +993,7 @@ func _on_play() -> void:
 	var s: PlaySettings = Settings.make_play_settings(info.osu_path)
 	s.mods = _active_mods_for_mode(int(info.mode))
 	s.custom_rate = _custom_rate
+	_od_hp.copy_to(s)  # v0.7: OD/HP scelti nel pannello "Precisione e vita"
 	if _practice:
 		s.practice = true
 		var a: float = _loop_a if _loop_a >= 0.0 else float(info.first_object_ms)
@@ -914,20 +1005,28 @@ func _on_play() -> void:
 	if _beatmap != null and _beatmap.osu_path == info.osu_path:
 		Game.selected_beatmap = _beatmap
 	_leaving_to_play = true  # la musica dell'hub non deve ricaricarsi durante la partita
+	# v0.7: MusicService deve sapere COSA si gioca, così i Risultati fanno sentire questa canzone
+	# (nella v0.6 ripartiva il brano vecchio dell'hub).
+	MusicService.record_started_chart(info)
 	_clock.stop()
 	Router.goto(Router.GAMEPLAY)
 
 
 func _on_skin() -> void:
 	SettingsScreen.initial_tab = SettingsScreen.TAB_SKIN
+	_hand_music_back()
 	_clock.stop()
 	Router.goto(Router.SETTINGS)
 
 
 func handle_back() -> bool:
+	if _od_hp_panel != null and _od_hp_panel.is_open:
+		_od_hp_panel.close_panel()
+		return true
 	if _drawer.is_open:
 		_drawer.close_drawer()
 		return true
+	_hand_music_back()
 	_clock.stop()
 	Router.goto(Router.HUB, false)
 	return true
@@ -941,13 +1040,22 @@ func _input(event: InputEvent) -> void:
 	var typing: bool = get_viewport().gui_get_focus_owner() is LineEdit
 	match (event as InputEventKey).keycode:
 		KEY_DOWN:
-			_list.move_selection(1)
+			_list.move_focus(1)
 		KEY_UP:
-			_list.move_selection(-1)
+			_list.move_focus(-1)
+		KEY_RIGHT:
+			# Nella ricerca le frecce laterali muovono il cursore del testo.
+			if typing or not _list.focus_right():
+				return
+		KEY_LEFT:
+			if typing or not _list.focus_left():
+				return
 		KEY_ENTER, KEY_KP_ENTER:
 			if typing:
 				return
-			_on_play()
+			# Invio su un'intestazione apre il gruppo; su una mappa avvia la partita.
+			if not _list.activate_focused():
+				_on_play()
 		KEY_SPACE:
 			if typing:
 				return
@@ -957,10 +1065,17 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## Uscendo verso un menu la canzone dell'anteprima passa a MusicService dal punto in cui era
+## arrivata: l'hub (o le impostazioni) la continuano senza ripartire.
+func _hand_music_back() -> void:
+	if _clock != null and _current != null and (_clock.is_playing() or _clock.is_paused()) and _loaded_audio_path != "":
+		MusicService.release_from_clock(_current, maxf(0.0, _clock.time_ms()))
+
+
 func _exit_tree() -> void:
 	# Musica: tornando all'hub prosegue la canzone dell'anteprima da dove era arrivata.
-	var handoff_ms: float = _clock.time_ms() if _clock != null and _clock.is_playing() and not _leaving_to_play else -1.0
-	MusicService.release_exclusive(MusicService.Owner.SONG_SELECT, _current if handoff_ms >= 0.0 else null, handoff_ms)
+	# (v0.7: il passaggio della canzone si fa PRIMA di fermare l'orologio, in _hand_music_back;
+	# qui l'orologio è già fermo e la v0.6 non passava mai niente)
 	# I thread non si possono abbandonare: si aspetta la fine dei caricamenti in corso.
 	for job in _jobs:
 		job.collect()

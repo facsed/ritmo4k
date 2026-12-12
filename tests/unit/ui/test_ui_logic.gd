@@ -125,9 +125,9 @@ func test_ricerca_con_refusi() -> void:
 	assert_eq(typo[0].title, "Alba")
 	assert_eq(SongListLogic.filter(lib, "tamburri", BeatmapData.Mode.MANIA).size(), 0, "filtro modalità dopo la ricerca")
 	var searched: Array[BeatmapInfo] = SongListLogic.LibrarySearch.search(lib, "zeta", true)
-	var groups: Array[Dictionary] = SongListLogic.build_from_search(searched, -1, "title")
+	var groups: Array[SongGroup] = SongListLogic.build_from_search(searched, -1, "title")
 	assert_eq(groups.size(), 1, "lista già cercata: un solo set")
-	assert_eq((groups[0]["infos"] as Array[BeatmapInfo]).size(), 2)
+	assert_eq(groups[0].infos.size(), 2)
 	assert_eq(SongListLogic.build_from_search(lib, -1, "title").size(), 3, "la modalità standard resta esclusa")
 
 
@@ -157,14 +157,14 @@ func test_nps_usa_la_densita_se_presente() -> void:
 
 
 func test_raggruppamento_per_set() -> void:
-	var groups: Array[Dictionary] = SongListLogic.build(_library(), "", -1, "title")
+	var groups: Array[SongGroup] = SongListLogic.build(_library(), "", -1, "title")
 	assert_eq(groups.size(), 3)
-	assert_eq(groups[0]["title"], "Alba")
-	var zeta: Array[BeatmapInfo] = groups[2]["infos"]
+	assert_eq(groups[0].title, "Alba")
+	var zeta: Array[BeatmapInfo] = groups[2].infos
 	assert_eq(zeta.size(), 2, "le due difficoltà di Zeta stanno nello stesso gruppo")
 	assert_eq(zeta[0].version, "Facile", "dentro il gruppo dalla più facile")
-	var by_bpm: Array[Dictionary] = SongListLogic.build(_library(), "", -1, "bpm")
-	assert_eq(by_bpm[0]["title"], "Mare", "l'ordine dei gruppi segue l'ordinamento scelto")
+	var by_bpm: Array[SongGroup] = SongListLogic.build(_library(), "", -1, "bpm")
+	assert_eq(by_bpm[0].title, "Mare", "l'ordine dei gruppi segue l'ordinamento scelto")
 
 
 # ------------------------------------------------------------------ grafico di densità

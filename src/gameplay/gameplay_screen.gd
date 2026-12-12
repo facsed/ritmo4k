@@ -25,6 +25,9 @@ var _state: PlayState = PlayState.EMPTY
 var _settings: PlaySettings
 var _full_map: BeatmapData          # mappa con le mod applicate
 var _map: BeatmapData               # mappa giocata (in pratica solo il tratto A–B)
+## OD originale della mappa (prima dell'OD scelto nel Song Select): serve a capire se il
+## punteggio è "personalizzato" e a confrontare i punteggi v0.6 nella classifica.
+var _map_od: float = 5.0
 var _is_taiko: bool = false
 var _rate: float = 1.0
 var _skin: SkinConfig
@@ -90,7 +93,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Il router legge i tocchi in _unhandled_input: la radice non deve fermarli (STOP è il default).
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	MusicService.acquire_exclusive(MusicService.Owner.GAMEPLAY)  # niente musica dei menu in partita
+	MusicService.apply_intent(MusicIntent.silent(&"gameplay"))  # niente musica dei menu in partita
 	_parse_args()
 	var bg := ColorRect.new()
 	bg.color = Palette.BG_CANVAS
@@ -103,6 +106,8 @@ func _ready() -> void:
 		return
 	_settings = Game.play_settings.duplicate_settings() if Game.play_settings != null else Settings.make_play_settings(raw.osu_path)
 	_apply_debug_settings()
+	_map_od = raw.overall_difficulty
+	# La copia ha già OD/HP scelti dal giocatore: ruleset, finestre, vita e punteggio la usano tutti.
 	_full_map = ModSystem.apply_to_beatmap(raw, _settings)
 	_is_taiko = _full_map.mode == BeatmapData.Mode.TAIKO
 	_autoplay = _settings.has_mod(ModId.Id.AUTOPLAY)
@@ -126,7 +131,6 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	MusicService.release_exclusive(MusicService.Owner.GAMEPLAY)
 	if _board_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_board_task)  # il thread legge la mappa: aspettarlo
 		_board_task = -1
@@ -580,7 +584,10 @@ func _finish() -> void:
 	_state = PlayState.DONE
 	_router.enabled = false
 	_clock.stop()
-	Game.save_result(_score.build_result(_health))
+	var result: PlayResult = _score.build_result(_health)
+	# v0.7: OD/HP base effettivamente giocati (quelli della copia, già con gli override).
+	DifficultyResolver.fill_result(result, _map_od, _full_map.overall_difficulty, _full_map.hp_drain)
+	Game.save_result(result)
 	Router.goto(Router.RESULTS)
 
 
@@ -799,7 +806,8 @@ func _start_leaderboard_load() -> void:
 		return out
 	var provider := LocalLeaderboardProvider.new(results, loader, _full_map, _ruleset.judgeable_count())
 	var filter: Dictionary = {"scope": Settings.leaderboard_scope, "mods": _settings.mods.duplicate(),
-			"rate": _rate, "with_timelines": Settings.leaderboard_mode == "live"}
+			"rate": _rate, "with_timelines": Settings.leaderboard_mode == "live",
+			"od": snappedf(_full_map.overall_difficulty, DifficultyResolver.FINE_STEP), "map_od": _map_od}
 	var key: String = _full_map.osu_path
 	_board_task = WorkerThreadPool.add_task(func() -> void: _board_loaded = provider.fetch_entries(key, filter))
 
@@ -819,6 +827,8 @@ func _update_leaderboard(t: float, delta: float) -> void:
 		me.label = "TU"
 		me.mods = _settings.mods.duplicate()
 		me.rate = _rate
+		me.od_used = snappedf(_full_map.overall_difficulty, DifficultyResolver.FINE_STEP)
+		me.od_custom = DifficultyResolver.is_custom(_map_od, me.od_used)
 		_board_state = LiveLeaderboardState.new()
 		_board_state.setup(_board_loaded, me, Settings.leaderboard_mode)
 		_board.bind(_board_state)

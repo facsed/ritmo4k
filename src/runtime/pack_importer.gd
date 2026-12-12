@@ -1,7 +1,8 @@
 ## Importa un pack StepMania (.zip oppure cartella già estratta) in user://songs/<pack>/<canzone>/.
 ##
-## - Struttura accettata: "Pack/Canzone/*.ssc|*.sm", "Canzone/*.ssc|*.sm" (il pack prende il nome
-##   dell'archivio), oppure i file direttamente nella radice (pack e canzone = nome dell'archivio).
+## - Struttura: rilevata "dal basso" da PackLayoutPlanner (cartelle-canzone = quelle con un .sm/.ssc,
+##   pack = cartella sopra). Wrapper in più, "Songs/" nello zip, archivi con più pack e spazzatura
+##   di sistema (__MACOSX, ._*, .DS_Store) sono gestiti; banner e Pack.ini vanno nella radice del pack.
 ## - Zip Slip: se anche UNA sola voce ha ".." o un percorso assoluto/con unità, l'intero archivio è
 ##   rifiutato e non si scrive niente (un pacchetto così è sospetto, meglio non fidarsi del resto).
 ## - Estrazione un file alla volta con ZIPReader: ogni PackedByteArray si libera prima del
@@ -51,77 +52,20 @@ static func list_files_recursive(root: String, rel: String = "") -> PackedString
 	for f in DirAccess.get_files_at(here):
 		out.append(f if rel == "" else rel + "/" + f)
 	for d in DirAccess.get_directories_at(here):
+		# niente discesa in .git/__MACOSX: il piano li ignorerebbe comunque, ma possono essere enormi
+		if PackLayoutPlanner.is_junk_path(d):
+			continue
 		out.append_array(list_files_recursive(root, d if rel == "" else rel + "/" + d))
 	return out
 
 
 ## Piano di copia (puro, testabile): per ogni voce quale file di destinazione (relativo a songs_root).
-## entries = percorsi dei file (le cartelle dello zip, che finiscono con "/", si saltano da sole).
+## Il lavoro vero lo fa PackLayoutPlanner (src/core/import/), che rileva pack e canzoni "dal basso";
+## qui resta solo un rinvio, così chi chiamava PackImporter.plan_layout non deve cambiare.
 ## Restituisce {"ok", "error", "map": {voce: destinazione}, "packs": PackedStringArray,
 ## "songs": PackedStringArray ("pack/canzone")}.
 static func plan_layout(entries: PackedStringArray, fallback_name: String) -> Dictionary:
-	var plan: Dictionary = {"ok": false, "error": "", "map": {}, "packs": PackedStringArray(), "songs": PackedStringArray()}
-	var clean: Dictionary = {}  # voce -> percorso relativo pulito
-	for e in entries:
-		if e.ends_with("/") or e.ends_with("\\"):
-			continue
-		var rel: String = OszImporter.safe_relative_path(e)
-		if rel == "":
-			plan["error"] = "Percorso non sicuro nel pacchetto, importazione annullata: " + e
-			return plan
-		clean[e] = rel
-	var fallback: String = OszImporter.sanitize_name(fallback_name)
-	# cartelle che contengono direttamente un .sm/.ssc ("" = radice)
-	var song_dirs: Dictionary = {}
-	for e: String in clean:
-		var ext: String = (clean[e] as String).get_extension().to_lower()
-		if ext == "sm" or ext == "ssc":
-			song_dirs[(clean[e] as String).get_base_dir()] = true
-	if song_dirs.is_empty():
-		plan["error"] = "Il pacchetto non contiene chart .sm o .ssc"
-		return plan
-	# nome di destinazione di ogni cartella-canzone
-	var dest_of_dir: Dictionary = {}
-	var packs: Dictionary = {}
-	var songs: PackedStringArray = PackedStringArray()
-	for d: String in song_dirs:
-		var parts: PackedStringArray = d.split("/", false)
-		var pack: String = fallback
-		var song: String = fallback
-		if parts.size() == 1:
-			song = parts[0]
-		elif parts.size() >= 2:
-			pack = parts[0]
-			song = " - ".join(parts.slice(1))
-		dest_of_dir[d] = pack.path_join(song)
-		packs[pack] = true
-		songs.append(pack.path_join(song))
-	var map: Dictionary = {}
-	for e: String in clean:
-		var rel2: String = clean[e]
-		var d: String = _deepest_song_dir(rel2.get_base_dir(), song_dirs)
-		if d == "" and not song_dirs.has(""):
-			continue  # file fuori da ogni canzone (es. banner del pack): non serve
-		var inner: String = rel2 if d == "" else rel2.substr(d.length() + 1)
-		map[e] = String(dest_of_dir[d]).path_join(inner)
-	plan["ok"] = true
-	plan["map"] = map
-	plan["packs"] = PackedStringArray(packs.keys())
-	songs.sort()
-	plan["songs"] = songs
-	return plan
-
-
-## La cartella-canzone più profonda che contiene dir ("" se è la radice o non ce n'è).
-static func _deepest_song_dir(dir: String, song_dirs: Dictionary) -> String:
-	var d: String = dir
-	while true:
-		if song_dirs.has(d):
-			return d
-		if d == "":
-			return ""
-		d = d.get_base_dir()
-	return ""
+	return PackLayoutPlanner.plan_layout(entries, fallback_name)
 
 
 # ------------------------------------------------------------------ interni

@@ -136,3 +136,19 @@ Prima di fare commit, mettete i vostri nomi nel repo:
 - Giudizi con una palette nuova e leggibile (MAX azzurro-bianco, 300 oro, 200 verde, 100 blu, 50 rosa, mancato rosso).
 - Pulsante "Salta" su intro e pause lunghe (anche con Spazio).
 - Calibrazione: la prova "tocca a vista" senza audio non si blocca più; gli errori finiscono in `logs/crash_trace.log`.
+
+## Versione 0.7
+- Musica dei menu riscritta: a fine partita, nei Risultati, si sente la canzone appena giocata
+  (non più quella vecchia dell'hub); cambiando in fretta difficoltà la musica non resta più
+  "incastrata" su un brano vecchio.
+- Playlist dell'hub con tutta la libreria (anche i pack Etterna mai giocati): una voce per canzone,
+  le giocate di recente in testa, a fine brano passa al successivo con una dissolvenza.
+- Lista brani a gruppi richiudibili, chiusi all'apertura: un pack Etterna (es. "Grape Cola 2") è un
+  solo gruppo con tutte le sue chart; i set osu con canzoni diverse (es. "Jumpstream 2A") sono
+  riconosciuti come pack. Pulsante "Piatta" per la lista senza gruppi.
+- Nuovi ordinamenti: Giocate di recente, Difficoltà (NPS), Autore, Titolo (più BPM e Durata).
+- OD e HP modificabili nell'anteprima (tocca la riga "OD · HP"): valgono per la mappa scelta e
+  tornano quelli della mappa al cambio. Nei punteggi compare il tag "OD 8,5" quando l'OD è stato
+  cambiato (l'HP non ha tag); la classifica in partita confronta solo punteggi con lo stesso OD.
+- Import dei pack più robusto: una cartella in più (es. "Grape Cola/Grape Cola 2/...") o "Songs/"
+  nello zip non spezza più il pack; banner del pack conservato; file di sistema (__MACOSX) ignorati.
