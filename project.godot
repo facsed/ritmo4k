@@ -25,6 +25,10 @@ Library="*res://src/runtime/beatmap_library.gd"
 Sfx="*res://src/runtime/audio_pool_manager.gd"
 MusicService="*res://src/runtime/music_service.gd"
 
+[debug]
+
+settings/gdscript/always_track_call_stacks=true
+
 [display]
 
 window/size/viewport_width=1280

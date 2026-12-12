@@ -18,7 +18,15 @@ var scores: ScoreStorage = ScoreStorage.new("user://")
 var _scores_task: int = -1
 
 
+## Logger diagnostico con backtrace (v0.6), registrato una volta sola per processo.
+static var _crash_logger: CrashLogger = null
+
+
 func _ready() -> void:
+	# Prima di tutto: ogni errore da qui in poi finisce anche in user://logs/crash_trace.log.
+	if _crash_logger == null and not OS.has_feature("editor_hint"):
+		_crash_logger = CrashLogger.new()
+		OS.add_logger(_crash_logger)
 	# A fine partita i file del punteggio si scrivono in background (niente scatti al cambio schermata).
 	scores.async_writes = true
 	# L'indice si carica in background: Song Select lo trova già pronto e una migrazione lunga

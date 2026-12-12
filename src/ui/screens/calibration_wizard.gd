@@ -50,6 +50,9 @@ var _align_note: String = ""
 ## Modalità foto: la verifica tocca da sola le note restanti (per vedere giudizi e barra).
 var _demo_autoplay: bool = false
 var _demo_next: int = 0
+## v0.6: "generazione" della fase. Cresce a ogni cambio di pannello: una callback rimandata
+## (call_deferred, timer) che porta una generazione vecchia non fa più nulla.
+var _phase_gen: int = 0
 
 # --- interfaccia
 var _top: HBoxContainer
@@ -293,6 +296,7 @@ func _mania_zones(safe: Rect2) -> Array[Rect2]:
 # ------------------------------------------------------------------ pannelli: costruzione
 
 func _clear_panel() -> void:
+	_phase_gen += 1
 	# remove_child subito: con il solo queue_free i figli vecchi resterebbero fino a fine frame
 	# e la dimensione minima del pannello li conterebbe ancora.
 	for box: Control in [_panel_col, _panel_buttons, _mini_row]:
@@ -349,8 +353,9 @@ func _buttons(secondary: String, on_secondary: Callable, primary: String, on_pri
 	Ui.expand(p, true, false, 1.3)
 	row.add_child(p)
 	# Tastiera e controller: Invio preme subito il pulsante principale della fase, Tab/frecce gli altri.
+	var gen: int = _phase_gen
 	(func() -> void:
-		if is_instance_valid(p) and p.is_visible_in_tree():
+		if gen == _phase_gen and is_instance_valid(p) and p.is_visible_in_tree():
 			p.grab_focus()).call_deferred()
 
 
@@ -589,12 +594,15 @@ func _start_align_tap() -> void:
 	_mini_label("Tocca quando la nota tocca la linea")
 	_live_count = _mini_label("0", Palette.ACCENT_GOLD)
 	_mini_row.add_child(Ui.button("Annulla", func() -> void:
-		_flow.step = CalibrationFlow.Step.ALIGN
+		_stop_clock()
+		_flow.cancel_align_tap()
 		_show_align(false), "", UiTheme.TOUCH_MIN))
+	# Senza audio: l'orologio è solo monotono (_start_clock legge audio_audible()).
 	_start_clock(false)
 
 
 func _finish_align_tap() -> void:
+	_stop_clock()
 	var before: float = _flow.visual_offset_ms
 	var e: CalibrationStats.Estimate = _flow.finish_align_tap()
 	if e.is_reliable:
@@ -609,7 +617,8 @@ func _finish_align_tap() -> void:
 
 func _start_verify() -> void:
 	_flow.start_verify()
-	_flow.verify_ruleset.judged.connect(_on_verify_judged)
+	if not _flow.verify_ruleset.judged.is_connected(_on_verify_judged):
+		_flow.verify_ruleset.judged.connect(_on_verify_judged)
 	_set_beatmap(_flow.verify_beatmap)  # set_beatmap azzera anche i cursori del playfield
 	_set_playfield_dim(1.0)
 	_error_bar.clear()
@@ -721,8 +730,11 @@ func _save() -> void:
 	UiToast.show_on(self, "Salvato su «%s»: audio %s, visivo %s" % [OffsetConfig.profile_label(_flow.profile),
 			UiFormat.signed_ms(_flow.audio_offset_ms, 0), UiFormat.signed_ms(_flow.visual_offset_ms, 0)])
 	_release_audio()
+	var gen: int = _phase_gen
 	var t: SceneTreeTimer = get_tree().create_timer(0.8)
-	t.timeout.connect(func() -> void: Router.back())
+	t.timeout.connect(func() -> void:
+		if is_instance_valid(self) and is_inside_tree() and gen == _phase_gen:
+			Router.back())
 
 
 # ------------------------------------------------------------------ orologio e frame
@@ -730,6 +742,8 @@ func _save() -> void:
 ## Avvia il metronomo per la fase corrente (offset del flow copiati nel clock).
 func _start_clock(with_lead_in: bool) -> void:
 	_clock.configure_offsets(_flow.clock_device_offset(), _flow.clock_visual_offset(), 0.0, 0.0)
+	# "Tocca a vista senza audio": nessun suono e tempo solo monotono, mai legato al player.
+	_clock.monotonic_only = not _flow.audio_audible()
 	_clock.set_volume_linear(maxf(Settings.music_volume, MIN_VOLUME) if _flow.audio_audible() else 0.0)
 	_router.release_all()
 	_clock.start(0.0, with_lead_in)
@@ -757,6 +771,8 @@ func _process(_delta: float) -> void:
 		return
 	var t: float = _clock.time_ms()
 	var vt: float = _clock.visual_time_at(t)
+	if not is_finite(t) or not is_finite(vt):
+		return  # mai un tempo non finito verso playfield e statistiche
 	match _flow.step:
 		CalibrationFlow.Step.LISTEN:
 			if _flow.listen_should_end(t + _clock.judge_offset_ms()):
@@ -831,6 +847,8 @@ func _on_lane_pressed(lane: int, time_ms: float) -> void:
 			var n: int = _flow.add_listen_tap(time_ms + _clock.judge_offset_ms())
 			_center_count.text = str(n)
 		CalibrationFlow.Step.ALIGN_TAP:
+			if not is_finite(time_ms):
+				return
 			var k: int = _flow.add_align_tap(time_ms)
 			if _live_count != null:
 				_live_count.text = str(k)
@@ -880,6 +898,7 @@ func _release_audio() -> void:
 
 
 func _exit_tree() -> void:
+	_phase_gen += 1  # invalida timer e callback rimandate ancora in giro
 	_release_audio()
 	MusicService.release_exclusive(MusicService.Owner.CALIBRATION_WIZARD)
 

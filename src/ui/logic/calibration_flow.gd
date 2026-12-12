@@ -59,6 +59,8 @@ var listen_deltas: PackedFloat64Array = PackedFloat64Array()
 ## Fase 2, variante a tocchi
 var align_taps: PackedFloat64Array = PackedFloat64Array()
 var align_estimate: CalibrationStats.Estimate = null
+## v0.6: la prova a vista usa una griglia di battiti infinita (niente indici fuori limite).
+var align_session := VisualCalibrationSession.new()
 ## Offset visivo in uso mentre si toccava a vista (serve al conto per differenza).
 var _align_tap_visual_used: float = 0.0
 ## Fase 3
@@ -241,19 +243,38 @@ func start_align_tap() -> void:
 	_align_tap_visual_used = visual_offset_ms
 	align_taps.clear()
 	align_estimate = null
+	align_session.start(CalibrationChart.BPM, CalibrationChart.FIRST_BEAT_MS, DISCARD_BEATS)
 	reset_align_states()
 
 
 ## Tocco a vista, in tempo di GIUDIZIO (judge_time_ms: offset audio già applicato).
+## Restituisce i campioni validi (un tocco per battito): è il numero mostrato al giocatore.
 func add_align_tap(judge_ms: float) -> int:
 	if step != Step.ALIGN_TAP:
-		return align_taps.size()
-	align_taps.append(judge_ms)
-	return align_taps.size()
+		return align_session.sample_count()
+	if align_taps.size() < VisualCalibrationSession.MAX_SAMPLES * 4:
+		align_taps.append(judge_ms)  # solo per diagnostica: il conto vero lo fa la sessione
+	align_session.add_tap(judge_ms)
+	return align_session.sample_count()
 
 
+## true quando la prova a vista è finita: campioni sufficienti, timeout, oppure la traccia
+## del metronomo sta per finire (oltre non ci sono più note da guardare).
 func align_tap_should_end(judge_ms: float) -> bool:
-	return step == Step.ALIGN_TAP and judge_ms >= tap_end_ms()
+	if step != Step.ALIGN_TAP:
+		return false
+	if judge_ms >= CalibrationChart.DURATION_MS - END_MARGIN_MS:
+		align_session.finish()
+		return true
+	return align_session.update(judge_ms) != VisualCalibrationSession.State.RUNNING
+
+
+## "Annulla" durante la prova a vista: si torna all'allineamento senza toccare l'offset.
+func cancel_align_tap() -> void:
+	align_session.cancel()
+	if step == Step.ALIGN_TAP:
+		step = Step.ALIGN
+	reset_align_states()
 
 
 ## Offset visivo "per differenza". Con l'offset visivo V in uso la nota tocca la linea quando
@@ -262,9 +283,13 @@ func align_tap_should_end(judge_ms: float) -> bool:
 ## quello che faresti a orecchio.) Perché i tocchi a vista diventino "in tempo" serve V' = −e,
 ## cioè V' = V − d. Se la stima non è affidabile l'offset visivo non cambia.
 func finish_align_tap() -> CalibrationStats.Estimate:
-	var deltas: PackedFloat64Array = CalibrationStats.taps_to_deltas(align_taps, tap_beats(), DISCARD_BEATS)
-	align_estimate = CalibrationStats.compute(deltas)
-	if align_estimate.is_reliable:
+	align_session.finish()
+	align_estimate = CalibrationStats.compute(align_session.deltas())
+	if align_estimate.sample_count < VisualCalibrationSession.MIN_VALID_SAMPLES:
+		align_estimate.is_reliable = false
+		align_estimate.reason = "Pochi tocchi validi (%d, ne servono almeno %d): riprova toccando a ogni nota." % [
+				align_estimate.sample_count, VisualCalibrationSession.MIN_VALID_SAMPLES]
+	if align_estimate.is_reliable and is_finite(align_estimate.offset_ms):
 		set_visual(_align_tap_visual_used - align_estimate.offset_ms)
 	step = Step.ALIGN
 	reset_align_states()

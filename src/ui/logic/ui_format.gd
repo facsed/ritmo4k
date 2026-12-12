@@ -17,7 +17,11 @@ static func mm_ss(ms: float) -> String:
 ## Numero con `digits` decimali e la virgola come separatore (es. 3.14159, 2 → "3,14").
 static func decimal(v: float, digits: int = 1) -> String:
 	var fmt: String = "%." + str(digits) + "f"
-	return (fmt % v).replace(".", ",")
+	# Arrotondamento "metà lontano da zero" fatto da noi: il %f della libreria C arrotonda le metà
+	# esatte (4,25) in modo diverso su Windows (4,3) e su Linux/Android (4,2).
+	var p: float = pow(10.0, digits)
+	var r: float = roundf(v * p) / p
+	return (fmt % r).replace(".", ",")
 
 
 ## Rate con due decimali e il simbolo × (es. 1.05 → "1,05×").
