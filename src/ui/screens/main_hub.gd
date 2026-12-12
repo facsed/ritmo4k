@@ -1,11 +1,12 @@
 ## Main Hub: titolo "Ritmo4K", quattro grandi ingressi (Gioca, Importa, Skin & layout touch,
-## Calibrazione & impostazioni) e la scorciatoia all'ultima mappa giocata.
+## Calibrazione & impostazioni) e il player musicale "Continua" (ultima mappa giocata, MusicService).
 ## All'apertura verifica la libreria in background (una volta per sessione, Library.verify_once). Grafica procedurale (HubBackdrop).
 class_name MainHub
 extends UiScreen
 
 var _library_label: Label
 var _continue_slot: VBoxContainer
+var _player_card: MusicPlayerCard
 var _quit_armed_until: int = 0
 
 
@@ -131,42 +132,23 @@ func _on_library_changed() -> void:
 	_build_continue()
 
 
-## Card "Continua" con l'ultima mappa giocata (se è ancora nella libreria).
+## Card "Continua" = player musicale (MusicPlayerCard): brano dell'ultima mappa giocata, con
+## precedente/successiva dalla cronologia. Creata una volta; al cambio della libreria si
+## aggiorna solo la musica (MusicService ricostruisce la cronologia).
 func _build_continue() -> void:
-	for c in _continue_slot.get_children():
-		c.queue_free()
-	var info: BeatmapInfo = null
-	for i in Library.get_all():
-		if i.osu_path == Settings.last_played_osu:
-			info = i
-			break
-	if info == null:
-		return
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(0, 76)
-	b.focus_mode = Control.FOCUS_ALL
-	b.add_theme_stylebox_override("normal", UiTheme.box(Palette.SURFACE_CARD, Palette.BORDER, 1, 14))
-	b.pressed.connect(func() -> void:
-		SongSelectScreen.preselect_path = info.osu_path
-		Router.goto(Router.SONG_SELECT))
-	var col := Ui.vbox(2)
-	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	col.offset_left = 18
-	col.offset_right = -18
-	col.alignment = BoxContainer.ALIGNMENT_CENTER
-	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(col)
-	var k := Ui.label("CONTINUA  ›", "SmallLabel")
-	k.add_theme_color_override("font_color", Palette.ACCENT_MANIA)
-	k.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(k)
-	var t := Ui.label("%s  ·  %s" % [info.display_title(), info.version])
-	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	t.clip_text = true
-	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	col.add_child(t)
-	_continue_slot.add_child(b)
+	if _player_card == null:
+		_player_card = MusicPlayerCard.new()
+		_player_card.open_requested.connect(_on_player_open)
+		_continue_slot.add_child(_player_card)
+	if not Library.is_scanning():
+		MusicService.enter_hub()
 
+
+## Tap sulla card: Song Select su quella mappa (la musica prosegue senza ripartire).
+func _on_player_open(osu_path: String) -> void:
+	if osu_path != "":
+		SongSelectScreen.preselect_path = osu_path
+	Router.goto(Router.SONG_SELECT)
 
 ## Nell'hub Indietro non ha dove tornare: la seconda pressione entro 2 s chiude il gioco.
 func handle_back() -> bool:

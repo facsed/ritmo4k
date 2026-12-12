@@ -85,6 +85,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Il router legge i tocchi in _unhandled_input: la radice non deve fermarli (STOP è il default).
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	MusicService.acquire_exclusive(MusicService.Owner.GAMEPLAY)  # niente musica dei menu in partita
 	_parse_args()
 	var bg := ColorRect.new()
 	bg.color = Palette.BG_CANVAS
@@ -120,6 +121,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	MusicService.release_exclusive(MusicService.Owner.GAMEPLAY)
 	if _board_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_board_task)  # il thread legge la mappa: aspettarlo
 		_board_task = -1

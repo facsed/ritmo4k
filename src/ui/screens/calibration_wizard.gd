@@ -78,6 +78,7 @@ var _saved_label: Label
 
 
 func _build() -> void:
+	MusicService.acquire_exclusive(MusicService.Owner.CALIBRATION_WIZARD)  # si sente solo il metronomo
 	if not OS.has_feature("mobile"):
 		Settings.refresh_audio_profile(false)  # PC: profilo dal dispositivo d'uscita attuale
 	var cfg: OffsetConfig = Settings.offset_config()
@@ -880,6 +881,7 @@ func _release_audio() -> void:
 
 func _exit_tree() -> void:
 	_release_audio()
+	MusicService.release_exclusive(MusicService.Owner.CALIBRATION_WIZARD)
 
 
 # ------------------------------------------------------------------ prove e foto

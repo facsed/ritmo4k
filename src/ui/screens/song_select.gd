@@ -106,6 +106,8 @@ var _practice_button: Button
 var _play_button: Button
 var _drawer: UiDrawer
 var _drawer_multiplier: Label
+## true dopo GIOCA: uscendo non si passa la canzone all'hub.
+var _leaving_to_play: bool = false
 
 
 func _build() -> void:
@@ -596,6 +598,12 @@ func _apply_loaded(info: BeatmapInfo) -> void:
 	_clock.load_stream(stream)
 	_loaded_audio_path = info.audio_path if stream != null else ""
 	_apply_clock_settings()
+	# L'anteprima passa da MusicService: se nell'hub suonava questa canzone si continua dallo
+	# stesso punto (niente ripartenza dal PreviewTime), altrimenti la musica dell'hub sfuma mentre
+	# l'anteprima entra (crossfade).
+	var continue_ms: float = MusicService.take_over(info.audio_path if stream != null else "")
+	if continue_ms >= 0.0:
+		start = continue_ms
 	_clock.play(start)
 	_preview.set_paused_icon(false)
 	if stream == null and info.audio_path != "":
@@ -881,6 +889,7 @@ func _on_play() -> void:
 	# La mappa già caricata per l'anteprima evita un secondo parsing.
 	if _beatmap != null and _beatmap.osu_path == info.osu_path:
 		Game.selected_beatmap = _beatmap
+	_leaving_to_play = true  # la musica dell'hub non deve ricaricarsi durante la partita
 	_clock.stop()
 	Router.goto(Router.GAMEPLAY)
 
@@ -925,6 +934,9 @@ func _input(event: InputEvent) -> void:
 
 
 func _exit_tree() -> void:
+	# Musica: tornando all'hub prosegue la canzone dell'anteprima da dove era arrivata.
+	var handoff_ms: float = _clock.time_ms() if _clock != null and _clock.is_playing() and not _leaving_to_play else -1.0
+	MusicService.release_exclusive(MusicService.Owner.SONG_SELECT, _current if handoff_ms >= 0.0 else null, handoff_ms)
 	# I thread non si possono abbandonare: si aspetta la fine dei caricamenti in corso.
 	for job in _jobs:
 		job.collect()

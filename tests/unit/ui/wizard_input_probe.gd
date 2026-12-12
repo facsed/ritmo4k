@@ -17,6 +17,8 @@ func _ready() -> void:
 	for mode in [BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO]:
 		await _run(mode)
 	await _practice_panel()
+	await _music_service()
+	await _player_card()
 	for line in (load("res://tests/unit/ui/router_cases.gd").new() as TestCase).run_all():
 		if not line.begins_with("OK|"):
 			_fail("router: " + line.substr(5))
@@ -152,6 +154,115 @@ func _practice_panel() -> void:
 	if PracticePanel.initial_collapsed(Vector2(960, 720), false) != true or PracticePanel.initial_collapsed(Vector2(1280, 720), false) != false:
 		_fail("pratica: stato iniziale ridotto sbagliato per l'aspect")
 	Settings.practice_panel_collapsed = saved
+
+
+## MusicService (istanza nuova, non l'autoload): priorità, ripresa dal punto giusto, pausa
+## dell'utente, app in background, musica nei menu disattivata, passaggio al Song Select.
+func _music_service() -> void:
+	var saved_menus: bool = Settings.music_in_menus
+	Settings.music_in_menus = true
+	var ms: Node = load("res://src/runtime/music_service.gd").new()
+	add_child(ms)
+	var info := BeatmapInfo.new()
+	info.osu_path = "res://prova.osu"
+	info.audio_path = "res://prova.ogg"
+	ms.set("_hub_wanted", true)
+	ms.set("current", info)
+	ms.call("_start_on_new_deck", _silence(20.0), 5.0)
+	_settle(ms)
+	if not ms.is_playing():
+		_fail("musica: non parte nell'hub")
+	ms.acquire_exclusive(MusicService.Owner.GAMEPLAY)
+	_settle(ms)
+	if ms.is_playing():
+		_fail("musica: suona durante la partita")
+	ms.enter_hub()  # richiesta dell'hub durante la partita: ignorata
+	_settle(ms)
+	if ms.is_playing():
+		_fail("musica: l'hub la riaccende durante la partita")
+	var paused_at: float = ms.get_playback_time_ms()
+	ms.release_exclusive(MusicService.Owner.GAMEPLAY)
+	_settle(ms)
+	if not ms.is_playing():
+		_fail("musica: non riprende al rilascio")
+	elif absf(ms.get_playback_time_ms() - paused_at) > 1000.0:
+		_fail("musica: riprende da %.0f ms invece che da %.0f" % [ms.get_playback_time_ms(), paused_at])
+	ms.toggle_pause()
+	ms.acquire_exclusive(MusicService.Owner.CALIBRATION_WIZARD)
+	ms.release_exclusive(MusicService.Owner.CALIBRATION_WIZARD)
+	_settle(ms)
+	if ms.is_playing():
+		_fail("musica: riparte da sola dopo una pausa dell'utente")
+	ms.toggle_pause()
+	_settle(ms)
+	ms.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	_settle(ms)
+	if ms.is_playing():
+		_fail("musica: suona con l'app in background")
+	ms.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	_settle(ms)
+	if not ms.is_playing():
+		_fail("musica: non riprende al ritorno dell'app")
+	if ms.take_over("res://altra.ogg") >= 0.0:
+		_fail("musica: take_over di un'altra canzone dà una posizione")
+	ms.release_exclusive(MusicService.Owner.SONG_SELECT)
+	_settle(ms)
+	if ms.take_over("res://prova.ogg") < 0.0:
+		_fail("musica: take_over della stessa canzone non dà la posizione")
+	ms.release_exclusive(MusicService.Owner.SONG_SELECT)
+	Settings.music_in_menus = false
+	ms.call("_on_setting_changed", "music_in_menus")
+	_settle(ms)
+	if ms.is_playing():
+		_fail("musica: suona con «musica nei menu» spenta")
+	Settings.music_in_menus = saved_menus
+	ms.queue_free()
+	await _frames(1)
+
+
+## Fa avanzare dissolvenze e ritardi della musica senza aspettare il tempo vero.
+func _settle(ms: Node) -> void:
+	for i in 6:
+		ms.call("_process", 0.2)
+
+
+func _silence(sec: float) -> AudioStreamWAV:
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = 22050
+	var data := PackedByteArray()
+	data.resize(int(sec * 22050) * 2)
+	w.data = data
+	return w
+
+
+## Card del player nell'hub: i pulsanti agiscono solo sull'audio, il resto apre il Song Select.
+func _player_card() -> void:
+	var info := BeatmapInfo.new()
+	info.osu_path = "res://prova.osu"
+	info.title = "Brano di prova"
+	var card := MusicPlayerCard.new()
+	card.size = Vector2(560, MusicPlayerCard.HEIGHT)
+	card.position = Vector2(40, 40)
+	add_child(card)
+	await _frames(2)
+	MusicService.metadata_changed.emit(info)
+	await _frames(2)
+	var opened: Array[String] = []
+	card.open_requested.connect(func(p: String) -> void: opened.append(p))
+	var was_paused: bool = MusicService.user_paused
+	await _click(card.get("_play").get_global_rect().get_center())
+	if opened.size() > 0:
+		_fail("player: Play/Pausa apre il Song Select")
+	if MusicService.user_paused == was_paused:
+		_fail("player: Play/Pausa non cambia la riproduzione")
+	await _click(card.get("_title").get_global_rect().get_center())
+	if opened.size() != 1 or opened[0] != info.osu_path:
+		_fail("player: il tocco sul titolo non apre il Song Select su quella mappa (%s)" % [opened])
+	MusicService.user_paused = was_paused
+	MusicService.metadata_changed.emit(MusicService.current)
+	card.queue_free()
+	await _frames(1)
 
 
 # ------------------------------------------------------------------ eventi
