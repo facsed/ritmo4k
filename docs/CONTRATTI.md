@@ -287,3 +287,39 @@ Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tie
 
 ### Diagnostica
 - `CrashLogger` (src/runtime/): errori e stack GDScript in `user://logs/crash_trace.log`.
+
+## Versione 0.7 – contratti nuovi
+
+### Modelli (aggiunte compatibili)
+- `PlaySettings.od_override`, `hp_override` (float, -1 = valore della mappa): sostituiscono il valore
+  BASE della mappa sulla copia di `ModSystem.apply_to_beatmap` (via `DifficultyResolver.apply_overrides`);
+  FACILE/DURO agiscono sopra. OD 0–15 nel 4K, 0–10 nel Tamburo; HP 0–10.
+- `PlayResult.od_used`, `od_custom`, `hp_used` (default -1 / false / -1 = punteggio della v0.6).
+  Tag "OD 8,5" solo se `od_custom`; l'HP non ha tag e non entra nei filtri.
+
+### Musica dei menu (`src/core/music/`, `src/runtime/music_service.gd`)
+- `MusicIntent` (factory `hub()`, `song_select()`, `results()`, `settings()`, `keep(id)`, `silent(id)`):
+  ogni schermata lo dichiara con `MusicService.apply_intent(i)`. Niente più acquire/release_exclusive.
+- `MusicService.record_started_chart(info, from_ms=-1)` prima di giocare (lo usano i Risultati),
+  `take_over(audio_path) -> float` (Song Select), `release_from_clock(info, ms)` (Song Select verso
+  un menu, da chiamare PRIMA di fermare l'orologio), `next_track()`, `previous_track()`,
+  `rebuild_playlist()`, `mark_playlist_dirty()`, `playing_audio_path()`.
+- `MusicLoadState`: audio richiesto e audio sul deck separati, biglietti di generazione.
+- `MusicPlaylist`: tutta la libreria, dedup per audio, recenti (`Game.last_played_map()`) in testa.
+
+### Punteggi e classifica
+- `ScoreStorage.last_played_map()` / `Game.last_played_map()`: osu_path -> timestamp (s) dell'ultima
+  partita salvata.
+- `LeaderboardProvider.matches_scope(..., od, want_od, map_od)` (parametri facoltativi) e chiavi
+  `"od"`, `"map_od"` del filtro di `fetch_entries`. `DifficultyResolver` in `src/core/gameplay/`.
+
+### Lista brani (`src/ui/logic/`)
+- `SongGroup` (SET / PACK / FLAT) e `SongRow`; `SongListLogic.build_from_search(...)` restituisce
+  `Array[SongGroup]`; `flatten()` produce le righe. Raggruppamento per `pack_name` (Etterna) o
+  cartella (osu); euristica PACK per i set osu con canzoni diverse. `Settings.song_group_mode`
+  ("pack" | "flat"); `Settings.song_sort` accetta recent, nps, creator, title, bpm, duration.
+
+### Import dei pack
+- `PackLayoutPlanner` (src/core/import/, puro): rilevamento "dal basso" (il pack è il genitore delle
+  cartelle-canzone), contenitori generici ignorati, asset del pack nella sua radice, collisioni " (2)".
+  `PackImporter.plan_layout` resta l'involucro con la stessa forma del risultato.
