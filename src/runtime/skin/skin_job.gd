@@ -80,6 +80,9 @@ func start() -> void:
 	var tree := Engine.get_main_loop() as SceneTree
 	if tree != null and not _connected:
 		tree.process_frame.connect(_on_frame)
+		# Se il gioco si chiude durante un import, aspettiamo il thread (altrimenti Godot
+		# avvisa "Thread destroyed without wait_to_finish" e la cache potrebbe restare a metà).
+		tree.root.tree_exiting.connect(_on_app_exit, CONNECT_ONE_SHOT)
 		_connected = true
 
 
@@ -146,6 +149,12 @@ func _finish_worker(r: Dictionary) -> void:
 
 
 # ------------------------------------------------------------------ thread principale
+
+func _on_app_exit() -> void:
+	if _thread != null and _thread.is_started():
+		_thread.wait_to_finish()
+		_worker_done = true
+
 
 func _on_frame() -> void:
 	if finished:

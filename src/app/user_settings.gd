@@ -51,6 +51,10 @@ var output_latency_ms: int = 15            ## buffer richiesto (ProjectSettings 
 var audio_output_device: String = "Default"
 ## Debug: riquadro di diagnostica dell'orologio in partita (come l'argomento --diag-clock).
 var debug_clock_overlay: bool = false
+# --- Grafica (usate dal rendering) ---
+var debug_perf_overlay: bool = false       ## riquadro con draw call, frame time, VRAM
+var vsync_mode: String = "on"              ## PC: "mailbox" | "on" | "off" (su Android il vsync è sempre attivo)
+var max_fps: int = 0                       ## 0 = nessun limite (consigliato su Android: niente blocco a 60)
 
 # --- Touch 4K ---
 var mania_layout: String = "landscape"     ## "landscape" | "portrait" (su telefono ruota lo schermo in partita)
