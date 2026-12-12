@@ -309,7 +309,7 @@ func _layout(s: SkinConfig) -> void:
 			_layout_skin(s)
 		else:
 			_T = null
-			_pages.clear()
+			_pages = []  # non clear(): potrebbe essere l'array delle pagine della skin precedente
 	if _skinned:
 		_rx = _T.hit_target.x
 		_r_small = _T.note_diameter * 0.5
