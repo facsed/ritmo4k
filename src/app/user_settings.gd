@@ -55,6 +55,15 @@ var debug_clock_overlay: bool = false
 var debug_perf_overlay: bool = false       ## riquadro con draw call, frame time, VRAM
 var vsync_mode: String = "on"              ## PC: "mailbox" | "on" | "off" (su Android il vsync è sempre attivo)
 var max_fps: int = 0                       ## 0 = nessun limite (consigliato su Android: niente blocco a 60)
+# --- v0.4 ---
+var leaderboard_mode: String = "live"      ## classifica in partita: "live" (al tempo t) | "final" | "hidden"
+var leaderboard_scope: String = "all"      ## "all" = tutti i record locali | "same" = stesse mod e velocità
+var practice_panel_collapsed: bool = false ## pannello pratica ridotto a linguetta
+var music_in_menus: bool = true            ## musica di sottofondo nell'hub (player "Continua")
+var pause_music_on_unfocus: bool = true    ## PC: pausa la musica dei menu quando la finestra perde il focus
+var mines_enabled: bool = false            ## mine dei chart .sm/.ssc (spente di default)
+var sm_offset_compensation_ms: float = 0.0 ## correzione globale per i chart .sm/.ssc (es. 9 ms per pack con quel bias)
+var pack_offsets_ms: Dictionary = {}       ## correzione per pack: nome pack -> ms
 
 # --- Touch 4K ---
 var mania_layout: String = "landscape"     ## "landscape" | "portrait" (su telefono ruota lo schermo in partita)
