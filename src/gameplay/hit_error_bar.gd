@@ -97,7 +97,10 @@ func _draw() -> void:
 			continue
 		var x: float = half + clampf(model.offset_at(i) / max_w, -1.0, 1.0) * half
 		var a: float = 1.0 - float(age) / TICK_LIFE_USEC
-		draw_rect(Rect2(x - 1.5, cy - size.y * 0.4, 3.0, size.y * 0.8), Color(_color(model.judgement_at(i)), a))
+		var j2: int = model.judgement_at(i)
+		# ridondanza non cromatica (v0.6): le tacche del MAX sono più alte, i MANCATO più bassi
+		var hk: float = 0.48 if j2 == Judgement.Type.PERFECT else (0.22 if j2 == Judgement.Type.MISS else 0.4)
+		draw_rect(Rect2(x - 1.5, cy - size.y * hk, 3.0, size.y * hk * 2.0), Color(_color(j2), a))
 	if model.has_mean:
 		var mx: float = half + clampf(model.mean_ms / max_w, -1.0, 1.0) * half
 		_tri[0] = Vector2(mx - 6, -2)

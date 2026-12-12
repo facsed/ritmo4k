@@ -28,6 +28,11 @@ const MAX_CI_MS := 10.0
 const BEAT_WINDOW_MS := 250.0
 ## Battiti iniziali ignorati (servono per entrare nel ritmo).
 const DEFAULT_DISCARD_BEATS := 4
+## v0.6: sotto questa dispersione (ms) la MAD è "zero" (campioni identici): il filtro degli
+## outlier non si basa su di lei ma solo sul minimo OUTLIER_MIN_MS, niente divisioni per ~0.
+const CALIB_MAD_EPSILON := 0.001
+## v0.6: campioni minimi perché una stima abbia senso (sotto si invita a riprovare).
+const CALIB_MIN_VALID_SAMPLES := 6
 
 ## t di Student a due code al 95% per 1..30 gradi di libertà.
 const _T95: Array[float] = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
@@ -65,8 +70,12 @@ static func compute(deltas_ms: PackedFloat64Array) -> Estimate:
 		e.reason = "Nessun tocco registrato: tocca a tempo con il battito."
 		return e
 	e.median_ms = median(x)
-	e.mad_sigma_ms = mad_sigma(x, e.median_ms)
-	var limit: float = maxf(OUTLIER_SIGMAS * e.mad_sigma_ms, OUTLIER_MIN_MS)
+	# Con un solo campione (o tutti uguali) la dispersione è 0: va bene, ma il limite degli
+	# outlier non deve dipendere da un numero quasi nullo.
+	e.mad_sigma_ms = mad_sigma(x, e.median_ms) if x.size() > 1 else 0.0
+	var limit: float = OUTLIER_MIN_MS
+	if e.mad_sigma_ms > CALIB_MAD_EPSILON:
+		limit = maxf(OUTLIER_SIGMAS * e.mad_sigma_ms, OUTLIER_MIN_MS)
 	for v in x:
 		if absf(v - e.median_ms) <= limit:
 			e.inliers.append(v)
@@ -74,6 +83,13 @@ static func compute(deltas_ms: PackedFloat64Array) -> Estimate:
 	e.outlier_count = e.sample_count - e.inlier_count
 	e.offset_ms = trimmed_mean(e.inliers, TRIM_FRACTION)
 	e.ci95_half_ms = trimmed_mean_ci95(e.inliers, TRIM_FRACTION)
+	# Ultima difesa (v0.6): nessun NAN/INF deve arrivare alla UI o a OffsetConfig.
+	if not is_finite(e.offset_ms) or not is_finite(e.median_ms) or not is_finite(e.mad_sigma_ms):
+		e.offset_ms = 0.0
+		e.median_ms = 0.0
+		e.mad_sigma_ms = 0.0
+		e.reason = "Stima non valida: ripeti la prova."
+		return e
 	if e.inlier_count < MIN_INLIERS:
 		e.reason = "Troppo pochi tocchi validi (%d su %d, ne servono almeno %d): ripeti seguendo ogni battito." % [
 				e.inlier_count, e.sample_count, MIN_INLIERS]
@@ -144,7 +160,8 @@ static func trimmed_mean(values: PackedFloat64Array, fraction: float) -> float:
 	var s: float = 0.0
 	for i in range(g, v.size() - g):
 		s += v[i]
-	return s / float(v.size() - 2 * g)
+	var kept: int = v.size() - 2 * g
+	return s / float(kept) if kept > 0 else median(v)
 
 
 ## Semi-ampiezza dell'IC al 95% della media troncata (Tukey–McLaughlin). INF se n < 3.
@@ -166,7 +183,9 @@ static func trimmed_mean_ci95(values: PackedFloat64Array, fraction: float) -> fl
 	var acc: float = 0.0
 	for x in w:
 		acc += (x - mean) * (x - mean)
-	var s_w: float = sqrt(acc / float(n - 1))
+	var s_w: float = sqrt(maxf(0.0, acc / float(n - 1)))
+	if not is_finite(s_w):
+		return INF
 	var se: float = s_w / ((1.0 - 2.0 * float(g) / float(n)) * sqrt(float(n)))
 	return t_critical_95(n - 2 * g - 1) * se
 

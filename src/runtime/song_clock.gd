@@ -36,6 +36,15 @@ var map_offset_ms: float = 0.0
 var mp3_offset_ms: float = 0.0
 ## true se lo stream caricato è un MP3 (impostato da load_stream).
 var is_mp3: bool = false
+## v0.6: true = orologio SOLO monotono (Time.get_ticks_usec), senza far suonare lo stream.
+## Serve alle prove senza audio (wizard, "tocca a vista"): prima la traccia suonava a −80 dB e
+## il tempo dipendeva comunque dal player; se lo stream finiva o si fermava il tempo restava appeso.
+var monotonic_only: bool = false:
+	set(value):
+		monotonic_only = value
+		if value and _player != null:
+			_player.stop()
+			_audio_started = false
 ## Diagnostica opzionale (ClockDiagnostics): se presente riceve ogni campione audio.
 var diagnostics: ClockDiagnostics = null
 
@@ -159,7 +168,12 @@ func resume() -> void:
 
 
 ## Salta al tempo ms (scala mappa). Mantiene lo stato di pausa.
+## Il reset del ClockSmoother fa ripartire da capo l'aggancio di fase (nessun campione audio
+## vecchio pesa sul nuovo tempo): dopo un salto (pratica, pulsante "Salta") niente transitori.
+## La correzione di frequenza resta: dipende dal dispositivo audio, non dalla posizione.
 func seek(ms: float) -> void:
+	if not is_finite(ms):
+		return
 	var now: int = Time.get_ticks_usec()
 	_smoother.reset(ms, now)
 	_audio_done = false
@@ -301,7 +315,7 @@ func _total_latency_s() -> float:
 
 
 func _start_audio_if_due(t: float) -> void:
-	if not _has_stream or _audio_done:
+	if not _has_stream or _audio_done or monotonic_only:
 		return
 	# Il suono parte dagli altoparlanti dopo la latenza: facciamo partire il player un po' avanti.
 	var lead: float = _total_latency_s() * 1000.0 * _rate

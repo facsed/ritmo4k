@@ -32,7 +32,7 @@ func _draw() -> void:
 	for i in rows.size():
 		var r: Dictionary = rows[i]
 		var y: float = i * ROW_H
-		var c: Color = Palette.judgement_color(r["judgement"])
+		var c: Color = r["color"] if r.has("color") else Palette.judgement_color(r["judgement"])
 		draw_string(_font, Vector2(0, y + 21), String(r["label"]), HORIZONTAL_ALIGNMENT_LEFT, label_w, 16, c)
 		var track := Rect2(label_w, y + 7, bar_w, ROW_H - 14)
 		draw_rect(track, Color(Palette.BG_CANVAS, 0.8))

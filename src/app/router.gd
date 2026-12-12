@@ -38,6 +38,12 @@ func goto(scene_path: String, remember: bool = true) -> void:
 	get_tree().change_scene_to_file.call_deferred(scene_path)
 
 
+## true se la schermata corrente è la partita (v0.6: ImportService rimanda l'I/O a dopo).
+func is_in_gameplay() -> bool:
+	var current: Node = get_tree().current_scene
+	return current != null and current.scene_file_path == GAMEPLAY
+
+
 ## Torna alla schermata precedente (o all'hub).
 func back() -> void:
 	if _history.is_empty():

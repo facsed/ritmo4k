@@ -114,6 +114,11 @@ func has(key: String) -> bool:
 	return _sizes.has(key) and (_sizes[key] as Vector2).x > 0.0
 
 
+## Stato tri-valore (ManiaSkinSpec.SkinAssetState) di un elemento opzionale in questo layout.
+func asset_state(key: String) -> int:
+	return _spec.mania.asset_state(key, has(key))
+
+
 func sd_size(key: String) -> Vector2:
 	return _sizes.get(key, Vector2.ZERO)
 
@@ -253,19 +258,23 @@ func _build_items() -> void:
 		var b := SkinDrawItem.make("stage_bottom", "stage_bottom", SkinDrawItem.anchored_rect(bpos, bs, banchor), banchor, 25)
 		_set_scale(b, "stage_bottom")
 		items.append(b)
-	# z 30: luci delle colonne premute
-	for c in KEYS:
-		var key: String = "stage_light" if has("stage_light") else ""
-		var lh: float = sd_size("stage_light").y * px_per_sd if key != "" else size.y * 0.45
-		var lanchor := Vector2(0.5, 0.0) if upscroll else Vector2(0.5, 1.0)
-		var li := SkinDrawItem.make("stage_light", key,
-				SkinDrawItem.anchored_rect(Vector2(column_centre(c), light_y), Vector2(col_w[c], lh), lanchor), lanchor, 30)
-		li.column = c
-		li.colour = disallow_zero_alpha(m.colour_light[c])
-		li.flip_v = upscroll
-		li.visible_when = "pressed"
-		_set_scale(li, key)
-		items.append(li)
+	# z 30: luci delle colonne premute. v0.6: solo se la skin ha davvero mania-stage-light.
+	# Prima, senza immagine, si disegnava una luce procedurale col colore ColourLight#: con le
+	# skin che scrivono "StageLight: _blank" comparivano rettangoli luminosi estranei.
+	if has("stage_light"):
+		for c in KEYS:
+			var lh: float = sd_size("stage_light").y * px_per_sd
+			var lanchor := Vector2(0.5, 0.0) if upscroll else Vector2(0.5, 1.0)
+			var li := SkinDrawItem.make("stage_light", "stage_light",
+					SkinDrawItem.anchored_rect(Vector2(column_centre(c), light_y), Vector2(col_w[c], lh), lanchor), lanchor, 30)
+			li.column = c
+			li.source_key = "stage_light"
+			# quirk del client storico: alpha 0 in ColourLight# diventa opaco (solo con l'immagine vera)
+			li.colour = disallow_zero_alpha(m.colour_light[c])
+			li.flip_v = upscroll
+			li.visible_when = "pressed"
+			_set_scale(li, "stage_light")
+			items.append(li)
 	# z 40-41: hint e linea di giudizio
 	if has("stage_hint"):
 		var hh: float = sd_size("stage_hint").y * px_per_sd * STAGE_HINT_Y_SCALE
@@ -286,16 +295,22 @@ func _build_items() -> void:
 	for c in KEYS:
 		items.append(key_item(c, false))
 		items.append(key_item(c, true))
-	# z 90: lampi alla linea di giudizio
+	# z 90: lampi alla linea di giudizio. v0.6: solo con l'immagine della skin (niente bagliore
+	# procedurale su una skin esterna, né quando LightingN/LightingL sono soppressi).
 	for c in KEYS:
-		items.append(_lighting(c, "lighting_n", m.lighting_n_width, "event"))
-		items.append(_lighting(c, "lighting_l", m.lighting_l_width, "holding"))
+		if has("lighting_n"):
+			items.append(_lighting(c, "lighting_n", m.lighting_n_width, "event"))
+		if has("lighting_l"):
+			items.append(_lighting(c, "lighting_l", m.lighting_l_width, "holding"))
 	# z 100: giudizio e combo
 	for h in ["hit0", "hit50", "hit100", "hit200", "hit300", "hit300g"]:
 		var hs: Vector2 = sd_size(h) * px_per_sd
 		var j := SkinDrawItem.make("judgement", h if has(h) else "",
 				SkinDrawItem.anchored_rect(Vector2(stage_rect.get_center().x, score_y), hs, Vector2(0.5, 0.5)), Vector2(0.5, 0.5), 100)
 		j.visible_when = "event"
+		j.source_key = h
+		# Hit300g: "_blank" in skin.ini = nessun giudizio MAX visibile (né sprite né testo).
+		j.suppressed = m.asset_state(h, has(h)) == ManiaSkinSpec.SkinAssetState.SUPPRESSED
 		_set_scale(j, h)
 		items.append(j)
 	var combo := SkinDrawItem.make("combo", "", Rect2(stage_rect.get_center().x, combo_y, 0, 0), Vector2(0.5, 0.5), 100)

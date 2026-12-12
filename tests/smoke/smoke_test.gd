@@ -41,6 +41,10 @@ class FakeClock extends SongClock:
 	func time_ms() -> float:
 		return now_ms - judge_offset_ms()
 
+	## Il pulsante "Salta" (v0.6) sposta il tempo grezzo, come SongClock.seek.
+	func seek(ms: float) -> void:
+		now_ms = ms
+
 
 var _failures: int = 0
 var _expect_skinned: bool = false
@@ -66,6 +70,7 @@ func _ready() -> void:
 	_prepare_fake_result()
 	await _phase_instantiate()
 	await _phase_anchors()
+	await _phase_long_texts()
 	await _phase_wizard()
 	await _phase_flow()
 	if saved_cfg.is_empty():
@@ -176,6 +181,108 @@ static func _rect_close(a: Rect2, b: Rect2) -> bool:
 	return a.position.distance_to(b.position) < 1.0 and a.size.distance_to(b.size) < 1.0
 
 
+# ------------------------------------------------------------------ fase 2a: testi estremi (v0.6)
+
+## Regressione v0.6 (piano 3.2): tag/difficoltà o titoli lunghi allargavano la UI oltre lo schermo
+## e rompevano lo schermo intero. Ogni schermata con testi estremi, a 1280×720 e 1600×720:
+## nessun Control visibile fuori dal viewport, nessuna Label non vuota schiacciata a ≤ 2 px.
+const LONG_TOKEN := "-90OFFSET_" + "ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ"
+const LONG_CJK := "夜明けの向こう側で君を待っている物語の終わりと始まりの歌夜明けの向こう側で君を待っている物語の終わりと始まりの歌夜明けの向こう側で君を待っている物語の終わりと始"
+const LONG_EMOJI := "👩‍👩‍👧‍👦👨‍💻🏳️‍🌈👩‍🚀🧑‍🎤👨‍👩‍👧👩‍🔬🧑‍🍳👨‍🎨👩‍✈️🧑‍🚒👨‍⚕️👩‍🏫🧑‍🌾👨‍🔧👩‍🏭🧑‍💼👨‍🔬👩‍🎤🧑‍🚀"
+const LONG_TEXT_SCREENS: Array[String] = [
+	"res://src/ui/screens/main_hub.tscn",
+	"res://src/ui/screens/song_select.tscn",
+	"res://src/ui/screens/results_screen.tscn",
+	"res://src/ui/screens/import_screen.tscn",
+	"res://src/ui/screens/settings_screen.tscn",
+	"res://src/gameplay/gameplay_screen.tscn",
+]
+
+
+func _phase_long_texts() -> void:
+	print("- testi estremi")
+	if Library.get_all().is_empty():
+		_fail("testi estremi: libreria vuota")
+		return
+	var base: BeatmapInfo = Library.get_all()[0]
+	var saved_sel: BeatmapInfo = Game.selected_info
+	var cases: Array[Dictionary] = [
+		{"title": LONG_TOKEN, "artist": LONG_TOKEN, "version": "-90OFFSET", "creator": LONG_TOKEN},
+		{"title": LONG_CJK, "artist": LONG_CJK, "version": LONG_CJK, "creator": LONG_CJK},
+		{"title": LONG_EMOJI, "artist": LONG_EMOJI, "version": LONG_EMOJI, "creator": LONG_EMOJI},
+		{"title": "Titolo normale", "artist": "Artista", "version": LONG_TOKEN, "creator": "mapper",
+				"tags": " ".join(PackedStringArray(range(30).map(func(i: int) -> String: return "tag%d_lunghissimo" % i)))},
+	]
+	# Si modifica la voce VERA della libreria (e poi si rimette com'era): così ogni schermata la
+	# trova selezionata qualunque criterio usi (percorso, ordinamento, ricerca).
+	var keep: Dictionary = base.to_dict()
+	var bad: int = 0
+	for ci in cases.size():
+		var c: Dictionary = cases[ci]
+		base.title = c["title"]
+		base.title_unicode = c["title"]
+		base.artist = c["artist"]
+		base.artist_unicode = c["artist"]
+		base.version = c["version"]
+		base.creator = c["creator"]
+		base.tags = str(c.get("tags", ""))
+		Game.select(base)
+		for vs: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 720)]:
+			for path in LONG_TEXT_SCREENS:
+				var vp := SubViewport.new()
+				vp.size = vs
+				vp.disable_3d = true
+				add_child(vp)
+				var inst: Control = (load(path) as PackedScene).instantiate() as Control
+				vp.add_child(inst)
+				for i in 10:
+					await get_tree().process_frame
+				var problems: PackedStringArray = find_overflow(inst, Vector2(vs))
+				for p in problems.slice(0, 4):
+					_fail("testi estremi #%d %s %dx%d: %s" % [ci, path.get_file(), vs.x, vs.y, p])
+				bad += problems.size()
+				vp.queue_free()
+				await get_tree().process_frame
+	var orig: BeatmapInfo = BeatmapInfo.from_dict(keep)
+	for k in ["title", "title_unicode", "artist", "artist_unicode", "version", "creator", "tags"]:
+		base.set(k, orig.get(k))
+	Game.selected_info = saved_sel
+	if bad == 0:
+		print("  OK      %d casi × 2 viewport × %d schermate senza sforamenti" % [cases.size(), LONG_TEXT_SCREENS.size()])
+
+
+## Control visibili fuori dal viewport (oltre 1 px) e Label non vuote larghe ≤ 2 px.
+## I figli di ScrollContainer/clip_contents possono stare fuori: li ritaglia il genitore.
+static func find_overflow(root: Control, vs: Vector2) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var need: Vector2 = root.get_combined_minimum_size()
+	if need.x > vs.x + 1.0:
+		out.append("la radice chiede %.0f px di larghezza su %.0f" % [need.x, vs.x])
+	_overflow_walk(root, vs, out, 0)
+	return out
+
+
+static func _overflow_walk(n: Node, vs: Vector2, out: PackedStringArray, depth: int) -> void:
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return
+	if n is CanvasLayer:
+		return  # toast e sovrimpressioni hanno un loro layer
+	if n is Control:
+		var c: Control = n
+		var r: Rect2 = c.get_global_rect()
+		if r.end.x > vs.x + 1.0 or r.position.x < -1.0:
+			out.append("%s (%s) da x=%.0f a x=%.0f" % [c.name, c.get_class(), r.position.x, r.end.x])
+			return
+		if c is Label and (c as Label).text.strip_edges() != "" and c.size.x <= 2.0 and c.is_visible_in_tree():
+			out.append("Label «%s» schiacciata a %.1f px" % [(c as Label).text.left(20), c.size.x])
+		# la radice della schermata ritaglia (clip_contents) ma il suo contenuto deve comunque
+		# entrare: il ritaglio vale solo per i contenitori interni
+		if depth > 0 and (c is ScrollContainer or c.clip_contents):
+			return
+	for ch in n.get_children():
+		_overflow_walk(ch, vs, out, depth + 1)
+
+
 # ------------------------------------------------------------------ fase 2b: wizard dell'offset
 
 const WIZARD := "res://src/ui/screens/calibration_wizard.tscn"
@@ -269,6 +376,8 @@ func _phase_flow() -> void:
 		await _play_one(info)
 	await _phase_skin(infos)
 	await _phase_offsets(infos)
+	await _phase_skip()
+	await _phase_import_drop()
 
 
 ## Offset a 3 livelli diversi da zero (dispositivo, visivo, mappa), a rate 1 e 1,5: l'automatico
@@ -302,6 +411,132 @@ func _phase_offsets(infos: Array[BeatmapInfo]) -> void:
 	for info in picked:
 		Settings.map_offsets.erase(info.osu_path)
 	Settings.save_settings()
+
+
+## v0.6 (piano 3.5): mappa con intro di 10 s e una pausa di 12 s, autoplay con "Salta"
+## premuto appena possibile: due salti, e il risultato deve restare al 100%.
+const SKIP_DIR := "user://songs/_smoke_salta"
+
+
+func _phase_skip() -> void:
+	print("- pulsante Salta in automatico")
+	var src_dir: String = "res://songs/prova_120bpm"
+	DirAccess.make_dir_recursive_absolute(SKIP_DIR)
+	var wav: PackedByteArray = FileAccess.get_file_as_bytes(src_dir.path_join("prova_120bpm.wav"))
+	var wf := FileAccess.open(SKIP_DIR.path_join("prova_120bpm.wav"), FileAccess.WRITE)
+	wf.store_buffer(wav)
+	wf.close()
+	var lines: PackedStringArray = FileAccess.get_file_as_string(src_dir.path_join("prova_120bpm_facile.osu")).split("\n")
+	var out: PackedStringArray = []
+	var in_objs: bool = false
+	var n: int = 0
+	for line in lines:
+		var l: String = line.strip_edges()
+		if l.begins_with("Version:"):
+			l = "Version:Salta"
+		if l == "[HitObjects]":
+			in_objs = true
+			out.append(l)
+			continue
+		if in_objs and l != "":
+			var p: PackedStringArray = l.split(",")
+			if p.size() < 5 or int(p[2]) > 14000:
+				continue
+			# +8 s di intro; dopo la decima nota una pausa di 12 s
+			p[2] = str(int(p[2]) + 8000 + (12000 if n >= 10 else 0))
+			n += 1
+			l = ",".join(p)
+		out.append(l)
+	var path: String = SKIP_DIR.path_join("salta.osu")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	f.store_string("\n".join(out))
+	f.close()
+	Library.scan_now()
+	var info: BeatmapInfo = null
+	for i in Library.get_all():
+		if i.osu_path == path:
+			info = i
+	if info == null:
+		_fail("Salta: mappa di prova non trovata nella libreria")
+	else:
+		Game.debug_skip_log.clear()
+		Game.debug_auto_skip = true
+		await _play_one(info)
+		Game.debug_auto_skip = false
+		# (l'intro può risultare saltata due volte: una dal clock vero prima che il test lo
+		# sostituisca con quello finto)
+		if not Game.debug_skip_log.has(SkipController.Kind.INTRO) or not Game.debug_skip_log.has(SkipController.Kind.BREAK):
+			_fail("Salta: salti eseguiti %s, attesi intro e pausa" % str(Game.debug_skip_log))
+		else:
+			print("  OK      Salta: intro e pausa saltate, automatico al 100%")
+	for fn in DirAccess.get_files_at(SKIP_DIR):
+		DirAccess.remove_absolute(SKIP_DIR.path_join(fn))
+	DirAccess.remove_absolute(SKIP_DIR)
+	Library.scan_now()
+
+
+## v0.6 (piano 3.3): file trascinati sulla finestra (fuori dalla schermata Importa) entrano nella
+## coda globale: un .osz nuovo viene importato, una sua copia identica è un doppione, un .txt
+## viene ignorato; alla fine la mappa nuova è in libreria e il servizio lo segnala.
+const DROP_DIR := "user://smoke_drop"
+
+
+func _phase_import_drop() -> void:
+	print("- trascinamento globale e coda di importazione")
+	DirAccess.make_dir_recursive_absolute(DROP_DIR)
+	var osz: String = DROP_DIR.path_join("trascinata.osz")
+	var copy: String = DROP_DIR.path_join("trascinata_copia.osz")
+	var txt: String = DROP_DIR.path_join("note.txt")
+	var zip := ZIPPacker.new()
+	zip.open(ProjectSettings.globalize_path(osz))
+	zip.start_file("prova_120bpm.wav")
+	zip.write_file(FileAccess.get_file_as_bytes("res://songs/prova_120bpm/prova_120bpm.wav"))
+	zip.close_file()
+	var osu: String = FileAccess.get_file_as_string("res://songs/prova_120bpm/prova_120bpm_facile.osu")
+	zip.start_file("trascinata.osu")
+	zip.write_file(osu.replace("Version:", "Version:Trascinata ").to_utf8_buffer())
+	zip.close_file()
+	zip.close()
+	DirAccess.copy_absolute(osz, copy)
+	var tf := FileAccess.open(txt, FileAccess.WRITE)
+	tf.store_string("non è una mappa")
+	tf.close()
+	ImportService.show_toasts = false
+	var got: Array = []
+	var on_map := func(p: String) -> void: got.append(p)
+	ImportService.beatmap_imported.connect(on_map)
+	var finished: Array = []
+	var on_done := func(s: ImportQueue.ImportBatchSummary) -> void: finished.append(s)
+	ImportService.batch_finished.connect(on_done)
+	# Come il sistema operativo: il segnale della finestra principale, dalla schermata corrente.
+	get_tree().root.files_dropped.emit(PackedStringArray([ProjectSettings.globalize_path(osz), ProjectSettings.globalize_path(copy), ProjectSettings.globalize_path(txt)]))
+	var frames: int = 0
+	while finished.is_empty() and frames < 1800:
+		await get_tree().process_frame
+		frames += 1
+	ImportService.beatmap_imported.disconnect(on_map)
+	ImportService.batch_finished.disconnect(on_done)
+	ImportService.show_toasts = true
+	if finished.is_empty():
+		_fail("importazione trascinata: la coda non è finita")
+	else:
+		var s: ImportQueue.ImportBatchSummary = finished[0]
+		if s.imported != 1 or s.duplicates != 1 or s.skipped != 1 or got.size() != 1:
+			_fail("importazione trascinata: riepilogo «%s», mappe segnalate %d" % [s.text(), got.size()])
+		else:
+			print("  OK      trascinamento: ", s.text())
+	# Pulizia: la cartella estratta in user://songs e i file di prova.
+	if not got.is_empty():
+		var song_dir: String = str(got[0]).get_base_dir()
+		for fn in DirAccess.get_files_at(song_dir):
+			DirAccess.remove_absolute(song_dir.path_join(fn))
+		DirAccess.remove_absolute(song_dir)
+	for fn in DirAccess.get_files_at(DROP_DIR):
+		DirAccess.remove_absolute(DROP_DIR.path_join(fn))
+	DirAccess.remove_absolute(DROP_DIR)
+	if FileAccess.file_exists(ImportService.FAILED_PATH):
+		DirAccess.remove_absolute(ImportService.FAILED_PATH)
+	Library.scan_now()
 
 
 ## Problemi degli offset del clock vero di una partita rispetto a quelli salvati.

@@ -24,6 +24,11 @@ Router="*res://src/app/router.gd"
 Library="*res://src/runtime/beatmap_library.gd"
 Sfx="*res://src/runtime/audio_pool_manager.gd"
 MusicService="*res://src/runtime/music_service.gd"
+ImportService="*res://src/app/import_service.gd"
+
+[debug]
+
+settings/gdscript/always_track_call_stacks=true
 
 [display]
 

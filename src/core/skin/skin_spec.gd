@@ -181,23 +181,29 @@ func mania_element_defs() -> Array[SkinElementDef]:
 	var bottom := SkinElementDef.make("stage_bottom", "mania", [mania.image("StageBottom"), "mania-stage-bottom"], M.LOOP)
 	bottom.frame_ms = FRAME_MS_60FPS
 	out.append(bottom)
-	out.append(SkinElementDef.make("stage_hint", "mania", [mania.image("StageHint"), "mania-stage-hint"]))
+	var hint := SkinElementDef.make("stage_hint", "mania", [mania.image("StageHint"), "mania-stage-hint"])
+	hint.explicit_only = mania.is_explicit("stage_hint")
+	out.append(hint)
 	# StageLight usa LightFramePerSecond (è l'unico elemento a cui si applica).
 	var light := SkinElementDef.make("stage_light", "mania", [mania.image("StageLight"), "mania-stage-light"], M.LOOP)
 	light.frame_ms = 1000.0 / float(maxi(1, mania.light_frame_per_second))
+	light.explicit_only = mania.is_explicit("stage_light")
 	out.append(light)
 	var ln := SkinElementDef.make("lighting_n", "mania", [mania.image("LightingN"), "lightingN"], M.ONCE)
 	ln.frame_ms = FRAME_MS_60FPS
 	ln.frame_total_ms = LIGHTING_TOTAL_MS
+	ln.explicit_only = mania.is_explicit("lighting_n")
 	out.append(ln)
 	var ll := SkinElementDef.make("lighting_l", "mania", [mania.image("LightingL"), "lightingL"], M.LOOP)
 	ll.frame_ms = FRAME_MS_60FPS
 	ll.frame_total_ms = LIGHTING_TOTAL_MS
+	ll.explicit_only = mania.is_explicit("lighting_l")
 	out.append(ll)
 	for h in ["0", "50", "100", "200", "300", "300g"]:
 		# Giudizi: una volta sola, 20 fps (o AnimationFramerate se la skin lo imposta).
 		var hit := SkinElementDef.make("hit" + h, "mania", [mania.image("Hit" + h), "mania-hit" + h], M.ONCE)
 		hit.frame_ms = FRAME_MS_JUDGEMENT
+		hit.explicit_only = mania.is_explicit("hit" + h)
 		hit.use_config_framerate = true
 		out.append(hit)
 	return out

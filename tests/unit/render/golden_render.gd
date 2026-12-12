@@ -73,6 +73,7 @@ func _run() -> void:
 			a.save_png(ProjectSettings.globalize_path(GOLDEN_DIR.path_join(name + "_ottenuto.png")))
 		else:
 			print("  OK      %s  rmse %.2f" % [name, m["root_mean_squared"]])
+	await _check_blank(SkinLoader.load_skin_dir(Fixtures.render_blank()))
 	print("=== golden: %d problemi ===" % _failures)
 	quit(0 if _failures == 0 else 1)
 
@@ -106,6 +107,43 @@ func _check_circle_body(img: Image) -> void:
 		print("  OK      4k_cerchio: corpo dentro le teste (%d px verdi)" % green)
 
 
+## v0.6 (piano 3.1): skin con _blank. Colonna 1 premuta e colpita con giudizio MAX: sopra la
+## zona dei tasti l'immagine deve essere IDENTICA a quella senza tocco (zero quadrati o barre),
+## mentre il contorno del tasto premuto (KeyImage#D) deve cambiare i pixel dei tasti.
+func _check_blank(skin: SkinConfig) -> void:
+	var t: float = 21500.0
+	var idle: Image = await _render(MAP_4K, skin, t, 20.0, -1.0, 0, -1)
+	var hit: Image = await _render(MAP_4K, skin, t, 20.0, -1.0, 0, 1)
+	if idle == null or hit == null:
+		_fail("4k_blank: render non riuscito")
+		return
+	# i tasti della fixture sono alti 160 px SD (768 px di riferimento): sopra c'è solo la colonna
+	var key_top: int = SIZE.y - int(160.0 * SIZE.y / 768.0) - 2
+	var whitish: int = 0
+	var diff_above: int = 0
+	var diff_keys: int = 0
+	for y in SIZE.y:
+		for x in SIZE.x:
+			var a: Color = idle.get_pixel(x, y)
+			var b: Color = hit.get_pixel(x, y)
+			var d: float = absf(a.r - b.r) + absf(a.g - b.g) + absf(a.b - b.b)
+			if d > 0.06:
+				if y < key_top:
+					diff_above += 1
+				else:
+					diff_keys += 1
+				# i file predefiniti della fixture sono bianchi: un pixel quasi bianco nuovo = luce
+				if b.r > 0.8 and b.g > 0.8 and b.b > 0.8:
+					whitish += 1
+	if diff_above > 0 or whitish > 0:
+		_fail("4k_blank: %d pixel di luce/quadrati sopra i tasti, %d pixel bianchi nuovi al colpo" % [diff_above, whitish])
+		hit.save_png(ProjectSettings.globalize_path(GOLDEN_DIR.path_join("4k_blank_ottenuto.png")))
+	elif diff_keys == 0:
+		_fail("4k_blank: il contorno del tasto premuto non si vede")
+	else:
+		print("  OK      4k_blank: zero luci sopra i tasti, contorno del tasto premuto (%d px)" % diff_keys)
+
+
 func _is_body(c: Color) -> bool:
 	return c.g > 0.6 and c.r < 0.35 and c.b < 0.35
 
@@ -127,7 +165,8 @@ func _fail(msg: String) -> void:
 
 
 ## Disegna un playfield a un istante fisso e restituisce l'immagine della SubViewport.
-func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0, hp: float = -1.0, combo: int = 0) -> Image:
+## press_lane >= 0: quella colonna è premuta e appena colpita con un MAX (prova 4k_blank).
+func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0, hp: float = -1.0, combo: int = 0, press_lane: int = -1) -> Image:
 	var map: BeatmapData = OsuParser.parse_file(osu)
 	if map == null:
 		return null
@@ -164,6 +203,12 @@ func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0, hp: f
 	field.call("set_beatmap", map)
 	# stato riproducibile: niente tasti premuti, nessun giudizio, solo il tempo
 	field.call("set_time", t)
+	if press_lane >= 0 and field is ManiaPlayfield:
+		var mpf: ManiaPlayfield = field
+		var p: Array[bool] = [false, false, false, false]
+		p[press_lane] = true
+		mpf.pressed = p
+		mpf.on_judged(HitEvent.make(-1, Judgement.Type.PERFECT, 0.0, t, press_lane))
 	for i in 3:
 		await process_frame
 	await RenderingServer.frame_post_draw

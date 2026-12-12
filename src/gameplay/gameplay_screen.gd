@@ -46,6 +46,9 @@ var _pause_button: Button
 var _pause_menu: PauseMenu
 var _countdown: Label
 var _practice_panel: PracticePanel
+## Pulsante "Salta" (v0.6) e la sua logica pura.
+var _skip_button: SkipButton
+var _skip := SkipController.new()
 ## Classifica locale a sinistra (null in pratica o con leaderboard_mode = "hidden").
 var _board: LiveLeaderboardWidget
 var _board_state: LiveLeaderboardState
@@ -56,6 +59,8 @@ const BOARD_TICK_SEC := 0.1  # classifica ricalcolata 10 volte al secondo
 var _message: Label
 
 var _autoplay: bool = false
+## Prova automatica (--salta o Game.auto_skip_for_tests): salta da solo appena può.
+var _auto_skip: bool = false
 var _frames: Array = []
 var _frame_i: int = 0
 var _pressed: Array[bool] = [false, false, false, false]
@@ -185,6 +190,7 @@ func _apply_debug_settings() -> void:
 		_settings.mods.append(ModId.Id.AUTOPLAY)
 	if _args.has("pratica"):
 		_settings.practice = true
+	_auto_skip = _args.has("salta") or Game.debug_auto_skip
 	if _args.has("rate"):
 		_settings.custom_rate = str(_args["rate"]).to_float()
 	if _args.has("mods"):
@@ -291,6 +297,12 @@ func _build_nodes(raw: BeatmapData) -> void:
 	add_child(_pause_button)
 	_router.register_blocked_control(_pause_button)
 
+	_skip_button = SkipButton.new()
+	_skip_button.choose_shortcut(Settings.keys_taiko if _is_taiko else Settings.keys_mania)
+	_skip_button.skip_requested.connect(_on_skip)
+	add_child(_skip_button)  # dopo il router: riceve per primo Spazio/Invio
+	_router.register_blocked_control(_skip_button)
+
 	if _settings.practice:
 		_practice_panel = PracticePanel.new()
 		_practice_panel.collapsed = PracticePanel.initial_collapsed(get_viewport_rect().size, Settings.practice_panel_collapsed)
@@ -364,6 +376,9 @@ func _layout() -> void:
 	_error_bar.size = Vector2(bar_w, 24.0)
 	_pause_button.position = Vector2(safe.end.x - 66.0, safe.position.y + 84.0)
 	_pause_button.size = Vector2(52.0, 44.0)
+	# "Salta" in basso a destra, dentro l'area sicura (notch e barre dei gesti esclusi)
+	_skip_button.size = SkipButton.SKIP_BUTTON_MIN_SIZE
+	_skip_button.position = safe.end - SkipButton.SKIP_BUTTON_MIN_SIZE - Vector2(20.0, 20.0)
 	# Pulsante pausa e pannello pratica sono Control bloccanti del router (controllati al momento
 	# del tocco); il rettangolo resta come bordo di respiro attorno al piccolo pulsante pausa.
 	var blocked: Array[Rect2] = [Rect2(_pause_button.position, _pause_button.size).grow(6.0)]
@@ -399,6 +414,7 @@ func _start_play() -> void:
 	_beats = BeatTracker.from_beatmap(_map)
 	_frames = _ruleset.autoplay_frames() if _autoplay else []
 	_frame_i = 0
+	_configure_skip()
 	_prev_combo = 0
 	_pressed.fill(false)
 	_error_bar.clear()
@@ -460,6 +476,10 @@ func _process(delta: float) -> void:
 		else:
 			_countdown.text = str(int(ceil(left / 1000000.0)))
 	var t: float = _clock.time_ms()
+	_skip_button.show_state(_skip.evaluate(t) if _state == PlayState.PLAYING else SkipController.SkipState.new(), _rate)
+	if _state == PlayState.PLAYING and _auto_skip and _skip.evaluate(t).visible:
+		_on_skip()
+		t = _clock.time_ms()
 	if _state == PlayState.PLAYING:
 		_run_autoplay(t)
 		_ruleset.update(t)
@@ -521,6 +541,30 @@ func _run_autoplay(t: float) -> void:
 		else:
 			_pressed[lane] = false
 			_ruleset.release(lane, float(f[0]))
+
+
+## Finestre di salto per la mappa corrente. approach = quanto prima una nota compare in cima.
+func _configure_skip() -> void:
+	var approach: float = 0.0
+	if not _is_taiko:
+		approach = ScrollMapper.mania_time_on_screen(_settings.scroll_speed, _skin.hit_position) * _rate
+	_skip.configure(_map.hit_objects, _rate, approach, _settings.practice)
+
+
+## "Salta": il tempo va al target; SongClock.seek riparte da capo con l'aggancio del filtro.
+## Si salta solo su tratti VUOTI (prima della prima nota o in una pausa): niente da giudicare,
+## punteggio, combo e salute restano come sono.
+func _on_skip() -> void:
+	if _state != PlayState.PLAYING:
+		return
+	var st: SkipController.SkipState = _skip.evaluate(_clock.time_ms())
+	if not st.visible:
+		return
+	_router.release_all()
+	# seek lavora in tempo audio grezzo: si aggiunge l'offset di giudizio per atterrare sul target
+	_clock.seek(st.target_ms + _clock.judge_offset_ms())
+	_skip_button.visible = false
+	Game.debug_skip_log.append(st.kind)
 
 
 func _check_end(t: float) -> void:
