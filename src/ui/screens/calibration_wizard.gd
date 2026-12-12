@@ -22,6 +22,16 @@ const ALIGN_LOOP_END_MS := 58000.0
 ## Volume minimo del metronomo (anche con la musica quasi a zero bisogna sentirlo).
 const MIN_VOLUME := 0.5
 const PANEL_MAX_W := 470.0
+## Tamburo: altezza della corsia (frazione dell'area sicura). Il pannello sta sotto: con 0,28 a
+## 720 px i pulsanti di passo della fase 2 finivano tagliati a metà in fondo allo scorrimento.
+const TAIKO_LANE_FRACTION := 0.24
+## Tamburo: spazio tra corsia e pannello con e senza la barra degli errori (alta 48 px).
+const TAIKO_GAP_WITH_BAR := 66.0
+const TAIKO_GAP_NO_BAR := 12.0
+## Pulsanti «avanti» delle fasi 1 e 2. «Avanti: allineamento ›» e «Avanti: verifica ›» non
+## entravano nel pannello del 4K (470 px al massimo) e venivano tagliati: stesso stile di «‹ Fase 1».
+const AVANTI_FASE_2 := "Fase 2  ›"
+const AVANTI_FASE_3 := "Fase 3  ›"
 
 var _flow: CalibrationFlow
 var _clock: SongClock
@@ -212,11 +222,12 @@ func _layout() -> void:
 	var panel_rect: Rect2
 	if _is_taiko():
 		_taiko.position = Vector2(safe.position.x, top_bottom + 6.0)
-		_taiko.size = Vector2(safe.size.x, safe.size.y * 0.28)
+		_taiko.size = Vector2(safe.size.x, safe.size.y * TAIKO_LANE_FRACTION)
 		var below: float = _taiko.position.y + _taiko.size.y
 		_error_bar.position = Vector2(safe.get_center().x - 220.0, below + 10.0)
-		# Il pannello sta sotto la barra degli errori (che resta visibile nel risultato della verifica).
-		var panel_top: float = below + 66.0
+		# Il pannello sta sotto la barra degli errori quando è visibile (risultato della verifica),
+		# altrimenti subito sotto la corsia: a 720 px di altezza ogni riga conta.
+		var panel_top: float = taiko_panel_top(below, _error_bar.visible)
 		panel_rect = Rect2(safe.position.x + 16.0, panel_top, safe.size.x - 32.0, safe.end.y - panel_top - 16.0)
 		_center.position = Vector2(safe.get_center().x - 100.0, _taiko.position.y + _taiko.size.y * 0.5 - 70.0)
 	else:
@@ -259,6 +270,11 @@ func _layout() -> void:
 	if _mini.visible:
 		blocked.append(Rect2(_mini.position, _mini.size).grow(6.0))
 	_router.blocked_rects = blocked
+
+
+## Tamburo: quota del pannello sotto la corsia (lane_bottom = fondo della corsia).
+static func taiko_panel_top(lane_bottom: float, error_bar_visible: bool) -> float:
+	return lane_bottom + (TAIKO_GAP_WITH_BAR if error_bar_visible else TAIKO_GAP_NO_BAR)
 
 
 ## Colonne 4K: quelle vere del layout touch. Il layout verticale ruota lo schermo in partita;
@@ -468,7 +484,7 @@ func _finish_listen() -> void:
 	_panel_col.add_child(disp)
 	if e.is_reliable:
 		_text("Positivo = il suono ti arriva in ritardo: i giudizi si spostano più tardi della stessa quantità.", "SmallLabel")
-		_buttons("Ripeti", _start_listen, "Avanti: allineamento  ›", func() -> void: _show_align())
+		_buttons("Ripeti", _start_listen, AVANTI_FASE_2, func() -> void: _show_align())
 	else:
 		_text("La stima non è affidabile: conviene ripetere. Se salti, resta l'offset audio salvato (%s)." % UiFormat.signed_ms(_flow.audio_offset_ms, 0), "SmallLabel")
 		_buttons("Salta", func() -> void: _show_align(), "Ripeti l'ascolto", _start_listen)
@@ -510,10 +526,20 @@ func _show_align(restart: bool = true) -> void:
 	var a := Ui.label("‹ Note prima", "SmallLabel")
 	Ui.expand(a)
 	ends.add_child(a)
-	ends.add_child(Ui.label("Note dopo ›", "SmallLabel", HORIZONTAL_ALIGNMENT_RIGHT))
 	var steps := Ui.hbox(8)
 	steps.alignment = BoxContainer.ALIGNMENT_CENTER
-	_panel_col.add_child(steps)
+	if _is_taiko():
+		# Pannello largo e basso (sotto la corsia): i passi stanno sulla riga di «Note prima/dopo».
+		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ends.add_child(steps)
+		var spacer := Control.new()
+		Ui.expand(spacer)
+		ends.add_child(spacer)
+	else:
+		_panel_col.add_child(steps)
+	var b_label := Ui.label("Note dopo ›", "SmallLabel", HORIZONTAL_ALIGNMENT_RIGHT)
+	b_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ends.add_child(b_label)
 	for d in [-10, -1, 1, 10]:
 		var delta: float = float(d)
 		steps.add_child(_step_button("%+d" % d, func() -> void: _set_visual(_flow.visual_offset_ms + delta)))
@@ -521,7 +547,7 @@ func _show_align(restart: bool = true) -> void:
 	_panel_col.add_child(alt)
 	if _align_note != "":
 		_text(_align_note, "SmallLabel")
-	_buttons("‹  Fase 1", _show_listen_intro, "Avanti: verifica  ›", _start_verify)
+	_buttons("‹  Fase 1", _show_listen_intro, AVANTI_FASE_3, _start_verify)
 	_refresh_visual_labels()
 	_start_clock(true)
 
@@ -636,9 +662,15 @@ func _show_verify_result() -> void:
 			"Pochi tocchi validi: meglio ripetere la verifica." if n < 8 else
 			"Ritocca l'offset audio di ±1 ms finché lo scarto è vicino a zero, oppure ripeti.")
 	_text(verdict)
-	_text("Ritocco fine dell'offset audio:", "SmallLabel")
 	var arow := Ui.hbox(8)
-	arow.alignment = BoxContainer.ALIGNMENT_CENTER
+	if _is_taiko():
+		# pannello basso: etichetta e pulsanti sulla stessa riga (una riga in meno da scorrere)
+		var al := Ui.label("Ritocco fine dell'offset audio:", "SmallLabel")
+		al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		arow.add_child(al)
+	else:
+		_text("Ritocco fine dell'offset audio:", "SmallLabel")
+		arow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel_col.add_child(arow)
 	arow.add_child(_step_button("−1", func() -> void: _nudge_audio(-1.0)))
 	_audio_value = Ui.mono("", 24, Palette.ACCENT_MANIA)
@@ -651,8 +683,15 @@ func _show_verify_result() -> void:
 	_text("Si salva: profilo «%s» audio %s · schermo %d Hz visivo %s" % [OffsetConfig.profile_label(_flow.profile),
 			UiFormat.signed_ms(_flow.audio_offset_ms, 0), OffsetConfig.refresh_bucket(hz),
 			UiFormat.signed_ms(_flow.visual_offset_ms, 0)], "SmallLabel")
-	var back := Ui.button("‹  Allineamento", func() -> void: _show_align(), "GhostButton", UiTheme.TOUCH_MIN)
-	_panel_col.add_child(back)
+	if _is_taiko():
+		# pannello basso del Tamburo: «‹ Allineamento» va nella riga dei pulsanti, sempre visibile
+		var tb := Ui.button("‹  Allineamento", func() -> void: _show_align(), "", 60)
+		tb.clip_text = true
+		Ui.expand(tb)
+		_panel_buttons.add_child(tb)
+	else:
+		var back := Ui.button("‹  Allineamento", func() -> void: _show_align(), "GhostButton", UiTheme.TOUCH_MIN)
+		_panel_col.add_child(back)
 	_buttons("Ripeti", _start_verify, "Salva sul profilo", _save)
 	_refresh_live()
 	# Il valore "dal vivo" diventa qui un'etichetta grande: lo aggiorniamo con lo stesso codice.

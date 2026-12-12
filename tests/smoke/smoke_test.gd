@@ -37,12 +37,14 @@ class FakeClock extends SongClock:
 	func start(from_ms: float = 0.0, with_lead_in: bool = true) -> void:
 		now_ms = from_ms - (lead_in_ms * get_rate() if with_lead_in else 0.0)
 
+	## Stessa formula di SongClock: tutti e tre i livelli (dispositivo × rate, mappa, mp3).
 	func time_ms() -> float:
-		return now_ms - audio_offset_ms * get_rate()
+		return now_ms - judge_offset_ms()
 
 
 var _failures: int = 0
 var _expect_skinned: bool = false
+var _expect_offsets: bool = false
 const RenderFixtures := preload("res://tests/unit/render/render_skin_fixtures.gd")
 
 
@@ -64,6 +66,7 @@ func _ready() -> void:
 	_prepare_fake_result()
 	await _phase_instantiate()
 	await _phase_anchors()
+	await _phase_wizard()
 	await _phase_flow()
 	if saved_cfg.is_empty():
 		DirAccess.remove_absolute(Settings.PATH)
@@ -173,6 +176,82 @@ static func _rect_close(a: Rect2, b: Rect2) -> bool:
 	return a.position.distance_to(b.position) < 1.0 and a.size.distance_to(b.size) < 1.0
 
 
+# ------------------------------------------------------------------ fase 2b: wizard dell'offset
+
+const WIZARD := "res://src/ui/screens/calibration_wizard.tscn"
+const WIZARD_PHASES: Array[String] = ["0", "1", "1r", "1x", "2", "2t", "3", "3r"]
+
+
+## Wizard a 1280×720, 4K e Tamburo, in tutte le fasi (dati sintetici di --fase=): nessun testo
+## di pulsante tagliato, il pannello non costringe a scorrere per raggiungere i controlli e la
+## striscia compatta non copre il titolo. (QA v0.3: «Avanti: allineam» tagliato nel 4K, passi
+## ±1/±10 e «‹ Allineamento» nascosti sotto lo scorrimento nel Tamburo.)
+func _phase_wizard() -> void:
+	print("- wizard offset, tutte le fasi")
+	for taiko in [false, true]:
+		for fase in WIZARD_PHASES:
+			var vp := SubViewport.new()
+			vp.size = Vector2i(BASE_SIZE)
+			vp.disable_3d = true
+			add_child(vp)
+			var w: CalibrationWizard = (load(WIZARD) as PackedScene).instantiate() as CalibrationWizard
+			vp.add_child(w)
+			for i in 3:
+				await get_tree().process_frame
+			w._change_mode(BeatmapData.Mode.TAIKO if taiko else BeatmapData.Mode.MANIA)
+			w._apply_debug_phase(fase)
+			for i in 6:
+				await get_tree().process_frame
+			var label: String = "%s fase %s" % ["Tamburo" if taiko else "4K", fase]
+			var problems: PackedStringArray = find_clipped_buttons(w)
+			problems.append_array(wizard_layout_problems(w))
+			for p in problems:
+				_fail("wizard %s: %s" % [label, p])
+			if problems.is_empty():
+				print("  OK      wizard ", label)
+			w._release_audio()
+			vp.queue_free()
+			await get_tree().process_frame
+
+
+## Pulsanti visibili il cui testo non entra (clip_text lo taglierebbe a metà parola).
+static func find_clipped_buttons(root: Node) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var stack: Array[Node] = [root]
+	while not stack.is_empty():
+		var n: Node = stack.pop_back()
+		for c in n.get_children():
+			stack.append(c)
+		if not n is Button or not (n as Button).is_visible_in_tree():
+			continue
+		var b := n as Button
+		if b.text == "" or b.size.x <= 0.0:
+			continue
+		var font: Font = b.get_theme_font("font")
+		var fs: int = b.get_theme_font_size("font_size")
+		var sb: StyleBox = b.get_theme_stylebox("normal")
+		var need: float = font.get_string_size(b.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		need += sb.get_minimum_size().x if sb != null else 0.0
+		if need > b.size.x + 1.0:
+			out.append("testo tagliato nel pulsante '%s' (%.0f px su %.0f)" % [b.text, need, b.size.x])
+	return out
+
+
+## Pannello grande: il contenuto entra senza scorrere; striscia compatta: non copre il titolo.
+static func wizard_layout_problems(w: CalibrationWizard) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if w._panel.visible:
+		var scroll: Control = w._panel_col.get_parent() as Control
+		var need: float = w._panel_col.get_combined_minimum_size().y
+		if need > scroll.size.y + 1.0:
+			out.append("il pannello chiede %.0f px ma ne mostra %.0f: i controlli in fondo restano nascosti" % [need, scroll.size.y])
+	if w._mini.visible:
+		var title := Rect2(w._title.global_position, w._title.get_combined_minimum_size())
+		if Rect2(w._mini.global_position, w._mini.size).intersects(title):
+			out.append("la striscia compatta copre il titolo")
+	return out
+
+
 # ------------------------------------------------------------------ fase 3
 
 func _phase_flow() -> void:
@@ -189,6 +268,52 @@ func _phase_flow() -> void:
 	for info in infos:
 		await _play_one(info)
 	await _phase_skin(infos)
+	await _phase_offsets(infos)
+
+
+## Offset a 3 livelli diversi da zero (dispositivo, visivo, mappa), a rate 1 e 1,5: l'automatico
+## usa i tempi di giudizio e deve restare al 100%; il clock della partita deve avere proprio gli
+## offset salvati (profilo attivo, frequenza attuale, mappa) e i playfield devono disegnare al
+## tempo di giudizio − offset visivo × rate.
+const OFFSET_DEVICE_MS := 40.0
+const OFFSET_VISUAL_MS := 25.0
+const OFFSET_MAP_MS := 15.0
+
+
+func _phase_offsets(infos: Array[BeatmapInfo]) -> void:
+	print("- offset a 3 livelli diversi da zero")
+	var picked: Array[BeatmapInfo] = []
+	for want_taiko in [false, true]:
+		for info in infos:
+			if (info.mode == BeatmapData.Mode.TAIKO) == want_taiko:
+				picked.append(info)
+				break
+	Settings.set_device_audio_offset(OFFSET_DEVICE_MS)
+	Settings.set_visual_offset(OFFSET_VISUAL_MS)
+	for info in picked:
+		Settings.set_map_offset(info.osu_path, OFFSET_MAP_MS)
+	_expect_offsets = true
+	for info in picked:
+		await _play_one(info)
+	await _play_one(picked[0], 1.5)
+	_expect_offsets = false
+	Settings.set_device_audio_offset(0.0)
+	Settings.set_visual_offset(0.0)
+	for info in picked:
+		Settings.map_offsets.erase(info.osu_path)
+	Settings.save_settings()
+
+
+## Problemi degli offset del clock vero di una partita rispetto a quelli salvati.
+static func check_clock_offsets(clock: SongClock, osu_path: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if not is_equal_approx(clock.audio_offset_ms, Settings.device_audio_offset_ms()):
+		out.append("offset dispositivo nel clock %.1f, salvato %.1f" % [clock.audio_offset_ms, Settings.device_audio_offset_ms()])
+	if not is_equal_approx(clock.visual_offset_ms, Settings.visual_offset_now_ms()):
+		out.append("offset visivo nel clock %.1f, salvato %.1f" % [clock.visual_offset_ms, Settings.visual_offset_now_ms()])
+	if not is_equal_approx(clock.map_offset_ms, Settings.map_offset(osu_path)):
+		out.append("offset mappa nel clock %.1f, salvato %.1f" % [clock.map_offset_ms, Settings.map_offset(osu_path)])
+	return out
 
 
 ## Partite in automatico con una skin importata completa (sintetica, generata dal test):
@@ -217,8 +342,8 @@ func _phase_skin(infos: Array[BeatmapInfo]) -> void:
 	Game.skin = old_skin
 
 
-func _play_one(info: BeatmapInfo) -> void:
-	var name: String = info.osu_path.get_file()
+func _play_one(info: BeatmapInfo, rate: float = 1.0) -> void:
+	var name: String = info.osu_path.get_file() + ("" if rate == 1.0 else " a %.2f×" % rate)
 	Router.goto(Router.SONG_SELECT, false)
 	var ss: Node = await _wait_scene(Router.SONG_SELECT)
 	if ss == null:
@@ -234,7 +359,7 @@ func _play_one(info: BeatmapInfo) -> void:
 	for p in check_screen_fills(select, select.get_viewport_rect().size):
 		_fail(name + ": Song Select " + p)
 	select._mods = [ModId.Id.AUTOPLAY]
-	select._custom_rate = 1.0
+	select._custom_rate = rate
 	select._on_play()
 	var gp: Node = await _wait_scene(Router.GAMEPLAY)
 	if gp == null:
@@ -242,10 +367,16 @@ func _play_one(info: BeatmapInfo) -> void:
 		return
 	# Orologio simulato al posto di quello vero (l'audio non serve).
 	var real: SongClock = gp.get("_clock")
+	if _expect_offsets:
+		for p in check_clock_offsets(real, info.osu_path):
+			_fail(name + ": " + p)
+	if not is_equal_approx(real.get_rate(), rate):
+		_fail("%s: rate del clock %.2f invece di %.2f" % [name, real.get_rate(), rate])
 	var fake := FakeClock.new()
 	gp.add_child(fake)
 	fake.lead_in_ms = real.lead_in_ms
-	fake.audio_offset_ms = real.audio_offset_ms
+	fake.configure_offsets(real.audio_offset_ms, real.visual_offset_ms, real.map_offset_ms, real.mp3_offset_ms)
+	fake.is_mp3 = real.is_mp3
 	fake.set_rate(real.get_rate())
 	fake.start(0.0, true)
 	real.stop()
@@ -264,6 +395,8 @@ func _play_one(info: BeatmapInfo) -> void:
 		for o in taiko.beatmap.hit_objects:
 			if o.kind == HitObjectData.Kind.SWELL:
 				swells += 1
+	var drawn: Control = taiko if taiko != null else gp.get("_mania")
+	var visual_errors: int = 0
 	var limit: int = int((info.duration_ms + 10000.0) / STEP_MS)
 	var frames: int = 0
 	while get_tree().current_scene == gp and frames < limit:
@@ -272,6 +405,13 @@ func _play_one(info: BeatmapInfo) -> void:
 		await get_tree().process_frame
 		if not is_instance_valid(gp):
 			break
+		# Il playfield disegna al tempo visivo: giudizio − offset visivo × rate.
+		if get_tree().current_scene == gp and int(gp.get("_state")) == 1 and visual_errors == 0:
+			var want: float = fake.time_ms() - fake.visual_offset_ms * fake.get_rate()
+			var got: float = float(drawn.get("time_ms"))
+			if absf(got - want) > 0.01:
+				visual_errors += 1
+				_fail("%s: il playfield disegna a %.2f ms invece di %.2f (offset visivo %.1f ms × %.2f)" % [name, got, want, fake.visual_offset_ms, fake.get_rate()])
 		if taiko != null:
 			swell_seen = maxi(swell_seen, int(taiko.get("_swell_hits")))
 		var hud: GameHud = gp.get("_hud")
