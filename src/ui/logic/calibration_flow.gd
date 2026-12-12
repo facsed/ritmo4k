@@ -54,6 +54,8 @@ var visual_offset_ms: float = 0.0
 ## Fase 1
 var listen_taps: PackedFloat64Array = PackedFloat64Array()
 var listen_estimate: CalibrationStats.Estimate = null
+## Scarti della fase 1 (tutti, anche gli outlier): per il grafico della dispersione.
+var listen_deltas: PackedFloat64Array = PackedFloat64Array()
 ## Fase 2, variante a tocchi
 var align_taps: PackedFloat64Array = PackedFloat64Array()
 var align_estimate: CalibrationStats.Estimate = null
@@ -174,8 +176,8 @@ func add_listen_tap(raw_ms: float) -> int:
 ## Chiude la fase 1. Se la stima è affidabile diventa l'offset audio candidato (arrotondato al ms:
 ## è la risoluzione degli slider). Se non lo è, l'offset resta quello di prima.
 func finish_listen() -> CalibrationStats.Estimate:
-	var deltas: PackedFloat64Array = CalibrationStats.taps_to_deltas(listen_taps, tap_beats(), DISCARD_BEATS)
-	listen_estimate = CalibrationStats.compute(deltas)
+	listen_deltas = CalibrationStats.taps_to_deltas(listen_taps, tap_beats(), DISCARD_BEATS)
+	listen_estimate = CalibrationStats.compute(listen_deltas)
 	if listen_estimate.is_reliable:
 		audio_offset_ms = clampf(roundf(listen_estimate.offset_ms), -AUDIO_RANGE_MS, AUDIO_RANGE_MS)
 	step = Step.LISTEN_RESULT
