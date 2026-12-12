@@ -87,6 +87,7 @@ var _clock: SongClock
 var _search: LineEdit
 var _mode_chips: UiChoiceChips
 var _sort: OptionButton
+var _flat_toggle: Button
 var _list: SongListView
 var _status_label: Label
 var _preview: ChartPreviewWidget
@@ -184,11 +185,25 @@ func _build_left(left: VBoxContainer) -> void:
 	_mode_chips.selected.connect(_on_mode_filter)
 	filters.add_child(_mode_chips)
 	filters.add_child(Ui.spacer())
+	# Vista: un tocco passa da "per pacchetto/set" alla lista piatta (comoda per cercare per difficoltà).
+	_flat_toggle = Ui.button("Piatta", Callable(), "ChipButton")
+	_flat_toggle.toggle_mode = true
+	_flat_toggle.button_pressed = Settings.song_group_mode == SongListLogic.GROUP_FLAT
+	_flat_toggle.custom_minimum_size = Vector2(84, UiTheme.TOUCH_MIN)
+	_flat_toggle.tooltip_text = "Lista piatta: tutte le mappe senza gruppi"
+	_flat_toggle.toggled.connect(func(on: bool) -> void:
+		Settings.set_value("song_group_mode", SongListLogic.GROUP_FLAT if on else SongListLogic.GROUP_PACK)
+		_refresh_list())
+	filters.add_child(_flat_toggle)
 	_sort = OptionButton.new()
 	_sort.custom_minimum_size = Vector2(150, UiTheme.TOUCH_MIN)
+	# Larghezza fissa: "Giocate di recente" non deve allargare la colonna sinistra.
+	_sort.fit_to_longest_item = false
+	_sort.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_sort.clip_text = true
 	for i in SongListLogic.SORT_LABELS.size():
 		_sort.add_item(SongListLogic.SORT_LABELS[i], i)
-	_sort.select(maxi(0, SongListLogic.SORT_KEYS.find(Settings.song_sort)))
+	_sort.select(maxi(0, SongListLogic.SORT_KEYS.find(SongListLogic.normalize_sort_key(Settings.song_sort))))
 	_sort.item_selected.connect(func(i: int) -> void:
 		Settings.set_value("song_sort", SongListLogic.SORT_KEYS[i])
 		_refresh_list())
@@ -354,17 +369,21 @@ func _on_mode_filter(index: int) -> void:
 
 
 func _refresh_list() -> void:
-	# Ricerca tollerante ai refusi (Library.search_all), poi filtro di modalità e ordinamento.
-	var groups: Array[Dictionary] = SongListLogic.build_from_search(Library.search_all(_search.text),
-			Settings.song_filter_mode, Settings.song_sort)
-	_list.set_groups(groups)
-	var n: int = _list.visible_infos().size()
+	# Ricerca tollerante ai refusi (Library.search_all), poi filtro di modalità, gruppi e ordinamento.
+	# Le ultime partite servono solo all'ordinamento "Giocate di recente": altrimenti non si chiedono.
+	var sort_key: String = SongListLogic.normalize_sort_key(Settings.song_sort)
+	var last_played: Dictionary = Game.last_played_map() if sort_key == "recent" else {}
+	var groups: Array[SongGroup] = SongListLogic.build_from_search(Library.search_all(_search.text),
+			Settings.song_filter_mode, sort_key, Settings.song_group_mode, last_played)
+	_list.set_groups(groups, _search.text)
+	var n: int = _list.chart_count()
 	_status_label.text = "Scansione…" if Library.is_scanning() else "%d mappe" % n
-	# Se la mappa selezionata è sparita dal filtro, si passa alla prima visibile.
+	# Se la mappa selezionata è sparita dal filtro, si passa alla prima della lista.
+	# select_path apre il gruppo della mappa: svuotando la ricerca la selezione resta visibile.
 	if _current != null and _list.select_path(_current.osu_path):
 		return
 	if n > 0:
-		_list.select_path(_list.visible_infos()[0].osu_path, true)
+		_list.select_path(_list.all_infos()[0].osu_path, true)
 
 
 func _select_initial() -> void:
@@ -373,11 +392,15 @@ func _select_initial() -> void:
 		candidates.append(Game.selected_info.osu_path)
 	candidates.append(Settings.last_played_osu)
 	preselect_path = ""
+	# All'apertura i gruppi sono chiusi: si apre solo quello della mappa selezionata.
+	_list.collapse_all()
 	for p in candidates:
 		if p != "" and _list.select_path(p, true):
 			return
 	if not _list.is_empty() and _current == null:
-		_list.select_path(_list.visible_infos()[0].osu_path, true)
+		_list.select_path(_list.all_infos()[0].osu_path, true)
+	elif _current != null:
+		_list.select_path(_current.osu_path)
 
 
 func _on_item_selected(info: BeatmapInfo) -> void:
@@ -941,13 +964,22 @@ func _input(event: InputEvent) -> void:
 	var typing: bool = get_viewport().gui_get_focus_owner() is LineEdit
 	match (event as InputEventKey).keycode:
 		KEY_DOWN:
-			_list.move_selection(1)
+			_list.move_focus(1)
 		KEY_UP:
-			_list.move_selection(-1)
+			_list.move_focus(-1)
+		KEY_RIGHT:
+			# Nella ricerca le frecce laterali muovono il cursore del testo.
+			if typing or not _list.focus_right():
+				return
+		KEY_LEFT:
+			if typing or not _list.focus_left():
+				return
 		KEY_ENTER, KEY_KP_ENTER:
 			if typing:
 				return
-			_on_play()
+			# Invio su un'intestazione apre il gruppo; su una mappa avvia la partita.
+			if not _list.activate_focused():
+				_on_play()
 		KEY_SPACE:
 			if typing:
 				return
