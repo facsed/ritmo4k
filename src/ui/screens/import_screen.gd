@@ -117,11 +117,11 @@ func _build_pc(col: VBoxContainer) -> void:
 	var dcol := Ui.vbox(6)
 	dcol.alignment = BoxContainer.ALIGNMENT_CENTER
 	drop.add_child(dcol)
-	dcol.add_child(Ui.label("Trascina qui i file .osz e .osk", "HeaderLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	dcol.add_child(Ui.label("Trascina qui .osz, .osk, pack .zip (.sm/.ssc) o cartelle", "HeaderLabel", HORIZONTAL_ALIGNMENT_CENTER))
 	dcol.add_child(Ui.label("oppure sceglili dal computer", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER))
 	var buttons := Ui.hbox(10)
 	col.add_child(buttons)
-	var maps := Ui.button("Scegli mappe (.osz)", func() -> void: _open_dialog("*.osz ; Pacchetti di mappe"), "AccentButton", 64)
+	var maps := Ui.button("Scegli mappe (.osz)", func() -> void: _open_dialog("*.osz, *.zip ; Mappe e pack .sm/.ssc"), "AccentButton", 64)
 	Ui.expand(maps)
 	buttons.add_child(maps)
 	var skins := Ui.button("Scegli skin (.osk)", func() -> void: _open_dialog("*.osk ; Skin"), "", 64)
@@ -179,7 +179,7 @@ func _pending_files() -> PackedStringArray:
 			continue
 		for f in DirAccess.get_files_at(d):
 			var ext: String = f.get_extension().to_lower()
-			if ext == "osz" or ext == "osk":
+			if ext in ["osz", "osk", "zip"]:
 				out.append(d.path_join(f))
 	return out
 
@@ -256,8 +256,15 @@ func _next_in_queue() -> void:
 		_osz_path = p
 		_osz_result = ""
 		_osz_task = WorkerThreadPool.add_task(_extract_osz.bind(p), false, "Importazione mappa")
+	elif ext in ["zip", "rar", "7z"] or DirAccess.dir_exists_absolute(p):
+		# Pack di chart StepMania (.sm/.ssc): .zip o cartella già estratta. La libreria li estrae
+		# su un thread e si riscansiona da sola; .rar/.7z tornano con un messaggio chiaro.
+		_current_phase = "pack"
+		Library.pack_import_progress.connect(_on_pack_progress)
+		Library.pack_import_finished.connect(_on_pack_finished.bind(p), CONNECT_ONE_SHOT)
+		Library.import_pack_async(p)
 	else:
-		_log_line("✗ %s: formato non supportato (servono .osz o .osk)" % p.get_file(), Palette.ACCENT_DON)
+		_log_line("✗ %s: formato non supportato (servono .osz, .osk o .zip)" % p.get_file(), Palette.ACCENT_DON)
 		_queue_index += 1
 		_next_in_queue.call_deferred()
 
@@ -294,6 +301,25 @@ func _process(_delta: float) -> void:
 		_log_line("✗ %s: nessuna mappa trovata (%s)" % [_osz_path.get_file(), err], Palette.ACCENT_DON)
 	_queue_index += 1
 	_next_in_queue()
+
+
+func _on_pack_progress(done: int, total: int) -> void:
+	_current_fraction = float(done) / float(maxi(1, total))
+	_update_progress()
+
+
+func _on_pack_finished(result: Dictionary, path: String) -> void:
+	if Library.pack_import_progress.is_connected(_on_pack_progress):
+		Library.pack_import_progress.disconnect(_on_pack_progress)
+	if bool(result.get("ok", false)):
+		_maps_found += int(result.get("songs", 0))
+		_log_line("✓ %s: %d brani importati" % [path.get_file(), int(result.get("songs", 0))], Palette.ACCENT_KAT)
+		for w in result.get("warnings", []):
+			_log_line("  ! " + str(w), Palette.TEXT_MUTED)
+	else:
+		_log_line("✗ %s: %s" % [path.get_file(), str(result.get("error", "errore"))], Palette.ACCENT_DON)
+	_queue_index += 1
+	_next_in_queue.call_deferred()
 
 
 func _on_skin_progress(done: int, total: int, phase: String) -> void:
