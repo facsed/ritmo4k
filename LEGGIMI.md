@@ -98,3 +98,15 @@ Prima di fare commit, mettete i vostri nomi nel repo:
 - Tasti: 4K D F J K; Tamburo D F J K (bordo, centro, centro, bordo). Esc = pausa / indietro.
 - Mappe: importa file .osz dalla schermata Importa o trascinandoli sulla finestra.
 - Prova dei controlli touch su PC: Impostazioni → Gioco → "usa il mouse come un dito".
+
+## Versione 0.3
+- Calibrazione nuova: Impostazioni → Offset → "Calibrazione guidata" (oppure dall'hub). Tre fasi sul gioco vero:
+  1) tocca a tempo col click a occhi chiusi (offset audio), 2) allinea le note al click con lo slider
+  (offset visivo), 3) verifica con 16 note e salva sul profilo (Altoparlanti, Cuffie, Bluetooth...).
+- Offset su tre livelli: per dispositivo audio, visivo per frequenza dello schermo, per mappa.
+  L'orologio di gioco non anticipa più di qualche millisecondo come nella 0.2.
+- Skin .osk: import in background con barra, molto più fedeli (posizioni, animazioni, stili delle
+  note lunghe, Tamburo completo). La seconda apertura arriva dalla cache.
+- Grafica integrata con shader; Impostazioni → Gioco → Grafica: vsync, limite fps, prestazioni a schermo.
+- Su Windows il profilo audio non distingue cuffie e altoparlanti se il dispositivo d'uscita è "Default":
+  scegli il profilo a mano nella scheda Offset quando cambi uscita.

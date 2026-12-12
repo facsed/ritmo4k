@@ -36,6 +36,8 @@ Specifica completa: `docs/SPEC.md`. Contratti e proprietà dei file: `docs/CONTR
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1
 ```
+Il gate include anche il golden render dei playfield (solo con una finestra disponibile; si salta da solo
+in headless, o con `-NoGolden` / `RITMO_NO_GOLDEN=1`).
 Primo passo in un worktree nuovo: `godot --headless --path . --import` (lo fa già lo script).
 Test unitari: `tests/unit/**/test_*.gd` che estendono `TestCase` (`tests/framework/test_case.gd`).
 Niente sleep a orologio nei test: timestamp sintetici in ms; seed fisso per RANDOM.
