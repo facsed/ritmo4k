@@ -25,6 +25,11 @@ var scroll_multiplier: float = 1.0
 var time_ms: float = 0.0
 var states: PackedByteArray = PackedByteArray()
 var preview_mode: bool = false
+## Anteprima con effetti (autoplay del Song Select): recettori, lampi, combo e giudizi visibili
+## anche in preview_mode. I comandi restano in sola lettura.
+var preview_effects: bool = false
+## Autoplay dell'anteprima: se presente, gli stati degli oggetti si leggono da lui.
+var autoplay: PreviewAutoplayController = null
 ## "4:3" | "16:9" | "full"
 var aspect_lock: String = "16:9"
 var visual_mods: Array[int] = []
@@ -134,7 +139,8 @@ var _top: Node2D
 
 
 func _ready() -> void:
-	_font = get_theme_default_font()
+	# giudizi e contatore della girandola: font dei numeri di gioco (MSDF, cifre tabulari)
+	_font = GameTypography.get_combo_font()
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
@@ -186,7 +192,7 @@ func flash_lane(lane: int) -> void:
 
 ## Effetto di colpo e giudizio; conta i colpi della girandola.
 func on_judged(e: HitEvent) -> void:
-	if preview_mode or beatmap == null:
+	if _quiet() or beatmap == null:
 		return
 	if e.object_index >= 0 and e.object_index < beatmap.hit_objects.size():
 		var o: HitObjectData = beatmap.hit_objects[e.object_index]
@@ -218,6 +224,11 @@ func on_judged(e: HitEvent) -> void:
 			col = Palette.ACCENT_GOLD.lerp(Color.WHITE, 0.2)
 		var origin := Vector2(_rx + dx * _k, _cy)
 		_particles.emit(16 if big else 10, origin, 0.0, TAU, _lane_h * 2.2, 380.0, maxf(4.0, _lane_h * 0.05), col)
+
+
+## Sola lettura senza effetti (anteprima statica).
+func _quiet() -> bool:
+	return preview_mode and not preview_effects
 
 
 func reset_effects() -> void:
@@ -411,7 +422,7 @@ func _draw() -> void:
 		for shape in [SdfBatch.Shape.CIRCLE, SdfBatch.Shape.CAPSULE, SdfBatch.Shape.SWELL, SdfBatch.Shape.RING]:
 			_shapes.add(shape, Vector2(4, 4), Vector2(2, 2), Color(1, 1, 1, 0.0), 0.0)
 	_shapes.commit()
-	if not preview_mode and _particles.alive_count() > 0:
+	if not _quiet() and _particles.alive_count() > 0:
 		_particles.update(dt_ms)
 	_fx.queue_redraw()
 	_top.queue_redraw()
@@ -539,6 +550,9 @@ func _draw_objects() -> void:
 
 
 func _state(i: int) -> int:
+	if autoplay != null:
+		# anteprima: lo stato lo tiene l'autoplay (letto, mai copiato: niente allocazioni)
+		return autoplay.states[i] if i < autoplay.states.size() else Ruleset.ObjectState.PENDING
 	return states[i] if i < states.size() else Ruleset.ObjectState.PENDING
 
 
@@ -629,7 +643,7 @@ func _blit(ci: CanvasItem, e: SkinElement, frame_i: int, dst: Rect2, flip_h: boo
 
 
 func _lane_glow(lane: int, now_usec: int) -> float:
-	if preview_mode:
+	if _quiet():
 		return 0.0
 	var v: float = 0.0
 	if lane < pressed.size() and pressed[lane]:
@@ -644,7 +658,7 @@ func _lane_glow(lane: int, now_usec: int) -> float:
 # ------------------------------------------------------------------ effetti additivi
 
 func _draw_fx() -> void:
-	if size.x < 4.0 or preview_mode:
+	if size.x < 4.0 or _quiet():
 		return
 	var now_usec: int = Time.get_ticks_usec()
 	var dot: Texture2D = ManiaPlayfield._dot()
@@ -718,7 +732,7 @@ func _draw_top() -> void:
 	if _skinned:
 		_draw_swell_skinned()
 	_draw_swell_count()
-	if not preview_mode:
+	if not _quiet():
 		_draw_labels(now_usec)
 
 
@@ -734,7 +748,7 @@ func _draw_drum_builtin(now_usec: int) -> void:
 
 ## Anelli dei colpi (skin integrata): forme SDF che si allargano e sfumano.
 func _draw_hit_rings(now_usec: int) -> void:
-	if preview_mode:
+	if _quiet():
 		return
 	for i in EFFECTS:
 		if _fx_usec[i] == 0:

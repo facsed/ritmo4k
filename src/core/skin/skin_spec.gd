@@ -43,6 +43,12 @@ var mania: ManiaSkinSpec = ManiaSkinSpec.new()
 var taiko: TaikoSkinSpec = TaikoSkinSpec.new()
 ## Valori grezzi letti da SkinIni.parse.
 var raw: Dictionary = {}
+## [Fonts]: prefisso dei file delle cifre (es. "score" -> score-0.png ... score-9.png) e
+## sovrapposizione tra cifre adiacenti in pixel SD (positiva = più strette).
+var combo_prefix: String = "score"
+var combo_overlap: float = 0.0
+var score_prefix: String = "score"
+var score_overlap: float = 0.0
 
 
 ## Specifica dal testo di skin.ini. has_ini = false se il file non esiste (allora vale "latest").
@@ -73,6 +79,15 @@ static func from_raw(p_raw: Dictionary, p_has_ini: bool = true) -> SkinSpec:
 			s.combo_colours.append(SkinIni.parse_colour(v, Color.WHITE))
 	s.mania = ManiaSkinSpec.from_section(p_raw.get("Mania4", {}), s.version)
 	s.taiko = TaikoSkinSpec.from_version(s.version)
+	var fonts: Dictionary = p_raw.get("Fonts", {})
+	var cp: String = SkinIni.value(fonts, "ComboPrefix").strip_edges().replace("\\", "/")
+	var sp: String = SkinIni.value(fonts, "ScorePrefix").strip_edges().replace("\\", "/")
+	if cp != "":
+		s.combo_prefix = cp
+	if sp != "":
+		s.score_prefix = sp
+	s.combo_overlap = SkinIni.value(fonts, "ComboOverlap").to_float()
+	s.score_overlap = SkinIni.value(fonts, "ScoreOverlap").to_float()
 	return s
 
 
@@ -102,6 +117,17 @@ func element_defs() -> Array[SkinElementDef]:
 	var out: Array[SkinElementDef] = []
 	out.append_array(mania_element_defs())
 	out.append_array(taiko_element_defs())
+	out.append_array(digit_element_defs())
+	return out
+
+
+## Cifre bitmap della combo e del punteggio ([Fonts] ComboPrefix/ScorePrefix): combo_d0..9 e
+## score_d0..9. L'HUD le usa solo se ci sono tutte e dieci (altrimenti GameTypography).
+func digit_element_defs() -> Array[SkinElementDef]:
+	var out: Array[SkinElementDef] = []
+	for d in 10:
+		out.append(SkinElementDef.make("combo_d%d" % d, "mania", ["%s-%d" % [combo_prefix, d]]))
+		out.append(SkinElementDef.make("score_d%d" % d, "mania", ["%s-%d" % [score_prefix, d]]))
 	return out
 
 
