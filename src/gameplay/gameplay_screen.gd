@@ -11,6 +11,7 @@
 ##   --layout=portrait|landscape   --taiko-layout=KDDK|DDKK|KKDD|DRUM   --aspect=4:3|16:9|full
 ##   --mouse-touch   --safe=sx,su,dx,giu   --rate=1.25   --skin=<cartella skin>
 ##   --foto=<file.png> --foto-ms=<tempo canzone>   --pausa-ms=<tempo>   (screenshot e uscita)
+##   --perf | --perf-log (overlay prestazioni)   --vsync=mailbox|on|off   --max-fps=<n>
 extends Control
 
 enum PlayState { EMPTY, PLAYING, PAUSED, COUNTDOWN, FAILED, DONE }
@@ -58,6 +59,12 @@ var _last_ms: float = 0.0
 var _loop_a: float = -1.0
 var _loop_b: float = -1.0
 var _orientation_set: bool = false
+var _frame_policy := FrameRatePolicy.new()
+var _perf: PerfOverlay
+var _beats := BeatTracker.new()
+var _kiai_amount: float = 0.0
+const BEAT_PULSE := &"beat_pulse"
+const KIAI_AMOUNT := &"kiai_amount"
 
 # debug da riga di comando
 var _args: Dictionary = {}
@@ -88,14 +95,25 @@ func _ready() -> void:
 	if _args.has("skin"):
 		_skin = SkinLoader.load_skin_dir(str(_args["skin"]))
 	_skin.ln_visual_cut_ms = Settings.ln_visual_cut_ms
+	_frame_policy.apply(_args)  # vsync e limite FPS (PC), nessun limite su Android
 	_set_orientation()
 	_build_nodes(raw)
 	get_viewport().size_changed.connect(_layout)
 	_layout.call_deferred()
+	_perf = PerfOverlay.attach_if_requested(self, "Tamburo" if _is_taiko else "4K")  # --perf / --perf-log
+	if _args.has("perf-solo-campo"):
+		# misure: solo il campo di gioco (niente HUD, barra degli errori, pulsante, sfondo)
+		for n in [_hud, _error_bar, _pause_button, _bg, _dim]:
+			if n != null:
+				(n as CanvasItem).visible = false
 	_start_play()
 
 
 func _exit_tree() -> void:
+	_frame_policy.restore()
+	# l'anteprima del Song Select usa gli stessi shader: niente battito "congelato" dalla partita
+	RenderingServer.global_shader_parameter_set(BEAT_PULSE, 0.0)
+	RenderingServer.global_shader_parameter_set(KIAI_AMOUNT, 0.0)
 	if _orientation_set:
 		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	if _clock != null:
@@ -204,12 +222,14 @@ func _build_nodes(raw: BeatmapData) -> void:
 		_taiko.snap_hit_effects = Settings.taiko_snap_hit_effects
 		_taiko.visual_mods = _visual_mods()
 		add_child(_taiko)
+		_taiko.warm_up()  # shader e materiale additivo pronti prima del primo colpo
 	else:
 		_mania = ManiaPlayfield.new()
 		_mania.skin = _skin
 		_mania.scroll_speed = _settings.scroll_speed
 		_mania.visual_mods = _visual_mods()
 		add_child(_mania)
+		_mania.warm_up()
 
 	_overlay = TouchOverlay.new()
 	_overlay.is_taiko = _is_taiko
@@ -304,7 +324,12 @@ func _layout() -> void:
 		var bottom: float = TouchLayout.mania_lane_bottom(safe, Settings.mania_bottom_margin)
 		_mania.position = Vector2.ZERO
 		_mania.size = Vector2(vs.x, bottom)
-		_mania.columns_override = zones
+		# Colonne = zone touch quando si gioca col tocco (le dita devono cadere sulle colonne) e con
+		# la skin integrata; con una skin importata e la tastiera valgono le colonne della skin
+		# (ColumnWidth/ColumnSpacing), per un aspetto fedele.
+		var touch: bool = _router.mouse_as_touch or DisplayServer.is_touchscreen_available()
+		var no_zones: Array[Rect2] = []
+		_mania.columns_override = zones if (touch or _skin.is_builtin() or _skin.spec == null) else no_zones
 		_overlay.mania_zones = zones
 		var hit_y: float = bottom * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
 		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
@@ -339,6 +364,7 @@ func _start_play() -> void:
 	_health.failed_now.connect(_on_failed)
 	_first_ms = float(_map.first_object_time_ms())
 	_last_ms = float(_map.last_object_end_ms())
+	_beats = BeatTracker.from_beatmap(_map)
 	_frames = _ruleset.autoplay_frames() if _autoplay else []
 	_frame_i = 0
 	_prev_combo = 0
@@ -363,7 +389,29 @@ func _start_play() -> void:
 	_update_pause_values()
 
 
-func _process(_delta: float) -> void:
+## Pratica: nuovo giro del loop A–B. Il tratto è già ritagliato: invece di ricreare ruleset e
+## playfield (che ricalcolerebbe tutte le posizioni) si riporta il ruleset all'inizio con
+## on_seek() e si azzerano solo punteggio, salute ed effetti.
+func _restart_loop() -> void:
+	_ruleset.on_seek(_loop_a)
+	var judgeable: int = _ruleset.judgeable_count()
+	_score = ScoreProcessor.create(_map, _settings, judgeable)
+	_health = HealthProcessor.create(_map, _settings, judgeable)
+	_health.failed_now.connect(_on_failed)
+	_frame_i = 0
+	_prev_combo = 0
+	_pressed.fill(false)
+	_error_bar.clear()
+	if _is_taiko:
+		_taiko.reset_effects()
+	else:
+		_mania.reset_effects()
+	_router.release_all()
+	_state = PlayState.PLAYING
+	_clock.start(_loop_a, true)
+
+
+func _process(delta: float) -> void:
 	if _state == PlayState.EMPTY or _clock == null:
 		return
 	if _state == PlayState.COUNTDOWN:
@@ -384,9 +432,22 @@ func _process(_delta: float) -> void:
 			holding = (_ruleset as ManiaRuleset).holding_count()
 		_health.update(t, holding)
 	_draw_frame(t)
+	_update_shader_globals(_clock.visual_time_at(t), delta)
 	if _state == PlayState.PLAYING:
 		_check_end(t)
 	_debug_capture(t)
+
+
+## Parametri globali degli shader (project.godot, [shader_globals]): battito e Kiai della mappa.
+## Li leggono le forme SDF (bagliori che pulsano a tempo, più intensi nel Kiai). Il Kiai entra ed
+## esce con una rampa di ~0,25 s per non "scattare".
+func _update_shader_globals(vt: float, delta: float) -> void:
+	var paused: bool = _state != PlayState.PLAYING
+	var pulse: float = 0.0 if paused else _beats.pulse(vt)
+	var target: float = 1.0 if _beats.is_kiai(vt) else 0.0
+	_kiai_amount = move_toward(_kiai_amount, target, delta * 4.0)
+	RenderingServer.global_shader_parameter_set(BEAT_PULSE, pulse)
+	RenderingServer.global_shader_parameter_set(KIAI_AMOUNT, _kiai_amount)
 
 
 func _draw_frame(t: float) -> void:
@@ -427,7 +488,7 @@ func _run_autoplay(t: float) -> void:
 func _check_end(t: float) -> void:
 	if _settings.practice:
 		if t > _loop_b + LOOP_TAIL_MS * _rate:
-			_start_play()  # loop: si riparte da A
+			_restart_loop()  # loop: si riparte da A
 		return
 	if _ruleset.is_finished() and t > _last_ms + END_DELAY_MS * _rate:
 		_finish()

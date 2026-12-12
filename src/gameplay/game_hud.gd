@@ -80,7 +80,12 @@ func _draw() -> void:
 	elif _hp < 0.25:
 		fill_c = Palette.ACCENT_DON
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(_hp, 0.0, 1.0), bar.size.y)), fill_c)
-	draw_rect(bar, Palette.BORDER, false, 1.0)
+	# bordo con quattro rettangoli pieni invece di draw_rect(filled=false), che è una linea
+	# spezzata: così tutti i rettangoli dell'HUD restano nello stesso batch
+	draw_rect(Rect2(bar.position.x, bar.position.y, bar.size.x, 1.0), Palette.BORDER)
+	draw_rect(Rect2(bar.position.x, bar.end.y - 1.0, bar.size.x, 1.0), Palette.BORDER)
+	draw_rect(Rect2(bar.position.x, bar.position.y, 1.0, bar.size.y), Palette.BORDER)
+	draw_rect(Rect2(bar.end.x - 1.0, bar.position.y, 1.0, bar.size.y), Palette.BORDER)
 	if is_taiko:
 		# tacca della norma al 50%: netta e dorata
 		var nx: float = bar.position.x + bar.size.x * 0.5

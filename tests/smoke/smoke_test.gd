@@ -42,6 +42,8 @@ class FakeClock extends SongClock:
 
 
 var _failures: int = 0
+var _expect_skinned: bool = false
+const RenderFixtures := preload("res://tests/unit/render/render_skin_fixtures.gd")
 
 
 func _ready() -> void:
@@ -186,6 +188,33 @@ func _phase_flow() -> void:
 	Settings.song_filter_mode = -1
 	for info in infos:
 		await _play_one(info)
+	await _phase_skin(infos)
+
+
+## Partite in automatico con una skin importata completa (sintetica, generata dal test):
+## rendering dall'atlas in 4K e Tamburo, animazioni, giudizi e corpi LN della skin.
+func _phase_skin(infos: Array[BeatmapInfo]) -> void:
+	print("- partite con skin importata (sintetica)")
+	var skin: SkinConfig = SkinLoader.load_skin_dir(RenderFixtures.render_complete())
+	if skin == null or skin.spec == null or skin.pages.is_empty():
+		_fail("skin sintetica non caricata")
+		return
+	var picked: Array[BeatmapInfo] = []
+	var seen_taiko: bool = false
+	var seen_mania: bool = false
+	for info in infos:
+		var taiko: bool = info.mode == BeatmapData.Mode.TAIKO
+		if (taiko and not seen_taiko) or (not taiko and not seen_mania):
+			picked.append(info)
+			seen_taiko = seen_taiko or taiko
+			seen_mania = seen_mania or not taiko
+	var old_skin: SkinConfig = Game.skin
+	Game.skin = skin
+	_expect_skinned = true
+	for info in picked:
+		await _play_one(info)
+	_expect_skinned = false
+	Game.skin = old_skin
 
 
 func _play_one(info: BeatmapInfo) -> void:
@@ -224,6 +253,11 @@ func _play_one(info: BeatmapInfo) -> void:
 	(gp.get("_router") as TouchInputRouter).set("_clock", fake)
 
 	var taiko: TaikoPlayfield = gp.get("_taiko")
+	if _expect_skinned:
+		var field: Node = taiko if taiko != null else gp.get("_mania")
+		await get_tree().process_frame
+		if field == null or not bool(field.get("_skinned")):
+			_fail(name + ": la skin sintetica non è usata dal campo di gioco")
 	var swell_seen: int = 0
 	var swells: int = 0
 	if taiko != null:

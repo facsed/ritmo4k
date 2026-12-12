@@ -1,14 +1,31 @@
 ## Campo di gioco 4K, disegnato dentro il proprio rettangolo (Control).
 ## Usato sia in partita sia, in sola lettura, nell'anteprima del Song Select (preview_mode).
-## Interfaccia CONGELATA, proprietario: Agent B.
+## Interfaccia pubblica CONGELATA (beatmap, skin, set_beatmap, set_time, preview_mode, states,
+## pressed, on_judged, columns_override, ...): le aggiunte sono tutte compatibili.
 ##
-## Come funziona il disegno:
-## - tutto in _draw() (batching del renderer 2D), nessun nodo per nota, nessun array creato per frame;
-## - posizione verticale = distanza "integrata" con gli SV (ScrollMapper) tra la nota e adesso,
-##   divisa per la finestra visibile (tempo a schermo × rate: la velocità resta costante in tempo reale);
-## - le note sono ordinate per tempo e la posizione cresce col tempo, quindi si parte da _first
-##   (primo oggetto che può essere ancora visibile) e ci si ferma alla prima nota oltre la cima;
-## - effetti di colpo e popup di giudizio: piccoli "pool" fissi (array per colonna), niente allocazioni.
+## DUE MODI DI DISEGNO
+## 1. Skin importata (skin.spec e skin.manifest presenti): geometria da ManiaLayout (colonne, quote,
+##    stage, luci, hint, tasti, giudizi), immagini disegnate con draw_texture_rect_region
+##    direttamente sulle PAGINE dell'atlas (niente AtlasTexture per frame), fotogrammi animati
+##    dagli SkinElement. Gli elementi che la skin non fornisce si disegnano in modo procedurale.
+## 2. Skin integrata (procedurale, grafica originale): note, corpi e recettori sono forme SDF di
+##    uno shader (SdfBatch, una sola draw call per tutte le forme), effetti additivi e scintille.
+##
+## STRATI (nodi figli creati da codice, disegnati in quest'ordine sopra il Control):
+##   questo nodo  sfondo, colonne, barline, stage, tasti, note con texture (normale)
+##   _shapes      forme SDF procedurali (MultiMesh, 1 draw call)
+##   _fx          luci, lampi, burst, scintille con CanvasItemMaterial ADDITIVO
+##   _top         coperture delle mod, giudizio e combo
+## Dentro ogni strato le chiamate sono raggruppate per texture (prima i rettangoli pieni, poi le
+## immagini della pagina atlas): il renderer 2D di Godot unisce in un'unica draw call i comandi
+## consecutivi con la stessa texture e lo stesso materiale.
+##
+## FINESTRA ATTIVA: le posizioni integrate (ScrollMapper) di teste e code sono precalcolate e
+## crescenti; gli oggetti da considerare si trovano con due ricerche binarie
+## (PlayfieldMath.visible_range) senza cursori che avanzano: un salto indietro (seek, loop A–B)
+## non richiede di "riposizionare" niente.
+## Nessuna allocazione nei percorsi del frame: geometria e chiavi si preparano quando cambiano
+## skin, dimensione o colonne.
 class_name ManiaPlayfield
 extends Control
 
@@ -36,57 +53,139 @@ var combo: int = 0
 var columns_override: Array[Rect2] = []
 ## Mostra il numero della combo nello stage.
 var show_combo: bool = true
+## Scintille sui colpi nella skin integrata.
+var particles_enabled: bool = true
 
 const KEYS := 4
-# chiavi delle texture precalcolate (niente stringhe create durante il disegno)
-const NOTE_KEY: Array[String] = ["note0", "note1", "note2", "note3"]
-const HEAD_KEY: Array[String] = ["noteH0", "noteH1", "noteH2", "noteH3"]
-const BODY_KEY: Array[String] = ["noteL0", "noteL1", "noteL2", "noteL3"]
-const TAIL_KEY: Array[String] = ["noteT0", "noteT1", "noteT2", "noteT3"]
-const KEY_KEY: Array[String] = ["key0", "key1", "key2", "key3"]
-const KEYD_KEY: Array[String] = ["keyD0", "keyD1", "keyD2", "keyD3"]
 const FADE_LEN := 0.08            # sfumatura delle coperture, frazione dell'altezza
-const FLASH_USEC := 160000        # durata del bagliore di colpo
+const FLASH_USEC := 160000        # durata del lampo procedurale
 const POPUP_USEC := 450000        # durata del popup di giudizio
+const BURST_MAX_USEC := 600000    # limite per le animazioni "una volta" (lightingN)
+const NOTE_ALPHA_MISSED := 0.35
 
+# --- mappa precalcolata ---
 var _mapper: ScrollMapper
 var _mapper_constant: bool = false
 var _head_pos := PackedFloat64Array()
 var _tail_pos := PackedFloat64Array()
+var _tail_max := PackedFloat64Array()   # massimo progressivo delle code (finestra attiva)
 var _bar_pos := PackedFloat64Array()
-var _first: int = 0
-var _first_bar: int = 0
-var _last_time: float = -INF
 var _last_cut: float = -1.0
 
-# geometria del frame (riusata, niente allocazioni)
+# --- geometria (ricalcolata solo quando cambia qualcosa) ---
+var _geom_skin: SkinConfig = null
+var _geom_size := Vector2.ZERO
+var _geom_override := PackedFloat32Array()
+var _geom_preview: bool = false
+var _skinned: bool = false
+var _L: ManiaLayout = null
+var _pages: Array[Texture2D] = []
+var _dx: float = 0.0                    # spostamento del layout della skin verso le colonne imposte
 var _col_x := PackedFloat32Array([0, 0, 0, 0])
 var _col_w := PackedFloat32Array([0, 0, 0, 0])
 var _stage_x: float = 0.0
 var _stage_w: float = 0.0
-var _hit_y: float = 0.0
-var _note_h: float = 10.0
+var _line_y: float = 0.0                # quota della linea di giudizio (già specchiata se capovolto)
+var _travel: float = 1.0                # pixel percorsi da una nota nel tempo a schermo
+var _upscroll: bool = false
+var _note_h: float = 10.0               # altezza nota procedurale
 var _window: float = 500.0
 var _pos_now: float = 0.0
+var _combo_y: float = 0.0
+var _score_y: float = 0.0
+var _colours: Array[Color] = [Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE]
 
-# effetti (pool fisso per colonna) e popup del giudizio
+# elementi della skin per colonna (null = procedurale)
+var _el_note: Array[SkinElement] = [null, null, null, null]
+var _el_head: Array[SkinElement] = [null, null, null, null]
+var _el_body: Array[SkinElement] = [null, null, null, null]
+var _el_tail: Array[SkinElement] = [null, null, null, null]
+var _el_key: Array[SkinElement] = [null, null, null, null]
+var _el_keyd: Array[SkinElement] = [null, null, null, null]
+var _skin_note_h := PackedFloat32Array([0, 0, 0, 0])
+var _skin_head_h := PackedFloat32Array([0, 0, 0, 0])
+var _skin_tail_h := PackedFloat32Array([0, 0, 0, 0])
+var _body_style := PackedInt32Array([0, 0, 0, 0])
+var _flip_note := PackedByteArray([0, 0, 0, 0])
+var _flip_head := PackedByteArray([0, 0, 0, 0])
+var _flip_body := PackedByteArray([0, 0, 0, 0])
+var _key_rect: Array[Rect2] = [Rect2(), Rect2(), Rect2(), Rect2()]
+var _keyd_rect: Array[Rect2] = [Rect2(), Rect2(), Rect2(), Rect2()]
+var _key_flip := PackedByteArray([0, 0, 0, 0])
+var _keyd_flip := PackedByteArray([0, 0, 0, 0])
+# elementi statici del layout divisi per passata (indici in _L.items)
+var _items_rect := PackedInt32Array()      # rettangoli pieni sotto tutto (sfondi e linee)
+var _items_tex := PackedInt32Array()       # immagini sotto le note (stage, hint, luci)
+var _items_line := PackedInt32Array()      # linea di giudizio procedurale
+var _item_el: Array[SkinElement] = []
+var _lighting_n: Array[int] = [-1, -1, -1, -1]
+var _lighting_l: Array[int] = [-1, -1, -1, -1]
+var _judge_item: Dictionary = {}           # Judgement.Type -> indice in _L.items
+var _el_lighting_n: SkinElement
+var _el_lighting_l: SkinElement
+var _el_stage_light: SkinElement
+var _barline_colour := Color.WHITE
+var _barline_h: float = 1.0
+var _keys_under: bool = false
+
+# --- effetti (pool fissi, niente allocazioni) ---
 var _flash_usec := PackedInt64Array([0, 0, 0, 0])
 var _flash_long := PackedByteArray([0, 0, 0, 0])
+var _hold_usec := PackedInt64Array([0, 0, 0, 0])
+var _press_usec := PackedInt64Array([0, 0, 0, 0])
+var _was_pressed := PackedByteArray([0, 0, 0, 0])
 var _popup_j: int = -1
 var _popup_usec: int = 0
 var _combo_shown: int = -1
 var _combo_text: String = ""
+var _particles := ParticlePool.new(160, 777)
+var _last_usec: int = 0
+var _warm_frames: int = 0
 
-# buffer riusati per i poligoni sfumati
+# buffer riusati
 var _quad := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 var _quad_col := PackedColorArray([Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE])
+var _tiles := PackedFloat32Array()
+var _band := PackedFloat32Array([0, 0])
 var _font: Font
+
+# strati
+var _shapes: SdfBatch
+var _fx: Node2D
+var _top: Node2D
+
+static var _soft_dot: Texture2D = null
 
 
 func _ready() -> void:
 	_font = get_theme_default_font()
 	clip_contents = true
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# le pagine atlas hanno le mipmap: con il filtro "con mipmap" le skin ad alta risoluzione
+	# rimpicciolite restano nitide e senza sfarfallio
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_ensure_layers()
+
+
+func _ensure_layers() -> void:
+	if _shapes != null:
+		return
+	_shapes = SdfBatch.new(384)
+	_shapes.name = "Forme"
+	add_child(_shapes)
+	_fx = Node2D.new()
+	_fx.name = "Effetti"
+	var add_mat := CanvasItemMaterial.new()
+	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_fx.material = add_mat
+	_fx.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_fx.draw.connect(_draw_fx)
+	add_child(_fx)
+	_top = Node2D.new()
+	_top.name = "Sopra"
+	_top.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_top.draw.connect(_draw_top)
+	add_child(_top)
 
 
 func set_beatmap(b: BeatmapData) -> void:
@@ -110,16 +209,29 @@ func on_judged(e: HitEvent) -> void:
 	if e.judgement != Judgement.Type.MISS and e.lane >= 0 and e.lane < KEYS:
 		_flash_usec[e.lane] = now
 		var o: HitObjectData = beatmap.hit_objects[e.object_index] if beatmap != null and e.object_index >= 0 and e.object_index < beatmap.hit_objects.size() else null
-		_flash_long[e.lane] = 1 if (o != null and o.kind == HitObjectData.Kind.HOLD and not e.is_tail) else 0
+		var long_head: bool = o != null and o.kind == HitObjectData.Kind.HOLD and not e.is_tail
+		_flash_long[e.lane] = 1 if long_head else 0
+		if long_head:
+			_hold_usec[e.lane] = now
+		if particles_enabled and not _skinned:
+			_emit_sparks(e.lane, e.judgement)
 
 
-## Ricomincia (practice, riprova): azzera effetti e puntatori.
+## Ricomincia (pratica, riprova): azzera gli effetti. Le finestre attive non hanno stato.
 func reset_effects() -> void:
 	_flash_usec.fill(0)
+	_flash_long.fill(0)
 	_popup_j = -1
-	_first = 0
-	_first_bar = 0
-	_last_time = -INF
+	_particles.clear()
+
+
+## Prepara shader e materiali prima della partita: per qualche frame disegna (invisibili) una
+## forma di ogni tipo e un effetto additivo, così la compilazione delle pipeline non capita al
+## primo colpo. Con il renderer Mobile di Godot 4.8 le "ubershader" riducono già il problema;
+## il riscaldamento elimina anche il primo caricamento delle texture degli effetti.
+func warm_up() -> void:
+	_warm_frames = 3
+	queue_redraw()
 
 
 # ------------------------------------------------------------------ preparazione
@@ -132,11 +244,9 @@ func _skin() -> SkinConfig:
 
 ## Precalcola le posizioni integrate di teste, code e barline (una volta per mappa).
 func _rebuild() -> void:
-	_first = 0
-	_first_bar = 0
-	_last_time = -INF
 	_head_pos.resize(0)
 	_tail_pos.resize(0)
+	_tail_max.resize(0)
 	_bar_pos.resize(0)
 	if beatmap == null:
 		_mapper = null
@@ -156,27 +266,64 @@ func _rebuild() -> void:
 			_tail_pos[i] = _mapper.position_at(end_t)
 		else:
 			_tail_pos[i] = _head_pos[i]
+	_tail_max = PlayfieldMath.prefix_max(_tail_pos)
 	var bars: PackedFloat64Array = ScrollMapper.barline_times(beatmap, beatmap.last_object_end_ms() + 2000.0)
 	_bar_pos.resize(bars.size())
 	for i in bars.size():
 		_bar_pos[i] = _mapper.position_at(bars[i])
 
 
-func _layout() -> void:
-	var s: SkinConfig = _skin()
-	var k: float = size.y / 480.0
+## True se skin, dimensione, colonne imposte o modalità sono cambiate dall'ultima geometria.
+func _geometry_changed(s: SkinConfig) -> bool:
+	if s != _geom_skin or size != _geom_size or preview_mode != _geom_preview:
+		return true
+	if columns_override.size() * 2 != _geom_override.size():
+		return true
+	for c in columns_override.size():
+		if columns_override[c].position.x != _geom_override[c * 2] or columns_override[c].size.x != _geom_override[c * 2 + 1]:
+			return true
+	return false
+
+
+func _update_geometry(s: SkinConfig) -> void:
+	_geom_skin = s
+	_geom_size = size
+	_geom_preview = preview_mode
+	_geom_override.resize(columns_override.size() * 2)
+	for c in columns_override.size():
+		_geom_override[c * 2] = columns_override[c].position.x
+		_geom_override[c * 2 + 1] = columns_override[c].size.x
+	_skinned = s.spec != null and s.manifest != null and not s.pages.is_empty()
+	if _skinned:
+		_layout_skin(s)
+	else:
+		_layout_builtin(s)
+	_stage_x = _col_x[0]
+	_stage_w = _col_x[KEYS - 1] + _col_w[KEYS - 1] - _stage_x
+
+
+## Colonne imposte (touch) o, in anteprima, colonne che riempiono il rettangolo. false = nessuna.
+func _forced_columns() -> bool:
 	if columns_override.size() >= KEYS:
 		for c in KEYS:
 			_col_x[c] = columns_override[c].position.x
 			_col_w[c] = columns_override[c].size.x
-	elif preview_mode:
-		# anteprima: lo stage riempie il rettangolo (senza diventare troppo largo)
+		return true
+	if preview_mode:
 		var w: float = minf(size.x / KEYS, size.y * 0.22)
 		var x0: float = (size.x - w * KEYS) * 0.5
 		for c in KEYS:
 			_col_x[c] = x0 + c * w
 			_col_w[c] = w
-	else:
+		return true
+	return false
+
+
+func _layout_builtin(s: SkinConfig) -> void:
+	_L = null
+	_pages.clear()
+	var k: float = size.y / 480.0
+	if not _forced_columns():
 		var total: float = 0.0
 		for c in KEYS:
 			_col_w[c] = s.column_width[c] * k * 1.5
@@ -185,18 +332,133 @@ func _layout() -> void:
 		for c in KEYS:
 			_col_x[c] = x
 			x += _col_w[c] + (s.column_spacing[c] * k if c < KEYS - 1 else 0.0)
-	_stage_x = _col_x[0]
-	_stage_w = _col_x[KEYS - 1] + _col_w[KEYS - 1] - _stage_x
-	var travel: float = clampf(s.hit_position, 240.0, 480.0) / 480.0
-	_hit_y = size.y * travel
+	_upscroll = s.upside_down
+	_travel = size.y * clampf(s.hit_position, 240.0, 480.0) / 480.0
+	_line_y = size.y - _travel if _upscroll else _travel
 	_note_h = clampf(_col_w[0] * 0.3, 6.0, 42.0)
-	_window = ScrollMapper.mania_time_on_screen(scroll_speed, s.hit_position) * maxf(0.05, rate)
+	_combo_y = s.combo_position * k
+	_score_y = s.score_position * k
+	for c in KEYS:
+		_colours[c] = s.column_colours[c] if c < s.column_colours.size() else Palette.ACCENT_MANIA
+	_keys_under = true
 
 
-## y sullo schermo per una posizione integrata p (con UpsideDown capovolge).
+func _layout_skin(s: SkinConfig) -> void:
+	var m: ManiaSkinSpec = s.spec.mania
+	_pages = s.pages
+	var sizes: Dictionary = _full_sizes(s)
+	var forced: bool = _forced_columns()
+	var width_scale: float = 1.0
+	if forced:
+		# stesse quote verticali della skin, colonne larghe quanto quelle imposte (touch)
+		var skin_total: float = 0.0
+		for c in KEYS:
+			skin_total += m.column_width[c] + (m.column_spacing[c] if c < KEYS - 1 else 0.0)
+		var forced_total: float = _col_x[KEYS - 1] + _col_w[KEYS - 1] - _col_x[0]
+		width_scale = forced_total / maxf(1.0, skin_total * size.y / ManiaLayout.REFERENCE_HEIGHT)
+	_L = ManiaLayout.compute(s.spec, size, sizes, true, width_scale)
+	_dx = 0.0
+	if forced:
+		_dx = _col_x[0] - _L.col_x[0]
+	else:
+		for c in KEYS:
+			_col_x[c] = _L.col_x[c]
+			_col_w[c] = _L.col_w[c]
+	_upscroll = _L.upscroll
+	_line_y = _L.hit_y
+	_travel = m.hit_position * _L.px_per_unit
+	_combo_y = _L.combo_y
+	_score_y = _L.score_y
+	_note_h = clampf(_col_w[0] * 0.3, 6.0, 42.0)
+	_keys_under = m.keys_under_notes
+	_barline_colour = m.colour_barline
+	_barline_h = maxf(1.0, m.barline_height * _L.px_per_unit)
+	for c in KEYS:
+		_colours[c] = s.column_colours[c] if c < s.column_colours.size() else Palette.ACCENT_MANIA
+		_el_note[c] = s.element("note%d" % c)
+		var head_key: String = _L.resolve(["noteH%d" % c, "note%d" % c])
+		var tail_key: String = _L.resolve(["noteT%d" % c, "noteH%d" % c, "note%d" % c])
+		_el_head[c] = s.element(head_key) if head_key != "" else null
+		_el_tail[c] = s.element(tail_key) if tail_key != "" else null
+		_el_body[c] = s.element("noteL%d" % c)
+		_skin_note_h[c] = _L.note_height(c, "note%d" % c)
+		_skin_head_h[c] = _L.note_height(c, head_key) if head_key != "" else 0.0
+		_skin_tail_h[c] = _L.note_height(c, tail_key) if tail_key != "" else 0.0
+		_body_style[c] = _L.body_style(c)
+		_flip_note[c] = 1 if _upscroll and m.note_flip_column[c] else 0
+		_flip_head[c] = 1 if _upscroll and m.note_flip_head[c] else 0
+		_flip_body[c] = 1 if _upscroll and m.note_flip_body[c] else 0
+		var ki: SkinDrawItem = _L.key_item(c, false)
+		var kd: SkinDrawItem = _L.key_item(c, true)
+		_el_key[c] = s.element(ki.key) if ki.key != "" else null
+		_el_keyd[c] = s.element(kd.key) if kd.key != "" else null
+		_key_rect[c] = _shift(ki.rect)
+		_keyd_rect[c] = _shift(kd.rect)
+		_key_flip[c] = 1 if ki.flip_v else 0
+		_keyd_flip[c] = 1 if kd.flip_v else 0
+	_el_lighting_n = s.element("lighting_n")
+	_el_lighting_l = s.element("lighting_l")
+	_el_stage_light = s.element("stage_light")
+	# passate degli elementi statici
+	_items_rect.resize(0)
+	_items_tex.resize(0)
+	_items_line.resize(0)
+	_item_el.resize(_L.items.size())
+	_judge_item.clear()
+	for c in KEYS:
+		_lighting_n[c] = -1
+		_lighting_l[c] = -1
+	for i in _L.items.size():
+		var it: SkinDrawItem = _L.items[i]
+		_item_el[i] = s.element(it.key) if it.key != "" else null
+		match it.id:
+			"column_bg", "column_line":
+				_items_rect.append(i)
+			"stage_left", "stage_right", "stage_bottom", "stage_hint", "stage_light":
+				_items_tex.append(i)
+			"judgement_line":
+				_items_line.append(i)
+			"lighting_n":
+				_lighting_n[it.column] = i
+			"lighting_l":
+				_lighting_l[it.column] = i
+			"judgement":
+				# senza immagine (key "") il giudizio si scrive come testo alla stessa quota
+				if it.key != "":
+					_judge_item[_judgement_for_key(it.key)] = i
+
+
+## Dimensioni SD degli elementi per il layout: per i corpi Percy si usa l'immagine INTERA
+## (con la fascia trasparente tolta), così altezze e ripetizioni sono quelle della skin originale.
+func _full_sizes(s: SkinConfig) -> Dictionary:
+	var out: Dictionary = s.manifest.sd_sizes()
+	for k in s.manifest.elements:
+		var e: SkinElement = s.manifest.elements[k]
+		var f: SkinFrame = e.first_frame()
+		if f != null and not f.percy.is_empty():
+			out[k] = PlayfieldMath.full_size(f)
+	return out
+
+
+func _judgement_for_key(key: String) -> int:
+	match key:
+		"hit300g": return Judgement.Type.PERFECT
+		"hit300": return Judgement.Type.GREAT
+		"hit200": return Judgement.Type.GOOD
+		"hit100": return Judgement.Type.OK
+		"hit50": return Judgement.Type.MEH
+		"hit0": return Judgement.Type.MISS
+	return -1
+
+
+func _shift(r: Rect2) -> Rect2:
+	return Rect2(r.position.x + _dx, r.position.y, r.size.x, r.size.y)
+
+
+## y sullo schermo per una posizione integrata p.
 func _y(p: float) -> float:
-	var y: float = _hit_y - (p - _pos_now) / _window * _hit_y
-	return size.y - y if _skin().upside_down else y
+	var dist: float = (p - _pos_now) / _window * _travel
+	return _line_y + dist if _upscroll else _line_y - dist
 
 
 # ------------------------------------------------------------------ disegno
@@ -204,320 +466,537 @@ func _y(p: float) -> float:
 func _draw() -> void:
 	if size.x < 4.0 or size.y < 4.0:
 		return
+	_ensure_layers()
 	var s: SkinConfig = _skin()
 	if beatmap != null and (_mapper == null or _mapper_constant != (ModId.Id.CONSTANT_SPEED in visual_mods) or _last_cut != s.ln_visual_cut_ms):
 		_rebuild()
-	_layout()
+	if _geometry_changed(s):
+		_update_geometry(s)
+	var hp: float = s.spec.mania.hit_position if _skinned else s.hit_position
+	_window = ScrollMapper.mania_time_on_screen(scroll_speed, hp) * maxf(0.05, rate)
 	_pos_now = _mapper.position_at(time_ms) if _mapper != null else time_ms
-	if time_ms < _last_time - 1.0:
-		_first = 0  # tempo tornato indietro (seek, loop A–B)
-		_first_bar = 0
-	_last_time = time_ms
 	var now_usec: int = Time.get_ticks_usec()
-
-	_draw_stage(s)
-	if not preview_mode:
-		_draw_lane_lights(s)
-	_draw_barlines()
-	if s.keys_under_notes or s.is_builtin():
-		_draw_keys(s)
-	_draw_notes(s)
-	if s.judgement_line:
-		var y: float = size.y - _hit_y if s.upside_down else _hit_y
-		draw_line(Vector2(_stage_x, y), Vector2(_stage_x + _stage_w, y), Color(Palette.TEXT_PRIMARY, 0.85), 2.0)
-	if not s.keys_under_notes and not s.is_builtin():
-		_draw_keys(s)
-	if not preview_mode:
-		_draw_flashes(s, now_usec)
-	_draw_mod_covers()
-	if not preview_mode:
-		_draw_combo_and_popup(s, now_usec)
-
-
-func _draw_stage(s: SkinConfig) -> void:
-	draw_rect(Rect2(_stage_x, 0, _stage_w, size.y), Color(Palette.BG_CANVAS, 0.9))
-	if s.has_texture("stage_left"):
-		var t: Texture2D = s.texture("stage_left")
-		var w: float = t.get_width() * size.y / maxf(1.0, t.get_height())
-		draw_texture_rect(t, Rect2(_stage_x - w, 0, w, size.y), false)
-	if s.has_texture("stage_right"):
-		var t2: Texture2D = s.texture("stage_right")
-		var w2: float = t2.get_width() * size.y / maxf(1.0, t2.get_height())
-		draw_texture_rect(t2, Rect2(_stage_x + _stage_w, 0, w2, size.y), false)
-	# linee tra le colonne (ColumnLineWidth / ColourColumnLine)
-	var k: float = size.y / 480.0
-	for i in KEYS + 1:
-		var lw: float = s.column_line_width[i] * k if i < s.column_line_width.size() else 0.0
-		if lw <= 0.0:
-			continue
-		var x: float = _col_x[i] if i < KEYS else _col_x[KEYS - 1] + _col_w[KEYS - 1]
-		draw_rect(Rect2(x - lw * 0.5, 0, maxf(1.0, lw), size.y), s.colour_column_line)
+	var dt_ms: float = clampf((now_usec - _last_usec) / 1000.0, 0.0, 100.0) if _last_usec > 0 else 0.0
+	_last_usec = now_usec
+	_track_presses(now_usec)
+	_shapes.begin()
+	_shapes.set_anim_time(time_ms / 1000.0)
+	if _skinned:
+		_draw_skinned(s, now_usec)
+	else:
+		_draw_builtin(s, now_usec)
+	if _warm_frames > 0:
+		_warm_frames -= 1
+		for shape in [SdfBatch.Shape.NOTE, SdfBatch.Shape.BODY, SdfBatch.Shape.RECEPTOR]:
+			_shapes.add(shape, Vector2(4, 4), Vector2(2, 2), Color(1, 1, 1, 0.0), 0.0)
+	_shapes.commit()
+	if not preview_mode and _particles.alive_count() > 0:
+		_particles.update(dt_ms)
+	_fx.queue_redraw()
+	_top.queue_redraw()
 
 
-## Illuminazione delle colonne premute: sfumatura dalla linea di giudizio verso l'alto.
-func _draw_lane_lights(s: SkinConfig) -> void:
+func _track_presses(now_usec: int) -> void:
 	for c in KEYS:
-		if c >= pressed.size() or not pressed[c]:
-			continue
-		var col: Color = _column_colour(s, c)
-		_gradient_rect(Rect2(_col_x[c], _hit_y - size.y * 0.45, _col_w[c], size.y * 0.45),
-				Color(col, 0.0), Color(col, 0.22), s.upside_down)
+		var down: bool = not preview_mode and c < pressed.size() and pressed[c]
+		if down and _was_pressed[c] == 0:
+			_press_usec[c] = now_usec
+		_was_pressed[c] = 1 if down else 0
 
 
-func _draw_barlines() -> void:
-	var top_pos: float = _pos_now + _window * 1.05
-	var bottom_pos: float = _pos_now - _window * (size.y - _hit_y) / maxf(1.0, _hit_y) - 10.0
-	while _first_bar < _bar_pos.size() and _bar_pos[_first_bar] < bottom_pos:
-		_first_bar += 1
-	var c := Color(Palette.TEXT_MUTED, 0.35)
-	for i in range(_first_bar, _bar_pos.size()):
-		if _bar_pos[i] > top_pos:
-			break
-		var y: float = _y(_bar_pos[i])
-		draw_line(Vector2(_stage_x, y), Vector2(_stage_x + _stage_w, y), c, 1.0)
-
-
-func _draw_keys(s: SkinConfig) -> void:
-	var down_y: float = _hit_y
-	for c in KEYS:
-		var is_down: bool = not preview_mode and c < pressed.size() and pressed[c]
-		var key_tex: Texture2D = s.texture(KEYD_KEY[c]) if is_down and s.has_texture(KEYD_KEY[c]) else s.texture(KEY_KEY[c])
-		if key_tex != null:
-			# immagine del tasto: larga come la colonna, dal fondo verso l'alto
-			var h: float = key_tex.get_height() * _col_w[c] / maxf(1.0, key_tex.get_width())
-			var r := Rect2(_col_x[c], size.y - h, _col_w[c], h)
-			if s.upside_down:
-				r.position.y = 0
-			draw_texture_rect(key_tex, r, false)
-			continue
-		# tasto procedurale: zona sotto la linea + recettore arrotondato
-		var col: Color = _column_colour(s, c)
-		var area := Rect2(_col_x[c], down_y, _col_w[c], size.y - down_y)
-		if s.upside_down:
-			area = Rect2(_col_x[c], 0, _col_w[c], size.y - down_y)
-		draw_rect(area, Color(Palette.SURFACE_CARD, 0.95))
-		var ry: float = (size.y - down_y) if s.upside_down else down_y
-		var rec := Rect2(_col_x[c] + 3, ry - _note_h * 0.5, _col_w[c] - 6, _note_h)
-		draw_rect(rec, Color(col, 0.55 if is_down else 0.18))
-		draw_rect(rec, Color(col, 0.9 if is_down else 0.55), false, 2.0)
-
-
-func _draw_notes(s: SkinConfig) -> void:
-	if beatmap == null or _mapper == null:
-		return
-	var objs: Array[HitObjectData] = beatmap.hit_objects
-	var n: int = objs.size()
-	var top_pos: float = _pos_now + _window * 1.1 + _note_h / maxf(1.0, _hit_y) * _window
-	var below: float = _window * (size.y - _hit_y + _note_h) / maxf(1.0, _hit_y)
-	# avanza _first oltre gli oggetti ormai sotto lo schermo (o colpiti)
-	while _first < n and (_tail_pos[_first] < _pos_now - below or _state(_first) == Ruleset.ObjectState.HIT):
-		_first += 1
-	for i in range(_first, n):
-		if _head_pos[i] > top_pos:
-			break
-		var st: int = _state(i)
-		if st == Ruleset.ObjectState.HIT:
-			continue
-		var o: HitObjectData = objs[i]
-		var c: int = clampi(o.column, 0, KEYS - 1)
-		var alpha: float = 0.35 if st == Ruleset.ObjectState.MISSED else 1.0
-		if o.kind == HitObjectData.Kind.HOLD:
-			var head_p: float = _head_pos[i]
-			if st == Ruleset.ObjectState.HOLDING:
-				head_p = maxf(head_p, _pos_now)  # la testa resta sulla linea mentre si tiene
-			if _tail_pos[i] < _pos_now - below:
-				continue
-			_draw_hold(s, c, head_p, _tail_pos[i], alpha)
-		else:
-			if _head_pos[i] < _pos_now - below:
-				continue
-			_draw_note(s, NOTE_KEY[c], c, _y(_head_pos[i]), alpha)
+func _is_down(c: int) -> bool:
+	return _was_pressed[c] == 1
 
 
 func _state(i: int) -> int:
 	return states[i] if i < states.size() else Ruleset.ObjectState.PENDING
 
 
-func _draw_note(s: SkinConfig, key: String, c: int, y: float, alpha: float) -> void:
-	var tex: Texture2D = s.texture(key)
-	if tex == null:
-		tex = s.texture(NOTE_KEY[c])  # testa/coda senza immagine propria: si usa la nota
-	if tex != null:
-		var h: float = tex.get_height() * _col_w[c] / maxf(1.0, tex.get_width())
-		draw_texture_rect(tex, Rect2(_col_x[c], y - h * 0.5, _col_w[c], h), false, Color(1, 1, 1, alpha))
+## Posizioni (integrate) visibili: sopra la cima e sotto la linea fino al bordo opposto.
+func _visible_window() -> Vector2:
+	var margin_px: float = maxf(_note_h, 64.0)
+	var ahead: float = (_travel + margin_px) / maxf(1.0, _travel) * _window
+	var behind: float = (size.y - _travel + margin_px) / maxf(1.0, _travel) * _window
+	return Vector2(_pos_now - behind, _pos_now + ahead)
+
+
+# ------------------------------------------------------------------ skin integrata
+
+func _draw_builtin(s: SkinConfig, now_usec: int) -> void:
+	# 1) rettangoli pieni (una draw call): sfondo, colonne, zona tasti, barline, linea
+	draw_rect(Rect2(_stage_x, 0, _stage_w, size.y), Color(Palette.BG_CANVAS, 0.9))
+	for c in KEYS:
+		draw_rect(Rect2(_col_x[c], 0, _col_w[c], size.y), Color(_colours[c], 0.035 + 0.03 * float(c % 2)))
+	var k: float = size.y / 480.0
+	for i in KEYS + 1:
+		var lw: float = s.column_line_width[i] * k * 0.5 if i < s.column_line_width.size() else 0.0
+		if lw <= 0.0:
+			continue
+		var x: float = _col_x[i] if i < KEYS else _col_x[KEYS - 1] + _col_w[KEYS - 1]
+		draw_rect(Rect2(x - lw * 0.5, 0, maxf(1.0, lw), size.y), Color(s.colour_column_line, s.colour_column_line.a * 0.6))
+	_draw_barlines_rect(Color(Palette.TEXT_MUTED, 0.30), 1.0)
+	var key_area := Rect2(_stage_x, _line_y, _stage_w, size.y - _line_y)
+	if _upscroll:
+		key_area = Rect2(_stage_x, 0, _stage_w, _line_y)
+	draw_rect(key_area, Color(Palette.SURFACE_CARD, 0.92))
+	if s.judgement_line:
+		draw_rect(Rect2(_stage_x, _line_y - 1.0, _stage_w, 2.0), Color(Palette.TEXT_PRIMARY, 0.55))
+	# 2) forme SDF: recettori, poi corpi, poi note (in quest'ordine dentro il MultiMesh)
+	for c in KEYS:
+		var glow: float = 0.0
+		if not preview_mode:
+			if _is_down(c):
+				glow = 0.8
+			var age: int = now_usec - _flash_usec[c]
+			if _flash_usec[c] > 0 and age < FLASH_USEC:
+				glow = maxf(glow, 1.0 - float(age) / FLASH_USEC)
+		var rec := Rect2(_col_x[c] + 4.0, _line_y - _note_h * 0.5, _col_w[c] - 8.0, _note_h)
+		_shapes.add_rect(SdfBatch.Shape.RECEPTOR, rec, _colours[c], glow)
+	if beatmap == null or _mapper == null:
 		return
-	# nota procedurale: barra piena col colore della colonna e riflesso chiaro in alto
-	var col: Color = _column_colour(s, c)
-	var r := Rect2(_col_x[c] + 2, y - _note_h * 0.5, _col_w[c] - 4, _note_h)
-	draw_rect(r, Color(col, alpha))
-	draw_rect(Rect2(r.position.x, r.position.y, r.size.x, maxf(2.0, _note_h * 0.18)), Color(1, 1, 1, 0.55 * alpha))
+	var win: Vector2 = _visible_window()
+	var r: Vector2i = PlayfieldMath.visible_range(_head_pos, _tail_max, win.x, win.y)
+	var objs: Array[HitObjectData] = beatmap.hit_objects
+	# corpi prima delle teste, così una testa non viene mai coperta dal corpo della nota seguente
+	for i in range(r.x, r.y):
+		var o: HitObjectData = objs[i]
+		if o.kind != HitObjectData.Kind.HOLD or _tail_pos[i] < win.x:
+			continue
+		var st: int = _state(i)
+		if st == Ruleset.ObjectState.HIT:
+			continue
+		var c: int = clampi(o.column, 0, KEYS - 1)
+		var a: float = NOTE_ALPHA_MISSED if st == Ruleset.ObjectState.MISSED else 1.0
+		var head_p: float = maxf(_head_pos[i], _pos_now) if st == Ruleset.ObjectState.HOLDING else _head_pos[i]
+		var y_head: float = _y(head_p)
+		var y_tail: float = _y(_tail_pos[i])
+		var inset: float = _col_w[c] * 0.2
+		var top: float = minf(y_head, y_tail)
+		var body := Rect2(_col_x[c] + inset, top, _col_w[c] - inset * 2.0, absf(y_head - y_tail))
+		_shapes.add_rect(SdfBatch.Shape.BODY, body, Color(_colours[c], a), 1.0 if st == Ruleset.ObjectState.HOLDING else 0.0)
+		# coda: barretta sottile
+		var tail := Rect2(_col_x[c] + inset * 0.7, y_tail - _note_h * 0.18, _col_w[c] - inset * 1.4, _note_h * 0.36)
+		_shapes.add_rect(SdfBatch.Shape.NOTE, tail, Color(_colours[c], a * 0.9), 0.0)
+	for i in range(r.x, r.y):
+		var o2: HitObjectData = objs[i]
+		var st2: int = _state(i)
+		if st2 == Ruleset.ObjectState.HIT:
+			continue
+		var head_p2: float = _head_pos[i]
+		if o2.kind == HitObjectData.Kind.HOLD:
+			if _tail_pos[i] < win.x:
+				continue
+			if st2 == Ruleset.ObjectState.HOLDING:
+				head_p2 = maxf(head_p2, _pos_now)
+		elif head_p2 < win.x:
+			continue
+		var c2: int = clampi(o2.column, 0, KEYS - 1)
+		var a2: float = NOTE_ALPHA_MISSED if st2 == Ruleset.ObjectState.MISSED else 1.0
+		var y: float = _y(head_p2)
+		var nr := Rect2(_col_x[c2] + 3.0, y - _note_h * 0.5, _col_w[c2] - 6.0, _note_h)
+		_shapes.add_rect(SdfBatch.Shape.NOTE, nr, Color(_colours[c2], a2), 0.15 if st2 == Ruleset.ObjectState.HOLDING else 0.0)
 
 
-func _draw_hold(s: SkinConfig, c: int, head_p: float, tail_p: float, alpha: float) -> void:
-	var y_head: float = _y(head_p)
-	var y_tail: float = _y(tail_p)
+func _draw_barlines_rect(c: Color, h: float) -> void:
+	if _bar_pos.is_empty():
+		return
+	var win: Vector2 = _visible_window()
+	var i0: int = _bar_pos.bsearch(win.x, true)
+	var i1: int = _bar_pos.bsearch(win.y, false)
+	for i in range(i0, i1):
+		var y: float = _y(_bar_pos[i])
+		draw_rect(Rect2(_stage_x, y - h * 0.5, _stage_w, h), c)
+
+
+func _emit_sparks(lane: int, j: int) -> void:
+	var n: int = 14 if j == Judgement.Type.PERFECT else (10 if j == Judgement.Type.GREAT else 6)
+	var origin := Vector2(_col_x[lane] + _col_w[lane] * 0.5, _line_y)
+	var dir: float = PI * 0.5 if _upscroll else -PI * 0.5
+	var col: Color = _colours[lane].lerp(Color.WHITE, 0.35)
+	if j == Judgement.Type.PERFECT:
+		col = Palette.ACCENT_GOLD.lerp(Color.WHITE, 0.25)
+	_particles.emit(n, origin, dir, 1.7, size.y * 0.9, 420.0, maxf(4.0, _col_w[lane] * 0.09), col)
+
+
+# ------------------------------------------------------------------ skin importata
+
+func _draw_skinned(s: SkinConfig, now_usec: int) -> void:
+	var items: Array[SkinDrawItem] = _L.items
+	# 1) rettangoli pieni (sfondi e linee delle colonne) e barline: stessa texture bianca
+	for idx in _items_rect:
+		var it: SkinDrawItem = items[idx]
+		draw_rect(_shift(it.rect), it.colour)
+	_draw_barlines_rect(_barline_colour, _barline_h)
+	# 2) immagini sotto le note (stage, luci delle colonne, hint): pagina atlas
+	for idx in _items_tex:
+		var it2: SkinDrawItem = items[idx]
+		if it2.id == "stage_light":
+			if not _is_down(it2.column):
+				continue
+			if _item_el[idx] == null:
+				# luce procedurale col colore ColourLight# della skin
+				_band_from_line(self, it2.column, size.y * 0.42, Color(it2.colour, 0.38))
+				continue
+			var elapsed: float = (now_usec - _press_usec[it2.column]) / 1000.0
+			_blit(self, _item_el[idx], PlayfieldMath.frame_at(_item_el[idx], elapsed), _shift(it2.rect), false, it2.flip_v, it2.colour)
+			continue
+		if _item_el[idx] != null:
+			_blit(self, _item_el[idx], PlayfieldMath.frame_at(_item_el[idx], time_ms), _shift(it2.rect), it2.flip_h, it2.flip_v, it2.colour)
+	for idx in _items_line:
+		draw_rect(_shift(items[idx].rect), items[idx].colour)
+	# 3) tasti sotto le note, note, tasti sopra le note
+	if _keys_under:
+		_draw_skin_keys(now_usec)
+	_draw_skin_notes()
+	if not _keys_under:
+		_draw_skin_keys(now_usec)
+
+
+func _draw_skin_keys(now_usec: int) -> void:
+	for c in KEYS:
+		var down: bool = _is_down(c)
+		var e: SkinElement = _el_keyd[c] if down and _el_keyd[c] != null else _el_key[c]
+		var r: Rect2 = _keyd_rect[c] if down and _el_keyd[c] != null else _key_rect[c]
+		var flip: bool = (_keyd_flip[c] if down and _el_keyd[c] != null else _key_flip[c]) == 1
+		# il layout misura il tasto sulla larghezza della colonna della skin: lo allineiamo alla colonna vera
+		r = Rect2(_col_x[c], r.position.y, _col_w[c], r.size.y)
+		if e != null:
+			var elapsed: float = (now_usec - _press_usec[c]) / 1000.0 if down else time_ms
+			_blit(self, e, PlayfieldMath.frame_at(e, elapsed), r, false, flip, Color.WHITE)
+		else:
+			var area := Rect2(_col_x[c], _line_y, _col_w[c], size.y - _line_y)
+			if _upscroll:
+				area = Rect2(_col_x[c], 0, _col_w[c], _line_y)
+			draw_rect(area, Color(Palette.SURFACE_CARD, 0.95))
+			var rec := Rect2(_col_x[c] + 4.0, _line_y - _note_h * 0.5, _col_w[c] - 8.0, _note_h)
+			_shapes.add_rect(SdfBatch.Shape.RECEPTOR, rec, _colours[c], 0.8 if down else 0.0)
+
+
+func _draw_skin_notes() -> void:
+	if beatmap == null or _mapper == null:
+		return
+	var win: Vector2 = _visible_window()
+	var r: Vector2i = PlayfieldMath.visible_range(_head_pos, _tail_max, win.x, win.y)
+	var objs: Array[HitObjectData] = beatmap.hit_objects
+	# corpi e code prima di tutte le teste (z 60/65 < 70 del layout)
+	for i in range(r.x, r.y):
+		var o: HitObjectData = objs[i]
+		if o.kind != HitObjectData.Kind.HOLD or _tail_pos[i] < win.x:
+			continue
+		var st: int = _state(i)
+		if st == Ruleset.ObjectState.HIT:
+			continue
+		var c: int = clampi(o.column, 0, KEYS - 1)
+		var tint := Color(1, 1, 1, NOTE_ALPHA_MISSED if st == Ruleset.ObjectState.MISSED else 1.0)
+		var head_p: float = maxf(_head_pos[i], _pos_now) if st == Ruleset.ObjectState.HOLDING else _head_pos[i]
+		var y_head: float = _y(head_p)
+		var y_tail: float = _y(_tail_pos[i])
+		var holding_ms: float = (Time.get_ticks_usec() - _hold_usec[c]) / 1000.0 if st == Ruleset.ObjectState.HOLDING else 0.0
+		_draw_skin_body(c, y_head, y_tail, tint, holding_ms)
+		_draw_skin_tail(c, y_tail, tint)
+	for i in range(r.x, r.y):
+		var o2: HitObjectData = objs[i]
+		var st2: int = _state(i)
+		if st2 == Ruleset.ObjectState.HIT:
+			continue
+		var p: float = _head_pos[i]
+		var is_hold: bool = o2.kind == HitObjectData.Kind.HOLD
+		if is_hold:
+			if _tail_pos[i] < win.x:
+				continue
+			if st2 == Ruleset.ObjectState.HOLDING:
+				p = maxf(p, _pos_now)
+		elif p < win.x:
+			continue
+		var c2: int = clampi(o2.column, 0, KEYS - 1)
+		var tint2 := Color(1, 1, 1, NOTE_ALPHA_MISSED if st2 == Ruleset.ObjectState.MISSED else 1.0)
+		_draw_skin_note(c2, _y(p), is_hold, tint2)
+
+
+## Nota o testa: larga quanto la colonna, bordo inferiore sulla quota (superiore se capovolto).
+func _draw_skin_note(c: int, y: float, head: bool, tint: Color) -> void:
+	var e: SkinElement = _el_head[c] if head else _el_note[c]
+	var h: float = _skin_head_h[c] if head else _skin_note_h[c]
+	if e == null or h <= 0.0:
+		var nr := Rect2(_col_x[c] + 3.0, y - _note_h * 0.5, _col_w[c] - 6.0, _note_h)
+		_shapes.add_rect(SdfBatch.Shape.NOTE, nr, Color(_colours[c], tint.a), 0.0)
+		return
+	var top: float = y if _upscroll else y - h
+	var flip: bool = (_flip_head[c] if head else _flip_note[c]) == 1
+	_blit(self, e, PlayfieldMath.frame_at(e, time_ms), Rect2(_col_x[c], top, _col_w[c], h), false, flip, tint)
+
+
+## Coda: parte dalla quota del rilascio verso la testa, ribaltata con lo scorrimento verso il basso.
+func _draw_skin_tail(c: int, y: float, tint: Color) -> void:
+	var e: SkinElement = _el_tail[c]
+	var h: float = _skin_tail_h[c]
+	if e == null or h <= 0.0:
+		return
+	var top: float = y - h if _upscroll else y
+	_blit(self, e, PlayfieldMath.frame_at(e, time_ms), Rect2(_col_x[c], top, _col_w[c], h), false, not _upscroll, tint)
+
+
+## Corpo LN: NoteBodyStyle 0 = stirato, 1 = ripetuto dalla coda, 2 = ripetuto dalla testa.
+func _draw_skin_body(c: int, y_head: float, y_tail: float, tint: Color, holding_ms: float) -> void:
 	var top: float = minf(y_head, y_tail)
 	var bottom: float = maxf(y_head, y_tail)
-	var body_tex: Texture2D = s.texture(BODY_KEY[c])
-	if body_tex != null:
-		_draw_hold_body_texture(s, c, body_tex, top, bottom, alpha)
-	else:
-		var col: Color = _column_colour(s, c)
-		var inset: float = _col_w[c] * 0.18
-		draw_rect(Rect2(_col_x[c] + inset, top, _col_w[c] - inset * 2.0, bottom - top), Color(col, 0.45 * alpha))
-		draw_rect(Rect2(_col_x[c] + inset, top, 2.0, bottom - top), Color(col, 0.9 * alpha))
-		draw_rect(Rect2(_col_x[c] + _col_w[c] - inset - 2.0, top, 2.0, bottom - top), Color(col, 0.9 * alpha))
-	# coda e testa
-	if s.has_texture(TAIL_KEY[c]):
-		_draw_note(s, TAIL_KEY[c], c, y_tail, alpha)
-	elif not s.has_texture(NOTE_KEY[c]):
-		var col2: Color = _column_colour(s, c)
-		draw_rect(Rect2(_col_x[c] + _col_w[c] * 0.18, y_tail - 2.0, _col_w[c] * 0.64, 4.0), Color(col2, alpha))
-	_draw_note(s, HEAD_KEY[c], c, y_head, alpha)
-
-
-## Corpo LN da texture: NoteBodyStyle 0 = stirato, 1 = ripetuto dalla coda, 2 = ripetuto dalla testa.
-## Se lo scaler sicuro ha ritagliato una fascia trasparente (Percy LN), il corpo viene accorciato
-## dal lato della coda della stessa quantità, così l'aspetto resta quello della skin originale.
-func _draw_hold_body_texture(s: SkinConfig, c: int, tex: Texture2D, top: float, bottom: float, alpha: float) -> void:
-	var key: String = BODY_KEY[c]
-	var meta: Dictionary = (s.raw.get("_ln_meta", {}) as Dictionary).get(key, {})
+	if bottom - top < 0.5:
+		return
+	var e: SkinElement = _el_body[c]
+	if e == null or e.frames.is_empty():
+		var inset: float = _col_w[c] * 0.2
+		_shapes.add_rect(SdfBatch.Shape.BODY, Rect2(_col_x[c] + inset, top, _col_w[c] - inset * 2.0, bottom - top), Color(_colours[c], tint.a), 0.0)
+		return
+	var f: SkinFrame = e.frames[clampi(PlayfieldMath.frame_at(e, holding_ms), 0, e.frames.size() - 1)]
+	if f.page < 0 or f.page >= _pages.size():
+		return
+	var tex: Texture2D = _pages[f.page]
+	var flip: bool = _flip_body[c] == 1
 	var w: float = _col_w[c]
-	var tint := Color(1, 1, 1, alpha)
-	var tail_at_top: bool = not s.upside_down
-	if s.note_body_style == 0:
-		if not meta.is_empty():
-			var frac: float = float(meta["cut_px"]) / maxf(1.0, float(meta["orig_h"]))
-			var cut: float = (bottom - top) * frac
-			if tail_at_top:
-				top += cut
-			else:
-				bottom -= cut
-		if bottom > top:
-			draw_texture_rect(tex, Rect2(_col_x[c], top, w, bottom - top), false, tint)
+	if _body_style[c] == ManiaSkinSpec.BodyStyle.STRETCH:
+		var d: Rect2 = PlayfieldMath.content_dest(f, Rect2(_col_x[c], top, w, bottom - top), false, flip)
+		draw_texture_rect_region(tex, PlayfieldMath.flipped(d, false, flip), Rect2(f.region), tint)
 		return
-	# ripetuto: altezza di un pezzo = altezza immagine (riportata all'originale) × scala colonna
-	var scale: float = w / maxf(1.0, float(meta.get("orig_w", tex.get_width())))
-	var tile_h: float = tex.get_height() * float(meta.get("y_scale", 1.0)) * scale
-	if not meta.is_empty():
-		var cut_px: float = float(meta["cut_px"]) * scale
-		if tail_at_top:
-			top += cut_px
+	var full: Vector2 = PlayfieldMath.full_size(f)
+	var tile_h: float = full.y * w / maxf(0.01, full.x)
+	var anchor_top: bool = PlayfieldMath.body_anchor_top(_body_style[c], _upscroll)
+	var n: int = PlayfieldMath.tile_segments(top, bottom, tile_h, anchor_top, _tiles)
+	var cf: Rect2 = PlayfieldMath.content_frac(f)
+	var x: float = _col_x[c] + cf.position.x * w
+	var cw: float = cf.size.x * w
+	for k in n:
+		var y0: float = _tiles[k * 4]
+		var y1: float = _tiles[k * 4 + 1]
+		var v0: float = _tiles[k * 4 + 2]
+		var v1: float = _tiles[k * 4 + 3]
+		var seg_h: float = y1 - y0
+		if flip:
+			# immagine ribaltata dentro il pezzo: la riga v del file va a 1 - v
+			var src: Rect2 = PlayfieldMath.band_source(f, 1.0 - v1, 1.0 - v0, _band)
+			if src.size.y <= 0.0:
+				continue
+			var dy0: float = y1 - _band[1] * seg_h
+			var dy1: float = y1 - _band[0] * seg_h
+			draw_texture_rect_region(tex, Rect2(x, dy0, cw, -(dy1 - dy0)), src, tint)
 		else:
-			bottom -= cut_px
-	if bottom <= top or tile_h < 1.0:
+			var src2: Rect2 = PlayfieldMath.band_source(f, v0, v1, _band)
+			if src2.size.y <= 0.0:
+				continue
+			draw_texture_rect_region(tex, Rect2(x, y0 + _band[0] * seg_h, cw, (_band[1] - _band[0]) * seg_h), src2, tint)
+
+
+## Disegna un fotogramma dell'atlas nel rettangolo dell'immagine INTERA dst (bordi rifilati
+## rimessi al loro posto, ribaltamenti con dimensioni negative). ci = strato su cui disegnare.
+func _blit(ci: CanvasItem, e: SkinElement, frame_i: int, dst: Rect2, flip_h: bool, flip_v: bool, col: Color) -> void:
+	if e == null or e.frames.is_empty():
 		return
-	var from_tail: bool = s.note_body_style == 1
-	var y: float = top if (from_tail == tail_at_top) else bottom
-	var dir: float = 1.0 if (from_tail == tail_at_top) else -1.0
-	var guard: int = 0
-	while guard < 256:
-		guard += 1
-		var seg_top: float = y if dir > 0.0 else y - tile_h
-		var seg_bottom: float = seg_top + tile_h
-		var clip_top: float = maxf(seg_top, top)
-		var clip_bottom: float = minf(seg_bottom, bottom)
-		if clip_bottom <= clip_top:
-			break
-		var th: float = tex.get_height()
-		var src := Rect2(0, (clip_top - seg_top) / tile_h * th, tex.get_width(), (clip_bottom - clip_top) / tile_h * th)
-		draw_texture_rect_region(tex, Rect2(_col_x[c], clip_top, w, clip_bottom - clip_top), src, tint)
-		y += dir * tile_h
+	var f: SkinFrame = e.frames[clampi(frame_i, 0, e.frames.size() - 1)]
+	if f.page < 0 or f.page >= _pages.size():
+		return
+	var d: Rect2 = PlayfieldMath.content_dest(f, dst, flip_h, flip_v)
+	ci.draw_texture_rect_region(_pages[f.page], PlayfieldMath.flipped(d, flip_h, flip_v), Rect2(f.region), col)
 
 
-func _draw_flashes(s: SkinConfig, now_usec: int) -> void:
+# ------------------------------------------------------------------ effetti additivi
+
+func _draw_fx() -> void:
+	if size.x < 4.0 or preview_mode:
+		return
+	var now_usec: int = Time.get_ticks_usec()
+	if _warm_frames > 0:
+		_fx.draw_texture_rect(_dot(), Rect2(0, 0, 4, 4), false, Color(0, 0, 0, 0))
+	if _skinned:
+		_draw_fx_skinned(now_usec)
+	else:
+		_draw_fx_builtin(now_usec)
+	# scintille (una texture morbida condivisa: un solo batch)
+	if _particles.alive_count() > 0:
+		var tex: Texture2D = _dot()
+		for i in _particles.capacity:
+			if not _particles.is_alive(i):
+				continue
+			var k: float = _particles.strength(i)
+			var sz: float = _particles.size[i] * (0.5 + 0.5 * k)
+			_fx.draw_texture_rect(tex, Rect2(_particles.px[i] - sz, _particles.py[i] - sz, sz * 2.0, sz * 2.0), false,
+					Color(_particles.colour[i], k))
+
+
+func _draw_fx_builtin(now_usec: int) -> void:
+	# prima tutte le sfumature (poligoni senza texture), poi tutti i bagliori (texture morbida):
+	# due batch invece di due per colonna
+	for pass_i in 2:
+		for c in KEYS:
+			var col: Color = _colours[c]
+			if pass_i == 0 and _is_down(c):
+				_band_from_line(_fx, c, size.y * 0.42, Color(col, 0.20))
+			var age: int = now_usec - _flash_usec[c]
+			var holding: bool = _flash_long[c] == 1 and _is_down(c)
+			if _flash_usec[c] == 0 or (age > FLASH_USEC and not holding):
+				continue
+			var f: float = 1.0 if holding else 1.0 - float(age) / FLASH_USEC
+			if holding:
+				f = 0.75 + 0.25 * sin(now_usec / 60000.0)
+			if pass_i == 0:
+				_band_from_line(_fx, c, size.y * 0.16, Color(col, 0.5 * f))
+			else:
+				var glow_h: float = _note_h * 2.2
+				_fx.draw_texture_rect(_dot(), Rect2(_col_x[c] - _col_w[c] * 0.1, _line_y - glow_h * 0.5, _col_w[c] * 1.2, glow_h), false, Color(col.lerp(Color.WHITE, 0.4), 0.65 * f))
+
+
+func _draw_fx_skinned(now_usec: int) -> void:
+	var items: Array[SkinDrawItem] = _L.items
 	for c in KEYS:
-		var age: int = now_usec - _flash_usec[c]
-		var holding: bool = _flash_long[c] == 1 and c < pressed.size() and pressed[c]
-		if _flash_usec[c] == 0 or (age > FLASH_USEC and not holding):
+		var holding: bool = _flash_long[c] == 1 and _is_down(c)
+		if holding and _lighting_l[c] >= 0 and _el_lighting_l != null:
+			# LightingL: in loop finché si tiene la nota lunga
+			var it: SkinDrawItem = items[_lighting_l[c]]
+			var elapsed: float = (now_usec - _hold_usec[c]) / 1000.0
+			_blit(_fx, _el_lighting_l, PlayfieldMath.frame_at(_el_lighting_l, elapsed), _lighting_rect(it, c), false, false, Color.WHITE)
 			continue
-		var f: float = 1.0 if holding else 1.0 - float(age) / FLASH_USEC
-		var y: float = size.y - _hit_y if s.upside_down else _hit_y
-		var tex: Texture2D = s.texture("lighting_l" if holding else "lighting_n")
-		if tex != null:
-			var sz: float = _col_w[c] * 1.6
-			draw_texture_rect(tex, Rect2(_col_x[c] + _col_w[c] * 0.5 - sz * 0.5, y - sz * 0.5, sz, sz), false, Color(1, 1, 1, f))
+		if _flash_usec[c] == 0 or _lighting_n[c] < 0:
 			continue
-		var col: Color = _column_colour(s, c)
-		_gradient_rect(Rect2(_col_x[c], y - size.y * 0.18, _col_w[c], size.y * 0.18), Color(col, 0.0), Color(col, 0.55 * f), s.upside_down)
-		draw_rect(Rect2(_col_x[c] + 2, y - _note_h * 0.5, _col_w[c] - 4, _note_h), Color(1, 1, 1, 0.5 * f))
+		var age_ms: float = (now_usec - _flash_usec[c]) / 1000.0
+		if _el_lighting_n != null:
+			# LightingN: una volta sola dal colpo (burst), poi sparisce
+			var dur: float = _el_lighting_n.duration_ms() if _el_lighting_n.frames.size() > 1 else FLASH_USEC / 1000.0
+			if age_ms > minf(dur, BURST_MAX_USEC / 1000.0):
+				continue
+			var a: float = 1.0 if _el_lighting_n.frames.size() > 1 else PlayfieldMath.fade_out(age_ms, dur, dur)
+			_blit(_fx, _el_lighting_n, PlayfieldMath.frame_at(_el_lighting_n, age_ms), _lighting_rect(items[_lighting_n[c]], c), false, false, Color(1, 1, 1, a))
+		elif age_ms < FLASH_USEC / 1000.0:
+			var f: float = 1.0 - age_ms * 1000.0 / FLASH_USEC
+			_band_from_line(_fx, c, size.y * 0.16, Color(_colours[c], 0.45 * f))
 
 
-## Coperture delle mod visive (sopra le note, sotto HUD e popup).
+## Rettangolo del lampo centrato sulla colonna vera (il layout lo centra su quella della skin).
+func _lighting_rect(it: SkinDrawItem, c: int) -> Rect2:
+	var sc: float = _col_w[c] / maxf(1.0, _L.col_w[c])
+	var w: float = it.rect.size.x * sc
+	var h: float = it.rect.size.y * sc
+	return Rect2(_col_x[c] + _col_w[c] * 0.5 - w * 0.5, _line_y - h * 0.5, w, h)
+
+
+## Texture morbida (cerchio sfumato) condivisa da scintille e bagliori.
+static func _dot() -> Texture2D:
+	if _soft_dot == null:
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.35, Color(1, 1, 1, 0.55))
+		var t := GradientTexture2D.new()
+		t.gradient = g
+		t.fill = GradientTexture2D.FILL_RADIAL
+		t.fill_from = Vector2(0.5, 0.5)
+		t.fill_to = Vector2(1.0, 0.5)
+		t.width = 64
+		t.height = 64
+		_soft_dot = t
+	return _soft_dot
+
+
+# ------------------------------------------------------------------ strato superiore
+
+func _draw_top() -> void:
+	if size.x < 4.0:
+		return
+	_draw_mod_covers()
+	if preview_mode:
+		return
+	var now_usec: int = Time.get_ticks_usec()
+	_draw_combo()
+	_draw_popup(now_usec)
+
+
+## Coperture delle mod visive (sopra le note, sotto giudizio e combo).
 func _draw_mod_covers() -> void:
+	if visual_mods.is_empty():
+		return
 	var progress: float = clampf(combo / 500.0, 0.0, 1.0)
 	var cover_c := Palette.BG_CANVAS
 	var fade: float = size.y * FADE_LEN
-	var top_y: float = 0.0
+	var line: float = _travel  # distanza dal bordo di partenza alla linea (in coordinate "verso il basso")
 	if ModId.Id.FADE_IN in visual_mods:
-		# copertura dall'alto: dal 20% al 70% della corsia raggiunti 500 di combo
-		var h: float = _hit_y * lerpf(0.2, 0.7, progress)
-		draw_rect(Rect2(_stage_x, top_y, _stage_w, maxf(0.0, h - fade)), cover_c)
-		_gradient_rect(Rect2(_stage_x, h - fade, _stage_w, fade), Color(cover_c, 0.0), cover_c, false)
+		# copertura dal lato da cui arrivano le note: dal 20% al 70% della corsia a 500 di combo
+		var h: float = line * lerpf(0.2, 0.7, progress)
+		_cover_band(0.0, maxf(0.0, h - fade), cover_c)
+		_cover_fade(h - fade, fade, Color(cover_c, 0.0), cover_c)
 	if ModId.Id.HIDDEN in visual_mods:
-		# copertura dal basso: le note spariscono prima della linea
-		var h2: float = _hit_y * lerpf(0.2, 0.55, progress)
-		var y0: float = _hit_y - h2
-		_gradient_rect(Rect2(_stage_x, y0, _stage_w, fade), cover_c, Color(cover_c, 0.0), false)
-		draw_rect(Rect2(_stage_x, y0 + fade, _stage_w, maxf(0.0, _hit_y - y0 - fade)), cover_c)
+		# copertura vicino alla linea: le note spariscono prima di arrivare
+		var h2: float = line * lerpf(0.2, 0.55, progress)
+		var y0: float = line - h2
+		_cover_fade(y0, fade, cover_c, Color(cover_c, 0.0))
+		_cover_band(y0 + fade, maxf(0.0, line - y0 - fade), cover_c)
 	if ModId.Id.FLASHLIGHT in visual_mods:
-		# si vede solo una fascia sopra la linea, più stretta con la combo
-		var band: float = _hit_y * lerpf(0.42, 0.28, clampf(combo / 200.0, 0.0, 1.0))
-		var y1: float = _hit_y - band
-		draw_rect(Rect2(_stage_x, 0, _stage_w, maxf(0.0, y1 - fade)), cover_c)
-		_gradient_rect(Rect2(_stage_x, y1 - fade, _stage_w, fade), Color(cover_c, 0.0), cover_c, false)
+		var band: float = line * lerpf(0.42, 0.28, clampf(combo / 200.0, 0.0, 1.0))
+		var y1: float = line - band
+		_cover_band(0.0, maxf(0.0, y1 - fade), cover_c)
+		_cover_fade(y1 - fade, fade, Color(cover_c, 0.0), cover_c)
 
 
-func _draw_combo_and_popup(s: SkinConfig, now_usec: int) -> void:
-	if _font == null:
+## Fascia piena da y (misurata dal lato da cui arrivano le note) per h pixel.
+func _cover_band(y: float, h: float, c: Color) -> void:
+	if h <= 0.0:
 		return
-	var k: float = size.y / 480.0
-	if show_combo and combo >= 2:
-		if combo != _combo_shown:
-			_combo_shown = combo
-			_combo_text = str(combo)
-		var fs: int = int(clampf(_stage_w * 0.16, 18.0, 72.0))
-		var cy: float = s.combo_position * k
-		draw_string(_font, Vector2(_stage_x, cy), _combo_text, HORIZONTAL_ALIGNMENT_CENTER, _stage_w, fs, Color(Palette.TEXT_PRIMARY, 0.45))
+	var yy: float = size.y - y - h if _upscroll else y
+	_top.draw_rect(Rect2(_stage_x, yy, _stage_w, h), c)
+
+
+func _cover_fade(y: float, h: float, c_from: Color, c_to: Color) -> void:
+	var yy: float = size.y - y - h if _upscroll else y
+	_gradient_rect(_top, Rect2(_stage_x, yy, _stage_w, h), c_from if not _upscroll else c_to, c_to if not _upscroll else c_from, false)
+
+
+func _draw_combo() -> void:
+	if _font == null or not show_combo or combo < 2:
+		return
+	if combo != _combo_shown:
+		_combo_shown = combo
+		_combo_text = str(combo)
+	var fs: int = int(clampf(_stage_w * 0.16, 18.0, 72.0))
+	var col: Color = Color(1, 1, 1, 0.85) if _skinned else Color(Palette.TEXT_PRIMARY, 0.45)
+	_top.draw_string(_font, Vector2(_stage_x, _combo_y + fs * 0.35), _combo_text, HORIZONTAL_ALIGNMENT_CENTER, _stage_w, fs, col)
+
+
+func _draw_popup(now_usec: int) -> void:
 	if _popup_j < 0:
 		return
 	var age: int = now_usec - _popup_usec
 	if age > POPUP_USEC:
 		return
 	var f: float = 1.0 - float(age) / POPUP_USEC
-	var py: float = s.score_position * k
-	var hit_key: String = _hit_texture_key(_popup_j)
-	if s.has_texture(hit_key):
-		var t: Texture2D = s.texture(hit_key)
-		var w: float = minf(_stage_w * 0.8, t.get_width() * k)
-		var h: float = t.get_height() * w / maxf(1.0, t.get_width())
-		draw_texture_rect(t, Rect2(_stage_x + (_stage_w - w) * 0.5, py - h * 0.5, w, h), false, Color(1, 1, 1, f))
+	if _skinned and _judge_item.has(_popup_j):
+		var it: SkinDrawItem = _L.items[int(_judge_item[_popup_j])]
+		var e: SkinElement = _item_el[int(_judge_item[_popup_j])]
+		if e != null:
+			# giudizio della skin: animazione "una volta", piccolo rimbalzo iniziale, poi sfuma
+			var age_ms: float = age / 1000.0
+			var bounce: float = 1.0 + 0.12 * (1.0 - clampf(age_ms / 80.0, 0.0, 1.0))
+			var r: Rect2 = _shift(it.rect)
+			var c: Vector2 = Vector2(_stage_x + _stage_w * 0.5, r.get_center().y)
+			var sz: Vector2 = r.size * bounce
+			_blit(_top, e, PlayfieldMath.frame_at(e, age_ms), Rect2(c - sz * 0.5, sz), false, false, Color(1, 1, 1, minf(1.0, f * 2.0)))
+			return
+	if _font == null:
 		return
 	var grow: float = 1.0 + 0.15 * clampf(float(age) / 80000.0, 0.0, 1.0)
 	var fs2: int = int(clampf(_stage_w * 0.12, 16.0, 56.0) * grow)
-	draw_string(_font, Vector2(_stage_x, py), Judgement.label(_popup_j as Judgement.Type), HORIZONTAL_ALIGNMENT_CENTER,
+	_top.draw_string(_font, Vector2(_stage_x, _score_y + fs2 * 0.35), Judgement.label(_popup_j as Judgement.Type), HORIZONTAL_ALIGNMENT_CENTER,
 			_stage_w, fs2, Color(Palette.judgement_color(_popup_j as Judgement.Type), f))
 
 
-func _hit_texture_key(j: int) -> String:
-	match j:
-		Judgement.Type.PERFECT: return "hit300g"
-		Judgement.Type.GREAT: return "hit300"
-		Judgement.Type.GOOD: return "hit200"
-		Judgement.Type.OK: return "hit100"
-		Judgement.Type.MEH: return "hit50"
-	return "hit0"
-
-
-## Colore della colonna nella skin procedurale (schema 1-2-2-1 della palette).
-func _column_colour(s: SkinConfig, c: int) -> Color:
-	if c < s.column_colours.size():
-		return s.column_colours[c]
-	return Palette.ACCENT_MANIA
+## Fascia sfumata che parte dalla linea di giudizio (colore pieno lì) e si estende per h pixel
+## verso il lato da cui arrivano le note, diventando trasparente.
+func _band_from_line(ci: CanvasItem, c: int, h: float, col: Color) -> void:
+	var clear := Color(col, 0.0)
+	if _upscroll:
+		_gradient_rect(ci, Rect2(_col_x[c], _line_y, _col_w[c], h), col, clear, false)
+	else:
+		_gradient_rect(ci, Rect2(_col_x[c], _line_y - h, _col_w[c], h), clear, col, false)
 
 
 ## Rettangolo con sfumatura verticale (colore in alto -> colore in basso), con buffer riusati.
-func _gradient_rect(r: Rect2, c_top: Color, c_bottom: Color, flip: bool) -> void:
+## flip: scambia i colori e specchia il rettangolo in verticale (stage capovolto).
+func _gradient_rect(ci: CanvasItem, r: Rect2, c_top: Color, c_bottom: Color, flip: bool) -> void:
 	if r.size.y <= 0.0 or r.size.x <= 0.0:
 		return
 	var rr: Rect2 = r
@@ -535,4 +1014,4 @@ func _gradient_rect(r: Rect2, c_top: Color, c_bottom: Color, flip: bool) -> void
 	_quad_col[1] = top
 	_quad_col[2] = bottom
 	_quad_col[3] = bottom
-	draw_polygon(_quad, _quad_col)
+	ci.draw_polygon(_quad, _quad_col)
