@@ -46,6 +46,13 @@ var _pause_button: Button
 var _pause_menu: PauseMenu
 var _countdown: Label
 var _practice_panel: PracticePanel
+## Classifica locale a sinistra (null in pratica o con leaderboard_mode = "hidden").
+var _board: LiveLeaderboardWidget
+var _board_state: LiveLeaderboardState
+var _board_task: int = -1
+var _board_loaded: Array[LeaderboardEntry] = []   # scritto dal thread, letto a lavoro finito
+var _board_tick: float = 0.0
+const BOARD_TICK_SEC := 0.1  # classifica ricalcolata 10 volte al secondo
 var _message: Label
 
 var _autoplay: bool = false
@@ -109,9 +116,13 @@ func _ready() -> void:
 			if n != null:
 				(n as CanvasItem).visible = false
 	_start_play()
+	_start_leaderboard_load()
 
 
 func _exit_tree() -> void:
+	if _board_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_board_task)  # il thread legge la mappa: aspettarlo
+		_board_task = -1
 	_frame_policy.restore()
 	# l'anteprima del Song Select usa gli stessi shader: niente battito "congelato" dalla partita
 	RenderingServer.global_shader_parameter_set(BEAT_PULSE, 0.0)
@@ -253,6 +264,11 @@ func _build_nodes(raw: BeatmapData) -> void:
 		_hud.badge = "AUTOMATICO"
 	add_child(_hud)
 
+	if not _settings.practice and Settings.leaderboard_mode != "hidden":
+		_board = LiveLeaderboardWidget.new()
+		_board.visible = false  # finché i punteggi non sono pronti
+		add_child(_board)
+
 	_router = TouchInputRouter.new()
 	add_child(_router)
 	_router.setup(_clock, _full_map.mode, 4)
@@ -352,6 +368,7 @@ func _layout() -> void:
 			# il Tamburo scorre da destra: la corsia si ferma prima del pannello, le note restano visibili
 			_taiko.size.x = maxf(200.0, _practice_panel.position.x - 8.0 - safe.position.x)
 	_router.blocked_rects = blocked
+	_layout_leaderboard(safe)
 	_overlay.queue_redraw()
 
 
@@ -433,6 +450,7 @@ func _process(delta: float) -> void:
 			_clock.resume()
 			if _practice_panel != null:
 				_practice_panel.set_playing(true)
+			_set_board_dimmed(false)
 		else:
 			_countdown.text = str(int(ceil(left / 1000000.0)))
 	var t: float = _clock.time_ms()
@@ -444,6 +462,7 @@ func _process(delta: float) -> void:
 			holding = (_ruleset as ManiaRuleset).holding_count()
 		_health.update(t, holding)
 	_draw_frame(t)
+	_update_leaderboard(t, delta)
 	_update_shader_globals(_clock.visual_time_at(t), delta)
 	if _state == PlayState.PLAYING:
 		_check_end(t)
@@ -598,6 +617,7 @@ func _pause() -> void:
 	_update_pause_values()
 	if _practice_panel != null:
 		_practice_panel.set_playing(false)
+	_set_board_dimmed(true)
 	_pause_menu.open("pausa")
 	Sfx.play("ui_back")
 
@@ -614,6 +634,7 @@ func _resume() -> void:
 
 func _retry() -> void:
 	_pause_menu.hide()
+	_set_board_dimmed(false)
 	_countdown.visible = false
 	_clock.stop()
 	_start_play()
@@ -698,6 +719,89 @@ func _on_practice_changed(what: String, delta: float) -> void:
 		"rate":
 			_settings.custom_rate = clampf(snappedf(_settings.custom_rate + delta, 0.05), ModSystem.RATE_MIN, ModSystem.RATE_MAX)
 	_start_play()
+
+
+# ------------------------------------------------------------------ classifica locale
+
+## Legge i migliori punteggi della mappa (solo l'indice, veloce) e ricostruisce dai replay
+## l'andamento dei primi 10 su un thread: niente scatti prima del via. Se un replay manca,
+## quel rivale usa il fallback proporzionale.
+func _start_leaderboard_load() -> void:
+	if _board == null:
+		return
+	var results: Array[PlayResult] = Game.best_scores(_full_map.osu_path, 50)
+	if results.is_empty():
+		return  # nessun record: niente classifica
+	Game.scores.wait_writes()  # l'ultima partita salvata deve essere su disco
+	var paths: Dictionary = {}  # id → file del replay, calcolati qui (il thread non tocca gli autoload)
+	for r in results:
+		if r.has_meta("score_id"):
+			paths[String(r.get_meta("score_id"))] = Game.scores.replay_path(String(r.get_meta("score_id")))
+	var loader := func(r: PlayResult) -> Array[HitEvent]:
+		var out: Array[HitEvent] = []
+		var path: String = String(paths.get(String(r.get_meta("score_id", "")), ""))
+		if path == "":
+			return out
+		var data: Dictionary = ScoreStorage.read_replay(path)
+		if not data.is_empty():
+			out.assign(data["events"])
+		return out
+	var provider := LocalLeaderboardProvider.new(results, loader, _full_map, _ruleset.judgeable_count())
+	var filter: Dictionary = {"scope": Settings.leaderboard_scope, "mods": _settings.mods.duplicate(),
+			"rate": _rate, "with_timelines": Settings.leaderboard_mode == "live"}
+	var key: String = _full_map.osu_path
+	_board_task = WorkerThreadPool.add_task(func() -> void: _board_loaded = provider.fetch_entries(key, filter))
+
+
+## A ogni frame: a lavoro finito prepara lo stato; poi lo aggiorna 10 volte al secondo.
+func _update_leaderboard(t: float, delta: float) -> void:
+	if _board == null:
+		return
+	if _board_task >= 0:
+		if not WorkerThreadPool.is_task_completed(_board_task):
+			return
+		WorkerThreadPool.wait_for_task_completion(_board_task)
+		_board_task = -1
+		if _board_loaded.is_empty():
+			return
+		var me := LeaderboardEntry.new()
+		me.label = "TU"
+		me.mods = _settings.mods.duplicate()
+		me.rate = _rate
+		_board_state = LiveLeaderboardState.new()
+		_board_state.setup(_board_loaded, me, Settings.leaderboard_mode)
+		_board.bind(_board_state)
+		_board.visible = true
+		_layout()
+	if _board_state == null or _state != PlayState.PLAYING:
+		return
+	_board_tick += delta
+	if _board_tick < BOARD_TICK_SEC:
+		return
+	_board_tick = 0.0
+	var progress: float = clampf((t - _first_ms) / maxf(1.0, _last_ms - _first_ms), 0.0, 1.0)
+	_board_state.update(t, progress, _score.score, _score.accuracy())
+	_board.refresh()
+
+
+## Fascia sinistra: 4K accanto allo stage, Tamburo sotto la corsia (il recettore è a sinistra).
+func _layout_leaderboard(safe: Rect2) -> void:
+	if _board == null:
+		return
+	if _is_taiko:
+		var below: float = _taiko.position.y + _taiko.size.y + 48.0
+		_board.place(safe, below, safe.end.y - 12.0, safe.size.x)
+	else:
+		var zones: Array[Rect2] = _router.mania_zones()
+		var free: float = (zones[0].position.x - safe.position.x) if zones.size() > 0 else safe.size.x
+		_board.place(safe, safe.position.y + 64.0, safe.end.y - 16.0, free)
+	if _board_state == null:
+		_board.visible = false
+
+
+func _set_board_dimmed(dim: bool) -> void:
+	if _board != null:
+		_board.set_dimmed(dim)
 
 
 # ------------------------------------------------------------------ messaggi e debug
