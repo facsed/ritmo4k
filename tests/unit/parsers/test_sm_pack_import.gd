@@ -48,7 +48,9 @@ func test_piano_pack_canzone() -> void:
 	var map: Dictionary = plan["map"]
 	assert_eq(map["Mio Pack/Canzone Uno/a.ogg"], "Mio Pack/Canzone Uno/a.ogg")
 	assert_eq(map["Mio Pack/Canzone Due/b.sm"], "Mio Pack/Canzone Due/b.sm")
-	assert_false(map.has("Mio Pack/banner.png"), "file fuori da ogni canzone")
+	# v0.7: il banner accanto alle canzoni è un asset del pack e va nella radice del pack
+	# (prima veniva scartato perché fuori da ogni canzone)
+	assert_eq(map["Mio Pack/banner.png"], "Mio Pack/banner.png")
 	assert_eq(plan["packs"], PackedStringArray(["Mio Pack"]))
 
 
