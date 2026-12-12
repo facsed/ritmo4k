@@ -121,3 +121,9 @@ Prima di fare commit, mettete i vostri nomi nel repo:
 - Pratica: pannello verticale a destra, riducibile a linguetta.
 - Classifica dei punteggi locali a sinistra durante la partita (confronto al tempo t con i tuoi replay).
 - Hub: "Continua" è ora un player con l'ultima canzone giocata (play/pausa, precedente/successiva).
+
+## Versione 0.5
+- Skin 4K più fedeli: fine delle note lunghe con la coda della skin (anche a punta/sagomata), note e tasti di forme varie, corpi Percy.
+- Barra della vita presa dalla skin (anche animata), ruotata accanto allo stage.
+- Combo e giudizi con cifre, posizione e animazione della skin; le animazioni di Ritmo4K restano sulla skin integrata.
+- Tasti premuti, luci e barline secondo le regole della skin.
