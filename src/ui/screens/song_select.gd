@@ -1005,12 +1005,16 @@ func _on_play() -> void:
 	if _beatmap != null and _beatmap.osu_path == info.osu_path:
 		Game.selected_beatmap = _beatmap
 	_leaving_to_play = true  # la musica dell'hub non deve ricaricarsi durante la partita
+	# v0.7: MusicService deve sapere COSA si gioca, così i Risultati fanno sentire questa canzone
+	# (nella v0.6 ripartiva il brano vecchio dell'hub).
+	MusicService.record_started_chart(info)
 	_clock.stop()
 	Router.goto(Router.GAMEPLAY)
 
 
 func _on_skin() -> void:
 	SettingsScreen.initial_tab = SettingsScreen.TAB_SKIN
+	_hand_music_back()
 	_clock.stop()
 	Router.goto(Router.SETTINGS)
 
@@ -1022,6 +1026,7 @@ func handle_back() -> bool:
 	if _drawer.is_open:
 		_drawer.close_drawer()
 		return true
+	_hand_music_back()
 	_clock.stop()
 	Router.goto(Router.HUB, false)
 	return true
@@ -1060,10 +1065,17 @@ func _input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+## Uscendo verso un menu la canzone dell'anteprima passa a MusicService dal punto in cui era
+## arrivata: l'hub (o le impostazioni) la continuano senza ripartire.
+func _hand_music_back() -> void:
+	if _clock != null and _current != null and (_clock.is_playing() or _clock.is_paused()) and _loaded_audio_path != "":
+		MusicService.release_from_clock(_current, maxf(0.0, _clock.time_ms()))
+
+
 func _exit_tree() -> void:
 	# Musica: tornando all'hub prosegue la canzone dell'anteprima da dove era arrivata.
-	var handoff_ms: float = _clock.time_ms() if _clock != null and _clock.is_playing() and not _leaving_to_play else -1.0
-	MusicService.release_exclusive(MusicService.Owner.SONG_SELECT, _current if handoff_ms >= 0.0 else null, handoff_ms)
+	# (v0.7: il passaggio della canzone si fa PRIMA di fermare l'orologio, in _hand_music_back;
+	# qui l'orologio è già fermo e la v0.6 non passava mai niente)
 	# I thread non si possono abbandonare: si aspetta la fine dei caricamenti in corso.
 	for job in _jobs:
 		job.collect()

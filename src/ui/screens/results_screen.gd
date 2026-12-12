@@ -34,6 +34,10 @@ var _events: Array[HitEvent] = []
 
 
 func _build() -> void:
+	# v0.7: si sente la canzone appena giocata (dal PreviewTime, un po' attenuata); la playlist
+	# dell'hub si rifà perché la partita salvata va tra le "giocate di recente".
+	MusicService.mark_playlist_dirty()
+	MusicService.apply_intent(MusicIntent.results())
 	_result = Game.last_result
 	if _result == null and is_photo_mode():
 		_result = _demo_result()

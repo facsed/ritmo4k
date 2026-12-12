@@ -26,6 +26,8 @@ var _editor: TouchLayoutEditor
 
 
 func _build() -> void:
+	# v0.7: nelle impostazioni la musica continua, attenuata.
+	MusicService.apply_intent(MusicIntent.settings())
 	var row := Ui.hbox(int(UiTheme.GAP) + 4)
 	Ui.expand(row, true, true)
 	body.add_child(row)

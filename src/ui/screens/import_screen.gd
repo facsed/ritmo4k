@@ -24,6 +24,8 @@ var _progress_bar: ProgressBar
 
 
 func _build() -> void:
+	# v0.7: la musica continua (anche arrivando dal Song Select, che la teneva in silenzio).
+	MusicService.apply_intent(MusicIntent.keep(&"import"))
 	DirAccess.make_dir_recursive_absolute(IMPORT_DIR)
 	var head := Ui.hbox(12)
 	body.add_child(head)
