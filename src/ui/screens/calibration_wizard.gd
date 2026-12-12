@@ -798,13 +798,16 @@ func handle_back() -> bool:
 		return true
 	if _running:
 		_clock.pause()
-		_router.release_all()
+	# Router spento: riceve gli eventi prima dei pulsanti e "mangerebbe" i clic sulle zone di tocco.
+	_router.release_all()
+	_router.enabled = false
 	_confirm.ask("Uscire dalla calibrazione?", "Gli offset provati qui non verranno salvati.",
 			"Esci senza salvare", "Continua")
 	return true
 
 
 func _on_confirm_cancelled() -> void:
+	_router.enabled = true
 	if _running and _clock.is_paused():
 		_clock.resume()
 
@@ -842,6 +845,10 @@ func _apply_debug_phase(fase: String) -> void:
 	match fase:
 		"0", "profilo":
 			_show_profile()
+		"esci":
+			_fake_estimate(rng)
+			_show_align()
+			handle_back()
 		"1", "ascolto":
 			_show_listen_intro()
 			_start_listen()
