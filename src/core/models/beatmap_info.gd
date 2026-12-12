@@ -35,6 +35,11 @@ var bpm_dominant: float = 120.0
 var object_count: int = 0
 var hold_count: int = 0
 var density: ChartDensityData = null
+## Aggiunte v0.4: pack ("" = mappa singola), formato di origine ("osu"/"sm"/"ssc") e avviso
+## non bloccante (es. audio .flac non supportato; "" = nessuno).
+var pack_name: String = ""
+var source_format: String = "osu"
+var warning: String = ""
 
 
 func display_title() -> String:

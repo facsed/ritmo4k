@@ -1,0 +1,32 @@
+﻿// Chart sintetico originale: tap, hold, roll, mina, keysound, fake e lift.
+#TITLE:Prova Base;
+#SUBTITLE:;
+#ARTIST:Artista di Prova;
+#CREDIT:Autore Prova;
+#MUSIC:audio_finto.ogg;
+#BACKGROUND:sfondo.png;
+#OFFSET:0.000;
+#SAMPLESTART:12.500;
+#BPMS:0.000=120.000;
+#STOPS:;
+#NOTES:
+     dance-single:
+     autore:
+     Hard:
+     9:
+     0.5,0.5,0.5,0.5,0.5:
+1000
+0100
+0020
+0001
+, // misura 1
+0030
+4000
+0M00
+3000
+, // misura 2
+1[0]000
+0F00
+000L
+0000
+;
