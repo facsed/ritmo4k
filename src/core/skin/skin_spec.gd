@@ -118,6 +118,24 @@ func element_defs() -> Array[SkinElementDef]:
 	out.append_array(mania_element_defs())
 	out.append_array(taiko_element_defs())
 	out.append_array(digit_element_defs())
+	out.append_array(health_element_defs())
+	return out
+
+
+## Barra della salute (scorebar-*), regole di LegacyHealthDisplay.cs: sfondo, riempimento (anche
+## animato -0..n: senza AnimationFramerate l'intera sequenza dura 1 secondo), marcatore dello stile
+## nuovo e icone ki dello stile classico.
+func health_element_defs() -> Array[SkinElementDef]:
+	var out: Array[SkinElementDef] = []
+	var M := SkinElementDef.FrameMode
+	out.append(SkinElementDef.make("scorebar_bg", "mania", ["scorebar-bg"]))
+	var fill := SkinElementDef.make("scorebar_colour", "mania", ["scorebar-colour"], M.LOOP)
+	fill.frame_total_ms = 1000.0
+	fill.use_config_framerate = true
+	fill.trim = false
+	out.append(fill)
+	for n in ["marker", "ki", "kidanger", "kidanger2"]:
+		out.append(SkinElementDef.make("scorebar_" + n, "mania", ["scorebar-" + n]))
 	return out
 
 

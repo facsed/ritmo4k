@@ -150,12 +150,13 @@ func note_item(c: int, y: float, head: bool = false) -> SkinDrawItem:
 
 
 ## Coda LN: si cerca noteT, poi noteH, poi note (come il riferimento). L'immagine parte dalla quota
-## del rilascio e si estende verso la testa; con lo scorrimento verso il basso è ribaltata in
-## verticale (comportamento di LegacyHoldNoteTailPiece.cs).
+## del rilascio e si estende OLTRE, lontano dalla testa (DrawableHoldNote.cs allarga l'area della
+## nota di un'altezza di coda oltre la sua fine); con lo scorrimento verso il basso è ribaltata in
+## verticale (LegacyHoldNoteTailPiece.cs inverte la direzione).
 func tail_item(c: int, y: float) -> SkinDrawItem:
 	var key: String = resolve(["noteT%d" % c, "noteH%d" % c, "note%d" % c])
 	var h: float = note_height(c, key)
-	var anchor := Vector2(0.5, 1.0) if upscroll else Vector2(0.5, 0.0)
+	var anchor := Vector2(0.5, 0.0) if upscroll else Vector2(0.5, 1.0)
 	var it := SkinDrawItem.make("note_tail", key,
 			SkinDrawItem.anchored_rect(Vector2(column_centre(c), y), Vector2(col_w[c], h), anchor), anchor, 65)
 	it.column = c

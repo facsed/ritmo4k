@@ -16,6 +16,9 @@ extends RefCounted
 const BODY_TINT_PENDING := Color(1.0, 1.0, 1.0, 1.0)
 const BODY_TINT_HOLDING := Color(1.12, 1.12, 1.12, 1.0)
 const BODY_TINT_MISSED := Color(0.45, 0.45, 0.45, 0.65)
+## Skin importata (LegacyBodyPiece.cs / LegacyHoldNoteTailPiece.cs): nessuna tinta mentre si
+## tiene; mancata o rilasciata in anticipo = grigio scuro opaco (169/255), senza trasparenza.
+const BODY_TINT_LEGACY_MISSED := Color(169.0 / 255.0, 169.0 / 255.0, 169.0 / 255.0, 1.0)
 ## Larghezza del corpo a capsula della skin integrata rispetto alla testa.
 const BUILTIN_BODY_RATIO := 0.6
 
@@ -30,17 +33,30 @@ static func ln_body_tint(state: int) -> Color:
 	return BODY_TINT_PENDING
 
 
+## Tinta di corpo e coda per le skin importate (vedi BODY_TINT_LEGACY_MISSED).
+static func ln_body_tint_legacy(state: int) -> Color:
+	return BODY_TINT_LEGACY_MISSED if state == 3 else Color.WHITE
+
+
 ## Estremi verticali del corpo di una LN: dal CENTRO della testa al CENTRO della coda.
 ## y_head / y_tail sono le quote dei due estremi (dove la nota "tocca" la linea); head_off e
 ## tail_off sono le distanze tra quota e centro del disegno (metà altezza per le immagini
 ## appoggiate sulla quota, 0 per forme già centrate o per code vuote/assenti).
-## Così le due estremità rettangolari del corpo restano sotto i dischi di testa e coda e non
-## spuntano dalla loro curvatura. Restituisce (y lato testa, y lato coda); il corpo va disegnato
+## La testa sta dal lato della linea rispetto alla sua quota, la coda dal lato OPPOSTO (oltre la
+## quota del rilascio, come DrawableHoldNote.cs: il corpo è alto "distanza − metà testa + metà
+## coda"). Così le due estremità rettangolari del corpo restano sotto testa e coda e non
+## spuntano dalla loro sagoma. Restituisce (y lato testa, y lato coda); il corpo va disegnato
 ## solo se ln_body_visible() (una LN cortissima ha i due centri "invertiti").
 static func ln_body_span(y_head: float, head_off: float, y_tail: float, tail_off: float, upscroll: bool) -> Vector2:
 	if upscroll:
-		return Vector2(y_head + head_off, y_tail - tail_off)
-	return Vector2(y_head - head_off, y_tail + tail_off)
+		return Vector2(y_head + head_off, y_tail + tail_off)
+	return Vector2(y_head - head_off, y_tail - tail_off)
+
+
+## Rettangolo (immagine intera) della coda di una LN alta h: parte dalla quota del rilascio e si
+## estende ALLONTANANDOSI dalla linea (verso l'alto con lo scorrimento verso il basso).
+static func ln_tail_rect(x: float, w: float, y_tail: float, h: float, upscroll: bool) -> Rect2:
+	return Rect2(x, y_tail if upscroll else y_tail - h, w, h)
 
 
 ## True se il corpo ha lunghezza positiva (la testa sta più vicina alla linea della coda).
@@ -140,15 +156,35 @@ static func flipped(r: Rect2, flip_h: bool, flip_v: bool) -> Rect2:
 ## Scrive in out quattro numeri per pezzo: y0, y1 (schermo) e v0, v1 (frazione dell'immagine,
 ## 0 = riga alta del file). Restituisce il numero di pezzi. Nessuna allocazione se out ha già
 ## abbastanza spazio. max_tiles limita i casi estremi (corpo lunghissimo, immagine bassissima).
+## clip_top / clip_bottom: parte visibile dello schermo. I pezzi fuori non si generano, ma la
+## "fase" della ripetizione resta ancorata al bordo scelto (con NoteBodyStyle 1 il disegno resta
+## solidale alla coda anche mentre la testa ferma sulla linea accorcia il corpo). Senza questo
+## taglio una LN di parecchi secondi supererebbe max_tiles e il corpo finirebbe "mozzato".
 static func tile_segments(top: float, bottom: float, tile_h: float, anchor_top: bool,
-		out: PackedFloat32Array, max_tiles: int = 256) -> int:
+		out: PackedFloat32Array, max_tiles: int = 256, clip_top: float = -INF, clip_bottom: float = INF) -> int:
 	if bottom <= top or tile_h <= 0.01:
 		return 0
-	var length: float = bottom - top
-	var n: int = mini(int(ceil(length / tile_h - 0.0001)), max_tiles)
+	# indice del primo pezzo che tocca la zona visibile, contato dal bordo di ancoraggio
+	var first: int = 0
+	if anchor_top and clip_top > top:
+		first = int(floor((clip_top - top) / tile_h))
+	elif not anchor_top and clip_bottom < bottom:
+		first = int(floor((bottom - clip_bottom) / tile_h))
+	var vis_top: float = maxf(top, clip_top)
+	var vis_bottom: float = minf(bottom, clip_bottom)
+	if vis_bottom <= vis_top:
+		return 0
+	var total: int = int(ceil((bottom - top) / tile_h - 0.0001))
+	var last: int = total
+	if anchor_top:
+		last = mini(total, int(ceil((vis_bottom - top) / tile_h - 0.0001)))
+	else:
+		last = mini(total, int(ceil((bottom - vis_top) / tile_h - 0.0001)))
+	var n: int = clampi(last - first, 0, max_tiles)
 	if out.size() < n * 4:
 		out.resize(n * 4)
-	for i in n:
+	for k in n:
+		var i: int = first + k
 		var y0: float
 		var y1: float
 		var v0: float = 0.0
@@ -161,10 +197,10 @@ static func tile_segments(top: float, bottom: float, tile_h: float, anchor_top: 
 			y1 = bottom - i * tile_h
 			y0 = maxf(top, y1 - tile_h)
 			v0 = 1.0 - (y1 - y0) / tile_h
-		out[i * 4] = y0
-		out[i * 4 + 1] = y1
-		out[i * 4 + 2] = v0
-		out[i * 4 + 3] = v1
+		out[k * 4] = y0
+		out[k * 4 + 1] = y1
+		out[k * 4 + 2] = v0
+		out[k * 4 + 3] = v1
 	return n
 
 
@@ -207,6 +243,70 @@ static func frame_at(e: SkinElement, elapsed_ms: float) -> int:
 	if e == null:
 		return 0
 	return e.frame_index_at(elapsed_ms)
+
+
+## Tempi delle skin importate, verificati sul sorgente di riferimento (ppy/osu, riscritti):
+## - LegacyKeyArea.cs: l'immagine del tasto premuto resta 80 ms dopo il rilascio (FADE_IN_DURATION
+##   di LegacyHitExplosion.cs);
+## - LegacyHitExplosion.cs: lampo LightingN additivo, compare da 0 in 80 ms e sparisce in 120 ms;
+## - LegacyManiaJudgementPiece.cs: giudizio 20 ms di comparsa, 160 fermo, 40 di uscita; scala
+##   0,8→1 (40 ms), poi 0,85→0,7 (40 ms), ferma, infine →0,4 negli ultimi 40 ms; il "mancato"
+##   parte da 1,2 e torna a 1 in 100 ms con una piccola rotazione casuale (±5,73°).
+const KEY_RELEASE_HOLD_MS := 80.0
+const LIGHTING_FADE_IN_MS := 80.0
+const LIGHTING_FADE_OUT_MS := 120.0
+const LEGACY_JUDGEMENT_MS := 220.0
+const LEGACY_MISS_TILT_DEG := 5.73
+
+
+## Il tasto va disegnato "premuto"? Sì se è giù o se è stato rilasciato da meno di 80 ms.
+static func key_down_visible(down: bool, since_release_ms: float) -> bool:
+	return down or (since_release_ms >= 0.0 and since_release_ms < KEY_RELEASE_HOLD_MS)
+
+
+## Alfa del lampo LightingN dopo age_ms dal colpo (0 dopo 200 ms).
+static func lighting_n_alpha(age_ms: float) -> float:
+	if age_ms < 0.0:
+		return 0.0
+	if age_ms < LIGHTING_FADE_IN_MS:
+		return age_ms / LIGHTING_FADE_IN_MS
+	return clampf(1.0 - (age_ms - LIGHTING_FADE_IN_MS) / LIGHTING_FADE_OUT_MS, 0.0, 1.0)
+
+
+## Alfa di un giudizio della skin importata dopo age_ms.
+static func legacy_judgement_alpha(age_ms: float) -> float:
+	if age_ms < 0.0 or age_ms >= LEGACY_JUDGEMENT_MS:
+		return 0.0
+	if age_ms < 20.0:
+		return 1.0 - pow(1.0 - age_ms / 20.0, 2.0)   # uscita morbida (Easing.Out)
+	if age_ms < 180.0:
+		return 1.0
+	var t: float = (age_ms - 180.0) / 40.0
+	return 1.0 - t * t                               # Easing.In
+
+
+## Scala di un giudizio della skin importata dopo age_ms (miss: rimbalzo da 1,2).
+static func legacy_judgement_scale(age_ms: float, miss: bool) -> float:
+	if miss:
+		var tm: float = clampf(age_ms / 100.0, 0.0, 1.0)
+		return lerpf(1.2, 1.0, 1.0 - pow(1.0 - tm, 2.0))
+	if age_ms < 40.0:
+		return lerpf(0.8, 1.0, maxf(0.0, age_ms) / 40.0)
+	if age_ms < 80.0:
+		return lerpf(0.85, 0.7, (age_ms - 40.0) / 40.0)
+	if age_ms < 180.0:
+		return 0.7
+	var t: float = clampf((age_ms - 180.0) / 40.0, 0.0, 1.0)
+	return lerpf(0.7, 0.4, t * t)
+
+
+## Rotazione (gradi) di un "mancato": angolo pseudo-casuale ma riproducibile dal seme, raggiunto
+## in 100 ms.
+static func legacy_miss_rotation(age_ms: float, seed_value: int) -> float:
+	var r: float = float(absi(seed_value * 1103515245 + 12345) % 10000) / 10000.0
+	var target: float = lerpf(-LEGACY_MISS_TILT_DEG, LEGACY_MISS_TILT_DEG, r)
+	var t: float = clampf(age_ms / 100.0, 0.0, 1.0)
+	return target * (1.0 - pow(1.0 - t, 2.0))
 
 
 ## Alfa di un effetto che sfuma in uscita negli ultimi fade_ms della durata (1 prima).

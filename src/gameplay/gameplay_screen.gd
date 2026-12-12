@@ -258,6 +258,10 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_hud = GameHud.new()
 	_hud.is_taiko = _is_taiko
 	_hud.show_combo = _is_taiko
+	# nel 4K la salute la disegna il playfield accanto allo stage (barra della skin o procedurale)
+	_hud.show_health = _is_taiko
+	if _mania != null:
+		_mania.show_health = Settings.hud_visible
 	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud.visible = Settings.hud_visible
 	if _settings.practice:
@@ -495,6 +499,7 @@ func _draw_frame(t: float) -> void:
 	else:
 		_mania.states = _ruleset.states
 		_mania.combo = _score.combo
+		_mania.health = _health.hp
 		_mania.pressed = _pressed
 		_mania.set_time(vt)
 	_overlay.pressed = _pressed

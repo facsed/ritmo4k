@@ -60,6 +60,9 @@ var columns_override: Array[Rect2] = []
 var show_combo: bool = true
 ## Scintille sui colpi nella skin integrata.
 var particles_enabled: bool = true
+## Salute della partita (0..1) e se disegnare la barra (della skin o procedurale) accanto allo stage.
+var health: float = 1.0
+var show_health: bool = false
 
 const KEYS := 4
 const FADE_LEN := 0.08            # sfumatura delle coperture, frazione dell'altezza
@@ -110,6 +113,8 @@ var _el_keyd: Array[SkinElement] = [null, null, null, null]
 var _skin_note_h := PackedFloat32Array([0, 0, 0, 0])
 var _skin_head_h := PackedFloat32Array([0, 0, 0, 0])
 var _skin_tail_h := PackedFloat32Array([0, 0, 0, 0])
+var _max_tail_h: float = 0.0
+var _combo_digit_h: float = 0.0          # altezza (px SD) delle cifre combo della skin
 # distanza quota -> centro di testa e coda (il corpo va da un centro all'altro)
 var _head_off := PackedFloat32Array([0, 0, 0, 0])
 var _tail_off := PackedFloat32Array([0, 0, 0, 0])
@@ -142,6 +147,9 @@ var _flash_long := PackedByteArray([0, 0, 0, 0])
 var _hold_usec := PackedInt64Array([0, 0, 0, 0])
 var _press_usec := PackedInt64Array([0, 0, 0, 0])
 var _was_pressed := PackedByteArray([0, 0, 0, 0])
+var _release_usec := PackedInt64Array([0, 0, 0, 0])
+var _hp_bar := ManiaHealthBar.new()
+var _hp_usec: int = 0
 var _popup_j: int = -1
 var _popup_usec: int = 0
 var _combo_fx := ComboText.new()
@@ -235,6 +243,8 @@ func reset_effects() -> void:
 	_particles.clear()
 	_combo_fx.reset()
 	_was_pressed.fill(0)
+	_release_usec.fill(0)
+	_hp_bar.snap(health)
 
 
 ## Prepara shader e materiali prima della partita: per qualche frame disegna (invisibili) una
@@ -333,8 +343,10 @@ func _forced_columns() -> bool:
 
 func _layout_builtin(s: SkinConfig) -> void:
 	_combo_fx.use_skin_digits(null)
+	_hp_bar.setup(null)
+	_max_tail_h = 0.0
 	_L = null
-	_pages.clear()
+	_pages = []  # non clear(): potrebbe essere l'array delle pagine della skin precedente
 	var k: float = size.y / 480.0
 	if not _forced_columns():
 		var total: float = 0.0
@@ -358,6 +370,9 @@ func _layout_builtin(s: SkinConfig) -> void:
 
 func _layout_skin(s: SkinConfig) -> void:
 	_combo_fx.use_skin_digits(s)
+	_hp_bar.setup(s)
+	var d0: SkinElement = s.element("combo_d0") if _combo_fx.has_skin_digits() else null
+	_combo_digit_h = PlayfieldMath.full_size(d0.first_frame()).y if d0 != null else 0.0
 	var m: ManiaSkinSpec = s.spec.mania
 	_pages = s.pages
 	var sizes: Dictionary = _full_sizes(s)
@@ -386,7 +401,8 @@ func _layout_skin(s: SkinConfig) -> void:
 	_note_h = clampf(_col_w[0] * 0.3, 6.0, 42.0)
 	_keys_under = m.keys_under_notes
 	_barline_colour = m.colour_barline
-	_barline_h = maxf(1.0, m.barline_height * _L.px_per_unit)
+	# BarlineHeight: 0 = nessuna barline (le skin la usano per nasconderle)
+	_barline_h = maxf(1.0, m.barline_height * _L.px_per_unit) if m.barline_height > 0.0 else 0.0
 	for c in KEYS:
 		_colours[c] = s.column_colours[c] if c < s.column_colours.size() else Palette.ACCENT_MANIA
 		_el_note[c] = s.element("note%d" % c)
@@ -398,6 +414,7 @@ func _layout_skin(s: SkinConfig) -> void:
 		_skin_note_h[c] = _L.note_height(c, "note%d" % c)
 		_skin_head_h[c] = _L.note_height(c, head_key) if head_key != "" else 0.0
 		_skin_tail_h[c] = _L.note_height(c, tail_key) if tail_key != "" else 0.0
+		_max_tail_h = _skin_tail_h[c] if c == 0 else maxf(_max_tail_h, _skin_tail_h[c])
 		# testa con immagine: appoggiata sulla quota, centro a metà altezza; testa procedurale: già
 		# centrata. Coda vuota (PNG trasparente) o assente: il corpo arriva fino alla quota.
 		_head_off[c] = _skin_head_h[c] * 0.5 if _el_head[c] != null else 0.0
@@ -520,6 +537,8 @@ func _track_presses(now_usec: int) -> void:
 		var down: bool = not _quiet() and c < pressed.size() and pressed[c]
 		if down and _was_pressed[c] == 0:
 			_press_usec[c] = now_usec
+		elif not down and _was_pressed[c] == 1:
+			_release_usec[c] = now_usec
 		_was_pressed[c] = 1 if down else 0
 
 
@@ -536,7 +555,8 @@ func _state(i: int) -> int:
 
 ## Posizioni (integrate) visibili: sopra la cima e sotto la linea fino al bordo opposto.
 func _visible_window() -> Vector2:
-	var margin_px: float = maxf(_note_h, 64.0)
+	# le code sporgono oltre la loro quota: margine almeno pari alla coda più alta
+	var margin_px: float = maxf(maxf(_note_h, 64.0), _max_tail_h)
 	var ahead: float = (_travel + margin_px) / maxf(1.0, _travel) * _window
 	var behind: float = (size.y - _travel + margin_px) / maxf(1.0, _travel) * _window
 	return Vector2(_pos_now - behind, _pos_now + ahead)
@@ -650,7 +670,8 @@ func _draw_skinned(s: SkinConfig, now_usec: int) -> void:
 	for idx in _items_rect:
 		var it: SkinDrawItem = items[idx]
 		draw_rect(_shift(it.rect), it.colour)
-	_draw_barlines_rect(_barline_colour, _barline_h)
+	if _barline_h > 0.0:
+		_draw_barlines_rect(_barline_colour, _barline_h)
 	# 2) immagini sotto le note (stage, luci delle colonne, hint): pagina atlas
 	for idx in _items_tex:
 		var it2: SkinDrawItem = items[idx]
@@ -678,7 +699,9 @@ func _draw_skinned(s: SkinConfig, now_usec: int) -> void:
 
 func _draw_skin_keys(now_usec: int) -> void:
 	for c in KEYS:
-		var down: bool = _is_down(c)
+		# il tasto premuto resta disegnato 80 ms dopo il rilascio (LegacyKeyArea.cs)
+		var since_release: float = (now_usec - _release_usec[c]) / 1000.0 if _release_usec[c] > 0 else -1.0
+		var down: bool = PlayfieldMath.key_down_visible(_is_down(c), since_release)
 		var e: SkinElement = _el_keyd[c] if down and _el_keyd[c] != null else _el_key[c]
 		var r: Rect2 = _keyd_rect[c] if down and _el_keyd[c] != null else _key_rect[c]
 		var flip: bool = (_keyd_flip[c] if down and _el_keyd[c] != null else _key_flip[c]) == 1
@@ -711,7 +734,7 @@ func _draw_skin_notes() -> void:
 		if st == Ruleset.ObjectState.HIT:
 			continue
 		var c: int = clampi(o.column, 0, KEYS - 1)
-		var tint: Color = PlayfieldMath.ln_body_tint(st)
+		var tint: Color = PlayfieldMath.ln_body_tint_legacy(st)
 		var head_p: float = maxf(_head_pos[i], _pos_now) if st == Ruleset.ObjectState.HOLDING else _head_pos[i]
 		var y_head: float = _y(head_p)
 		var y_tail: float = _y(_tail_pos[i])
@@ -753,14 +776,15 @@ func _draw_skin_note(c: int, y: float, head: bool, tint: Color) -> void:
 	_blit(self, e, PlayfieldMath.frame_at(e, time_ms), Rect2(_col_x[c], top, _col_w[c], h), false, flip, tint)
 
 
-## Coda: parte dalla quota del rilascio verso la testa, ribaltata con lo scorrimento verso il basso.
+## Coda: parte dalla quota del rilascio e si estende OLTRE, lontano dalla testa; ribaltata con lo
+## scorrimento verso il basso (LegacyHoldNoteTailPiece.cs inverte la direzione della nota).
+## Una coda vuota (PNG trasparente, tecnica "Percy") non disegna niente.
 func _draw_skin_tail(c: int, y: float, tint: Color) -> void:
 	var e: SkinElement = _el_tail[c]
 	var h: float = _skin_tail_h[c]
-	if e == null or h <= 0.0:
+	if e == null or h <= 0.0 or e.first_frame().empty:
 		return
-	var top: float = y - h if _upscroll else y
-	_blit(self, e, PlayfieldMath.frame_at(e, time_ms), Rect2(_col_x[c], top, _col_w[c], h), false, not _upscroll, tint)
+	_blit(self, e, PlayfieldMath.frame_at(e, time_ms), PlayfieldMath.ln_tail_rect(_col_x[c], _col_w[c], y, h, _upscroll), false, not _upscroll, tint)
 
 
 ## Corpo LN: NoteBodyStyle 0 = stirato, 1 = ripetuto dalla coda, 2 = ripetuto dalla testa.
@@ -788,7 +812,8 @@ func _draw_skin_body(c: int, y_head: float, y_tail: float, tint: Color, holding_
 	var full: Vector2 = PlayfieldMath.full_size(f)
 	var tile_h: float = full.y * w / maxf(0.01, full.x)
 	var anchor_top: bool = PlayfieldMath.body_anchor_top(_body_style[c], _upscroll)
-	var n: int = PlayfieldMath.tile_segments(top, bottom, tile_h, anchor_top, _tiles)
+	# solo i pezzi visibili, con la ripetizione sempre ancorata allo stesso estremo
+	var n: int = PlayfieldMath.tile_segments(top, bottom, tile_h, anchor_top, _tiles, 256, -tile_h, size.y + tile_h)
 	var cf: Rect2 = PlayfieldMath.content_frac(f)
 	var x: float = _col_x[c] + cf.position.x * w
 	var cw: float = cf.size.x * w
@@ -881,15 +906,15 @@ func _draw_fx_skinned(now_usec: int) -> void:
 			var elapsed: float = (now_usec - _hold_usec[c]) / 1000.0
 			_blit(_fx, _el_lighting_l, PlayfieldMath.frame_at(_el_lighting_l, elapsed), _lighting_rect(it, c), false, false, Color.WHITE)
 			continue
-		if _flash_usec[c] == 0 or _lighting_n[c] < 0:
+		# niente LightingN sulla testa di una nota lunga: lì c'è LightingL finché la si tiene
+		if _flash_usec[c] == 0 or _lighting_n[c] < 0 or _flash_long[c] == 1:
 			continue
 		var age_ms: float = (now_usec - _flash_usec[c]) / 1000.0
 		if _el_lighting_n != null:
-			# LightingN: una volta sola dal colpo (burst), poi sparisce
-			var dur: float = _el_lighting_n.duration_ms() if _el_lighting_n.frames.size() > 1 else FLASH_USEC / 1000.0
-			if age_ms > minf(dur, BURST_MAX_USEC / 1000.0):
+			# LightingN (LegacyHitExplosion.cs): riparte dal fotogramma 0, compare in 80 ms, sparisce in 120
+			var a: float = PlayfieldMath.lighting_n_alpha(age_ms)
+			if a <= 0.0 and age_ms > PlayfieldMath.LIGHTING_FADE_IN_MS:
 				continue
-			var a: float = 1.0 if _el_lighting_n.frames.size() > 1 else PlayfieldMath.fade_out(age_ms, dur, dur)
 			_blit(_fx, _el_lighting_n, PlayfieldMath.frame_at(_el_lighting_n, age_ms), _lighting_rect(items[_lighting_n[c]], c), false, false, Color(1, 1, 1, a))
 		elif age_ms < FLASH_USEC / 1000.0:
 			var f: float = 1.0 - age_ms * 1000.0 / FLASH_USEC
@@ -931,8 +956,19 @@ func _draw_top() -> void:
 	if _quiet():
 		return
 	var now_usec: int = Time.get_ticks_usec()
+	if show_health:
+		_draw_health(now_usec)
 	_draw_combo()
 	_draw_popup(now_usec)
+
+
+## Barra della salute accanto allo stage (della skin o procedurale), sotto combo e giudizi.
+func _draw_health(now_usec: int) -> void:
+	var dt_ms: float = (now_usec - _hp_usec) / 1000.0 if _hp_usec > 0 else 1000.0
+	_hp_usec = now_usec
+	_hp_bar.advance(health, dt_ms)
+	var px_per_sd: float = _L.px_per_sd if _skinned and _L != null else size.y / 768.0
+	_hp_bar.draw(_top, _stage_x + _stage_w, size.y, px_per_sd, time_ms)
 
 
 ## Coperture delle mod visive (sopra le note, sotto giudizio e combo).
@@ -979,6 +1015,11 @@ func _draw_combo() -> void:
 		return
 	var now_usec: int = Time.get_ticks_usec()
 	_combo_fx.set_combo(combo, now_usec)
+	if _combo_fx.legacy and _L != null:
+		# modo fedele: cifre alla loro misura (1 px dell'immagine = altezza/768), opache, a ComboPosition
+		var gh: int = maxi(8, roundi(_combo_digit_h * _L.px_per_sd)) if _combo_digit_h > 0.0 else int(clampf(_stage_w * 0.16, 18.0, 72.0))
+		_combo_fx.draw(_top, Vector2(_stage_x + _stage_w * 0.5, _combo_y), gh, now_usec, 1.0)
+		return
 	var fs: int = int(clampf(_stage_w * 0.16, 18.0, 72.0))
 	# combo al centro dello stage: un po' trasparente per non coprire le note che passano
 	_combo_fx.draw(_top, Vector2(_stage_x + _stage_w * 0.5, _combo_y), fs, now_usec, 0.9 if _skinned else 0.75)
@@ -988,21 +1029,27 @@ func _draw_popup(now_usec: int) -> void:
 	if _popup_j < 0:
 		return
 	var age: int = now_usec - _popup_usec
-	if age > POPUP_USEC:
-		return
-	var f: float = 1.0 - float(age) / POPUP_USEC
 	if _skinned and _judge_item.has(_popup_j):
 		var it: SkinDrawItem = _L.items[int(_judge_item[_popup_j])]
 		var e: SkinElement = _item_el[int(_judge_item[_popup_j])]
 		if e != null:
-			# giudizio della skin: animazione "una volta", piccolo rimbalzo iniziale, poi sfuma
+			# giudizio della skin: tempi e scale di LegacyManiaJudgementPiece.cs (220 ms in tutto)
 			var age_ms: float = age / 1000.0
-			var bounce: float = 1.0 + 0.12 * (1.0 - clampf(age_ms / 80.0, 0.0, 1.0))
+			var a: float = PlayfieldMath.legacy_judgement_alpha(age_ms)
+			if a <= 0.0 or e.first_frame().empty:
+				return
+			var miss: bool = _popup_j == Judgement.Type.MISS
+			var k: float = PlayfieldMath.legacy_judgement_scale(age_ms, miss)
 			var r: Rect2 = _shift(it.rect)
 			var c: Vector2 = Vector2(_stage_x + _stage_w * 0.5, r.get_center().y)
-			var sz: Vector2 = r.size * bounce
-			_blit(_top, e, PlayfieldMath.frame_at(e, age_ms), Rect2(c - sz * 0.5, sz), false, false, Color(1, 1, 1, minf(1.0, f * 2.0)))
+			var rot: float = deg_to_rad(PlayfieldMath.legacy_miss_rotation(age_ms, _popup_usec)) if miss else 0.0
+			_top.draw_set_transform(c, rot, Vector2(k, k))
+			_blit(_top, e, PlayfieldMath.frame_at(e, age_ms), Rect2(-r.size * 0.5, r.size), false, false, Color(1, 1, 1, a))
+			_top.draw_set_transform_matrix(Transform2D.IDENTITY)
 			return
+	if age > POPUP_USEC:
+		return
+	var f: float = 1.0 - float(age) / POPUP_USEC
 	# giudizio testuale con il font della combo: pop 100 ms, poi sfuma; contorno per leggerlo
 	# sopra le note. Scala con draw_set_transform: nessuna nuova dimensione di glifi da generare.
 	var font: Font = GameTypography.get_combo_font()

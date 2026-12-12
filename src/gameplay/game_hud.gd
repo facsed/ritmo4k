@@ -10,6 +10,8 @@ extends Control
 var safe_rect: Rect2 = Rect2()
 var is_taiko: bool = false
 var show_combo: bool = false
+## Barra della salute in alto a sinistra (nel 4K la disegna il playfield accanto allo stage).
+var show_health: bool = true
 var badge: String = ""
 
 ## Valori mostrati, "quantizzati" alla precisione con cui si vedono: così un cambiamento
@@ -76,6 +78,12 @@ func _draw() -> void:
 	var m: float = 14.0
 	# --- salute ---
 	var bar := Rect2(safe.position.x + m, safe.position.y + m, minf(320.0, safe.size.x * 0.3), 12.0)
+	if show_health:
+		_draw_health(bar)
+	_draw_rest(safe, m, bar)
+
+
+func _draw_health(bar: Rect2) -> void:
 	draw_rect(bar, Color(Palette.SURFACE_ELEVATED, 0.9))
 	var fill_c: Color = Palette.ACCENT_MANIA
 	if is_taiko:
@@ -93,6 +101,9 @@ func _draw() -> void:
 		# tacca della norma al 50%: netta e dorata
 		var nx: float = bar.position.x + bar.size.x * 0.5
 		draw_rect(Rect2(nx - 1.5, bar.position.y - 4.0, 3.0, bar.size.y + 8.0), Palette.ACCENT_GOLD)
+
+
+func _draw_rest(safe: Rect2, m: float, bar: Rect2) -> void:
 	# --- punteggio, accuratezza, avanzamento ---
 	var right: float = safe.end.x - m
 	var ring_r: float = 16.0
