@@ -55,6 +55,21 @@ var hit_objects: Array[HitObjectData] = []
 ## True se il parser ha letto solo le intestazioni (General/Metadata/Difficulty/Events).
 var headers_only: bool = false
 
+# --- Aggiunte v0.4 (import StepMania; tutte con valori di default: i .osu non le usano) ---
+## Pack di appartenenza ("" per le mappe singole).
+var pack_name: String = ""
+## Formato di origine: "osu", "sm" o "ssc".
+var source_format: String = "osu"
+## SHA-256 (esadecimale) di colonne e distanze temporali degli oggetti: identifica il chart
+## a prescindere da metadati e posizione assoluta. "" se non calcolato.
+var content_hash: String = ""
+## Mine (.sm/.ssc): Vector2i(time_ms, colonna). Sempre salvate; sono giocabili solo se mines_active.
+var mines: Array[Vector2i] = []
+## True se le mine erano abilitate (Settings.mines_enabled) quando il chart è stato letto.
+var mines_active: bool = false
+## Avvisi non bloccanti dell'import (audio non supportato, hold orfani, ...).
+var warnings: PackedStringArray = PackedStringArray()
+
 
 # ------------------------------------------------------------------ helper
 

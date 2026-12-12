@@ -27,16 +27,22 @@ signal scan_started
 signal scan_progress(done: int, total: int)
 signal scan_finished(count: int)
 signal library_changed
+## Import di un pack StepMania (import_pack_async): avanzamento (file copiati, totale) e fine.
+signal pack_import_progress(done: int, total: int)
+signal pack_import_finished(result: Dictionary)
 
 ## Cartelle in cui cercare i .osu (ogni mappa nella sua sottocartella).
 const SONG_ROOTS: Array[String] = ["res://songs", "user://songs"]
 const CACHE_PATH := "user://library_cache.bin"
 ## Cache della versione 0.2 (JSON): letta solo se manca quella binaria.
 const LEGACY_CACHE_PATH := "user://library_cache.json"
-const CACHE_VERSION := 3
+const CACHE_VERSION := 4
 ## Firma iniziale del file di cache binario.
 const CACHE_MAGIC := "R4KL"
 const LRU_SIZE := 15
+## Estensioni indicizzate dalla scansione. Un .sm/.ssc contiene più chart: ognuno è una voce con
+## percorso "file.ssc#n" (vedi SmParser).
+const INDEXED_EXTENSIONS: PackedStringArray = ["osu", "sm", "ssc"]
 ## Meta di BeatmapInfo con la dimensione del file .osu (il modello è congelato: niente campo nuovo).
 const SIZE_META := &"file_size"
 
@@ -50,6 +56,9 @@ var _scanning: bool = false
 ## true dopo la prima scansione completa di questa sessione (vedi verify_once).
 var _verified: bool = false
 var _task_id: int = -1
+## Task dell'import di un pack in corso (-1 = nessuno) e scansione da rifare appena finisce quella attuale.
+var _pack_task: int = -1
+var _rescan_pending: bool = false
 ## Cache su disco caricata: osu_path -> BeatmapInfo.
 var _cache: Dictionary = {}
 ## Contenuto delle cartelle già viste: percorso -> [mtime: int, file .osu: PackedStringArray, sottocartelle: PackedStringArray].
@@ -80,6 +89,15 @@ func _ready() -> void:
 	_sort_infos(_infos)
 	_search_dirty = true
 	last_cache_load_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	# Il parser .sm sta nel core (niente autoload): gli passiamo le impostazioni con una Callable.
+	# (si cerca l'autoload per nome invece di scriverlo nel codice: così lo script compila anche
+	# nei test, dove gli autoload non esistono)
+	var settings: Node = get_node_or_null("/root/Settings")
+	if settings != null:
+		SmParser.settings_provider = func() -> Dictionary:
+			return {"mines": bool(settings.get("mines_enabled")),
+					"compensation_ms": float(settings.get("sm_offset_compensation_ms")),
+					"pack_offsets": settings.get("pack_offsets_ms")}
 
 
 func is_scanning() -> bool:
@@ -156,7 +174,8 @@ func load_full(info: BeatmapInfo) -> BeatmapData:
 	if cached != null:
 		_touch_lru(path, cached)
 		return cached
-	var b: BeatmapData = OsuParser.parse_file(path)
+	# .sm/.ssc: parser dedicato (percorso "file.ssc#n"); il resto passa dal parser .osu
+	var b: BeatmapData = SmParser.parse_file(path) if SmParser.is_sm_file(path) else OsuParser.parse_file(path)
 	if b != null:
 		_touch_lru(path, b)
 	return b
@@ -173,6 +192,36 @@ func clear_loaded() -> void:
 ## Quante mappe complete sono in memoria (per i test della LRU).
 func loaded_count() -> int:
 	return _lru.size()
+
+
+## Importa un pack StepMania (.zip o cartella) su un thread e poi aggiorna la libreria con una
+## scansione incrementale in background. Emette pack_import_progress durante la copia e
+## pack_import_finished(result) alla fine (result: vedi PackImporter.import_path; ok=false con
+## "error" in italiano se il formato non è supportato, es. .rar/.7z).
+func import_pack_async(path: String) -> void:
+	if _pack_task >= 0:
+		return  # un import alla volta
+	var progress: Callable = func(done: int, total: int) -> void:
+		call_deferred("_emit_pack_progress", done, total)
+	_pack_task = PackImporter.import_async(path, "user://songs", _on_pack_imported, progress)
+
+
+func _emit_pack_progress(done: int, total: int) -> void:
+	pack_import_progress.emit(done, total)
+
+
+func _on_pack_imported(result: Dictionary) -> void:
+	if _pack_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_pack_task)
+		_pack_task = -1
+	if bool(result.get("ok", false)):
+		clear_loaded()
+		_verified = false
+		if _scanning:
+			_rescan_pending = true
+		else:
+			scan_async()
+	pack_import_finished.emit(result)
 
 
 ## Importa un .osz e aggiorna la libreria. Restituisce il numero di mappe aggiunte.
@@ -206,15 +255,29 @@ func import_osz(path: String) -> int:
 ## Crea la voce di libreria leggendo la mappa (parsing completo: servono oggetti e densità).
 ## Non tocca stato condiviso: si può chiamare da un thread secondario.
 static func build_info(osu_path: String) -> BeatmapInfo:
-	var report: Dictionary = {}
-	var b: BeatmapData = OsuParser.parse_file_report(osu_path, false, report)
+	var b: BeatmapData = null
+	if SmParser.is_sm_file(osu_path):
+		b = SmParser.parse_file(osu_path)
+	else:
+		var report: Dictionary = {}
+		b = OsuParser.parse_file_report(osu_path, false, report)
 	if b == null:
 		return null
+	return info_from_beatmap(b, osu_path)
+
+
+## Voce di libreria per una mappa già letta. osu_path può essere un chart ("file.ssc#n"): data e
+## dimensione per l'invalidazione della cache sono quelle del file vero.
+static func info_from_beatmap(b: BeatmapData, osu_path: String) -> BeatmapInfo:
+	var real_file: String = SmParser.file_of(osu_path)
 	var info := BeatmapInfo.new()
 	info.osu_path = osu_path
 	info.folder_path = b.folder_path
-	info.modified_time = FileAccess.get_modified_time(osu_path)
-	info.set_meta(SIZE_META, FileAccess.get_size(osu_path))
+	info.modified_time = FileAccess.get_modified_time(real_file)
+	info.set_meta(SIZE_META, FileAccess.get_size(real_file))
+	info.pack_name = b.pack_name
+	info.source_format = b.source_format
+	info.warning = "; ".join(b.warnings) if b.source_format != "osu" else ""
 	info.mode = b.mode
 	info.key_count = b.key_count() if b.mode == BeatmapData.Mode.MANIA else 0
 	info.title = b.title
@@ -272,6 +335,11 @@ static func scan_folders(roots: Array[String], cache: Dictionary, progress: Call
 	var result: Array[BeatmapInfo] = []
 	for i in files.size():
 		var path: String = files[i]
+		if SmParser.is_sm_file(path):
+			result.append_array(_infos_for_sm_file(path, cache))
+			if progress.is_valid():
+				progress.call(i + 1, files.size())
+			continue
 		var info: BeatmapInfo = cache.get(path) as BeatmapInfo
 		if info == null or not _same_file(info, path):
 			info = build_info(path)
@@ -283,6 +351,23 @@ static func scan_folders(roots: Array[String], cache: Dictionary, progress: Call
 	return result
 
 
+## Voci di tutti i chart dance-single di un .sm/.ssc. Si riusa la cache se il file non è cambiato
+## (la voce "file#0" ha la stessa data e dimensione); altrimenti il file si rilegge UNA volta.
+static func _infos_for_sm_file(file: String, cache: Dictionary) -> Array[BeatmapInfo]:
+	var out: Array[BeatmapInfo] = []
+	var first: BeatmapInfo = cache.get(SmParser.make_chart_path(file, 0)) as BeatmapInfo
+	if first != null and _same_file(first, file):
+		var i: int = 0
+		while cache.has(SmParser.make_chart_path(file, i)):
+			out.append(cache[SmParser.make_chart_path(file, i)] as BeatmapInfo)
+			i += 1
+		return out
+	var charts: Array[BeatmapData] = SmParser.parse_file_all(file)
+	for k in charts.size():
+		out.append(info_from_beatmap(charts[k], SmParser.make_chart_path(file, k)))
+	return out
+
+
 ## True se il file su disco è quello descritto dalla voce di cache (modified_time e dimensione).
 ## Le voci senza dimensione nota (cache vecchia, test) si confrontano solo con modified_time.
 static func _same_file(info: BeatmapInfo, path: String) -> bool:
@@ -292,7 +377,23 @@ static func _same_file(info: BeatmapInfo, path: String) -> bool:
 	return known < 0 or known == FileAccess.get_size(path)
 
 
-## Tutti i .osu sotto dir (ricorsivo, senza cache).
+## Se in una cartella ci sono sia .ssc sia .sm, i .sm si scartano (il .ssc ha la precedenza).
+static func _prefer_ssc(names: PackedStringArray) -> PackedStringArray:
+	var has_ssc: bool = false
+	for n in names:
+		if n.get_extension().to_lower() == "ssc":
+			has_ssc = true
+			break
+	if not has_ssc:
+		return names
+	var out: PackedStringArray = PackedStringArray()
+	for n in names:
+		if n.get_extension().to_lower() != "sm":
+			out.append(n)
+	return out
+
+
+## Tutti i file indicizzabili (.osu, .sm, .ssc) sotto dir (ricorsivo, senza cache).
 static func collect_osu_files(dir: String, out: PackedStringArray) -> void:
 	if DirAccess.dir_exists_absolute(dir):
 		collect_osu_files_cached(dir, out, {}, {})
@@ -322,10 +423,11 @@ static func collect_osu_files_cached(dir: String, out: PackedStringArray, dir_ca
 		while entry != "":
 			if da.current_is_dir():
 				subdirs.append(entry)
-			elif entry.get_extension().to_lower() == "osu":
+			elif entry.get_extension().to_lower() in INDEXED_EXTENSIONS:
 				names.append(entry)
 			entry = da.get_next()
 		da.list_dir_end()
+		names = _prefer_ssc(names)
 		names.sort()
 		subdirs.sort()
 		# La data ha la risoluzione di 1 secondo: una cartella cambiata in questo stesso secondo
@@ -432,7 +534,7 @@ static func _read_legacy_json_cache(text: String) -> Dictionary:
 
 
 ## Numero di valori di una voce della cache (vedi _encode_info).
-const _INFO_FIELDS := 28
+const _INFO_FIELDS := 31
 
 
 ## BeatmapInfo -> Array di valori in ordine fisso (assegnazioni dirette: niente get_property_list,
@@ -450,7 +552,7 @@ static func _encode_info(info: BeatmapInfo) -> Array:
 			info.creator, info.version, info.tags, info.beatmap_id, info.beatmap_set_id, info.audio_path,
 			info.background_path, info.preview_time_ms, info.overall_difficulty, info.hp_drain,
 			info.duration_ms, info.first_object_ms, info.bpm_min, info.bpm_max, info.bpm_dominant,
-			info.object_count, info.hold_count, dens]
+			info.object_count, info.hold_count, dens, info.pack_name, info.source_format, info.warning]
 
 
 ## Inverso di _encode_info. null se la voce non ha la forma attesa.
@@ -502,6 +604,9 @@ static func _decode_info(v: Variant) -> BeatmapInfo:
 		d.peak_nps = dv[6]
 		d.average_nps = dv[7]
 		info.density = d
+	info.pack_name = String(e[28])
+	info.source_format = String(e[29])
+	info.warning = String(e[30])
 	return info
 
 
@@ -606,6 +711,9 @@ func _finish_scan(result: Array[BeatmapInfo], dirs: Dictionary) -> void:
 	_verified = true
 	scan_finished.emit(_infos.size())
 	library_changed.emit()
+	if _rescan_pending:
+		_rescan_pending = false
+		scan_async()
 
 
 func _touch_lru(path: String, b: BeatmapData) -> void:
