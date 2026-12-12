@@ -91,7 +91,11 @@ var ln_visual_cut_ms: float = 0.0
 # --- Interfaccia ---
 var language: String = "it"
 var last_played_osu: String = ""
-var song_sort: String = "title"            ## "title" | "bpm" | "duration" | "nps"
+## Ordinamento della lista brani: "recent" | "nps" (Difficoltà) | "creator" | "title" | "bpm" | "duration"
+## (chiavi in SongListLogic.SORT_KEYS; quelle della v0.6 restano valide).
+var song_sort: String = "title"
+## Vista della lista brani (v0.7): "pack" = per pacchetto/set, "flat" = lista piatta.
+var song_group_mode: String = "pack"
 var song_filter_mode: int = -1             ## -1 = tutte, altrimenti BeatmapData.Mode
 
 
