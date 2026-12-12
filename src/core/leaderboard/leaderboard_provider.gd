@@ -6,6 +6,8 @@ extends RefCounted
 
 ## Chiavi del filtro: "scope" ("all" | "same"), "mods" (Array[int]), "rate" (float),
 ## "limit" (int), "with_timelines" (bool).
+## v0.7: "od" (float, OD base con cui si gioca ora; assente o < 0 = nessun controllo dell'OD) e
+## "map_od" (float, OD originale della mappa: vale per i punteggi v0.6 senza od_used).
 func fetch_entries(_map_key: String, _filter: Dictionary) -> Array[LeaderboardEntry]:
 	return []
 
@@ -23,8 +25,20 @@ static func scoring_mods(mods: Array[int]) -> Array[int]:
 	return out
 
 
-## "same": stesse mod (che contano) e stessa velocità.
-static func matches_scope(scope: String, mods: Array[int], rate: float, want_mods: Array[int], want_rate: float) -> bool:
+## "same": stesse mod (che contano), stessa velocità e (v0.7) stesso OD base.
+## od / want_od / map_od sono facoltativi: senza want_od (< 0) l'OD non si controlla, come in v0.6.
+## Un punteggio v0.6 (od < 0) conta come giocato all'OD della mappa (map_od): compare solo se il
+## giocatore non sta usando un OD diverso. Così un record a OD 2,0 non scavalca uno a OD 9,0.
+## L'HP invece non conta mai (cambia solo quanto si perde vita, non i giudizi).
+static func matches_scope(scope: String, mods: Array[int], rate: float, want_mods: Array[int], want_rate: float,
+		od: float = -1.0, want_od: float = -1.0, map_od: float = -1.0) -> bool:
 	if scope != "same":
 		return true
-	return scoring_mods(mods) == scoring_mods(want_mods) and absf(rate - want_rate) < 0.001
+	if scoring_mods(mods) != scoring_mods(want_mods) or absf(rate - want_rate) >= 0.001:
+		return false
+	if want_od < 0.0:
+		return true
+	var entry_od: float = DifficultyResolver.comparable_od(od, map_od)
+	if entry_od < 0.0:
+		return true  # né il punteggio né la mappa sanno l'OD: non si può escludere
+	return DifficultyResolver.same_value(entry_od, want_od)

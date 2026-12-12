@@ -127,14 +127,19 @@ static func is_visual_only(id: int) -> bool:
 
 ## Applica le mod che cambiano gli oggetti (SPECCHIO, CASO, SENZA LUNGHE, INVERSO; nel Tamburo
 ## FACILE/DURO ricalcolano i colpi delle girandole con l'OD modificato, come ppy/osu che applica
-## le mod di difficoltà prima della conversione). Restituisce sempre una COPIA.
+## le mod di difficoltà prima della conversione). v0.7: sulla copia scrive anche OD/HP scelti
+## dal giocatore (PlaySettings.od_override / hp_override). Restituisce sempre una COPIA.
 static func apply_to_beatmap(b: BeatmapData, s: PlaySettings) -> BeatmapData:
 	var out: BeatmapData = b.duplicate_beatmap()
 	if s == null:
 		return out
+	# v0.7: OD/HP scelti dal giocatore sostituiscono quelli BASE, ma solo sulla copia (la mappa
+	# della libreria resta intatta). Va fatto PRIMA delle girandole, che dipendono dall'OD.
+	DifficultyResolver.apply_overrides(out, s)
 	if b.mode == BeatmapData.Mode.TAIKO:
-		if s.has_mod(ModId.Id.EASY) or s.has_mod(ModId.Id.HARD):
-			var od: float = TaikoHitWindows.adjusted_od(b.overall_difficulty, s)
+		# Le girandole si ricalcolano se l'OD cambia: per FACILE/DURO o per un OD scelto a mano.
+		if s.has_mod(ModId.Id.EASY) or s.has_mod(ModId.Id.HARD) or s.od_override >= 0.0:
+			var od: float = TaikoHitWindows.adjusted_od(out.overall_difficulty, s)
 			for o in out.hit_objects:
 				if o.kind == HitObjectData.Kind.SWELL:
 					o.required_hits = OsuParser.swell_required_hits(o.end_time_ms - o.time_ms, od)

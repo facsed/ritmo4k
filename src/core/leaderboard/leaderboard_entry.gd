@@ -11,6 +11,9 @@ var score: int = 0
 var accuracy: float = 0.0
 var mods: Array[int] = []
 var rate: float = 1.0
+## v0.7: OD base della partita (-1 = sconosciuto, punteggi v0.6) e se era scelto a mano.
+var od_used: float = -1.0
+var od_custom: bool = false
 var timestamp: int = 0
 var is_player: bool = false
 ## null = replay non disponibile (fallback proporzionale).
@@ -24,6 +27,8 @@ static func from_result(r: PlayResult, p_id: String = "") -> LeaderboardEntry:
 	e.accuracy = r.accuracy
 	e.mods = r.mods.duplicate()
 	e.rate = r.rate
+	e.od_used = r.od_used
+	e.od_custom = r.od_custom
 	e.timestamp = r.timestamp
 	e.label = short_date(r.timestamp)
 	return e
@@ -54,7 +59,7 @@ func accuracy_at(t_ms: float) -> float:
 	return accuracy
 
 
-## Badge compatti di mod e rate per la riga ("VE NA · 1,20×"). Vuoto senza mod né rate.
+## Badge compatti di mod, rate e OD per la riga ("VE NA · 1,20× OD 8,5"). Vuoto senza mod né rate.
 ## acronyms: id mod → sigla italiana (da ModSystem.definitions(), passate dalla UI).
 func badge_text(acronyms: Dictionary) -> String:
 	var parts: PackedStringArray = []
@@ -64,4 +69,8 @@ func badge_text(acronyms: Dictionary) -> String:
 		parts.append(String(acronyms.get(m, "?")))
 	if not is_equal_approx(rate, 1.0):
 		parts.append(("%.2f×" % rate).replace(".", ","))
+	# v0.7: dopo il rate, il tag dell'OD scelto a mano (l'HP non ha tag).
+	var od_tag: String = DifficultyResolver.format_od_badge(od_used, od_custom)
+	if od_tag != "":
+		parts.append(od_tag)
 	return " ".join(parts)
