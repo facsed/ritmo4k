@@ -12,6 +12,9 @@ var offset: Vector2i = Vector2i.ZERO
 ## Dimensione in pixel dell'immagine intera come la vede il gioco (dopo l'eventuale taglio Percy
 ## e ridimensionamento, prima della rifilatura dei bordi trasparenti).
 var source_size: Vector2i = Vector2i.ZERO
+## True se l'immagine era tutta trasparente (es. code LN 1×1 vuote): nella pagina resta un
+## pixel trasparente, ma il gioco la tratta come "assente" (il corpo arriva fino alla quota).
+var empty: bool = false
 ## Unità logiche della skin per pixel di texture: 0,5 per @2x, 1 per le immagini normali
 ## (più grande se l'immagine è stata rimpicciolita per stare nei limiti di memoria).
 var texel_scale: float = 1.0
@@ -41,6 +44,7 @@ func to_dict() -> Dictionary:
 		"region": [region.position.x, region.position.y, region.size.x, region.size.y],
 		"offset": [offset.x, offset.y],
 		"source": [source_size.x, source_size.y],
+		"empty": empty,
 		"scale": texel_scale,
 		"hd": hd,
 		"file": file,
@@ -57,6 +61,7 @@ static func from_dict(d: Dictionary) -> SkinFrame:
 	f.offset = Vector2i(int(o[0]), int(o[1]))
 	var s: Array = d.get("source", [0, 0])
 	f.source_size = Vector2i(int(s[0]), int(s[1]))
+	f.empty = bool(d.get("empty", false))
 	f.texel_scale = float(d.get("scale", 1.0))
 	f.hd = bool(d.get("hd", false))
 	f.file = str(d.get("file", ""))

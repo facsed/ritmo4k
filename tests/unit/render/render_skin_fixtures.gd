@@ -195,6 +195,48 @@ Colour4: 30,10,10,220
 	return dir
 
 
+## Colori puri della skin "a cerchio" (il test riconosce i pixel del corpo dal verde).
+const CIRCLE_HEAD := Color(1.0, 0.0, 0.0)
+const CIRCLE_BODY := Color(0.0, 1.0, 0.0)
+
+
+## Skin con teste a CERCHIO e corpo con il 25% di margine trasparente per lato (come le skin
+## "a cerchi" reali): il corpo non deve mai uscire dalla sagoma di testa e coda.
+## Colonne 1-2 stirate (NoteBodyStyle 0), 3-4 ripetute (1). Nessuna immagine di coda: la coda
+## ripiega sulla testa (disco).
+static func render_circle() -> String:
+	var dir: String = fresh_dir("render_cerchio")
+	_write(dir.path_join("skin.ini"), """[General]
+Name: Prova Cerchi
+Version: 2.7
+
+[Mania]
+Keys: 4
+ColumnWidth: 48,48,48,48
+HitPosition: 412
+NoteBodyStyle: 1
+NoteBodyStyle0: 0
+NoteBodyStyle1: 0
+Colour1: 0,0,0,0
+Colour2: 0,0,0,0
+Colour3: 0,0,0,0
+Colour4: 0,0,0,0
+ColourLight1: 60,60,255
+ColourLight2: 60,60,255
+ColourLight3: 60,60,255
+ColourLight4: 60,60,255
+""")
+	var body_img: Image = _img(128, 128)
+	body_img.fill_rect(Rect2i(32, 0, 64, 128), CIRCLE_BODY)
+	for idx in ["1", "2"]:
+		save(disc(128, 64, 0, CIRCLE_HEAD, CIRCLE_HEAD), dir, "mania-note%s.png" % idx)
+		save(disc(128, 64, 0, CIRCLE_HEAD, CIRCLE_HEAD), dir, "mania-note%sH.png" % idx)
+		save(body_img, dir, "mania-note%sL.png" % idx)
+		save(vgrad(64, 100, Color(0.12, 0.12, 0.14), Color(0.05, 0.05, 0.06)), dir, "mania-key%s.png" % idx)
+		save(vgrad(64, 100, Color(0.2, 0.2, 0.3), Color(0.05, 0.05, 0.06)), dir, "mania-key%sD.png" % idx)
+	return dir
+
+
 static func _mania_images(dir: String) -> void:
 	for idx in ["1", "2"]:
 		var col: Color = COL_A if idx == "1" else COL_B

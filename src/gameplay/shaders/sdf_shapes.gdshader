@@ -88,8 +88,9 @@ void fragment() {
 		rgb = mix(rgb, body, c);
 		alpha = max(c, g * 0.55);
 	} else if (shape == SHAPE_BODY) {
-		// corpo della nota lunga: vetro colorato con bordi accesi e "onde" che scorrono verso la linea
-		float r = hs.x * 0.35;
+		// corpo della nota lunga: capsula verticale (estremità semicircolari) di vetro colorato con
+		// bordi accesi e "onde" che scorrono verso la linea
+		float r = min(hs.x, hs.y);
 		d = sd_round_box(p, hs, r);
 		float c = cover(d);
 		float edge = 1.0 - smoothstep(0.0, 3.0, -d);

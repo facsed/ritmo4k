@@ -27,8 +27,10 @@ func _run() -> void:
 	var skin: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_complete())
 	var upside: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_upside_down())
 	var builtin: SkinConfig = SkinLoader.builtin()
+	var circle: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_circle())
 	var cases: Array = [
 		["4k_integrata", MAP_4K, builtin, 21500.0],
+		["4k_cerchio", MAP_4K, circle, 1950.0, 10.0],
 		["4k_skin", MAP_4K, skin, 21500.0],
 		["4k_capovolta", MAP_4K, upside, 21500.0],
 		["tamburo_integrata", MAP_TAIKO, builtin, 30000.0],
@@ -36,8 +38,9 @@ func _run() -> void:
 	]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(GOLDEN_DIR))
 	for c in cases:
-		var a: Image = await _render(c[1], c[2], c[3])
-		var b: Image = await _render(c[1], c[2], c[3])
+		var speed: float = c[4] if c.size() > 4 else 20.0
+		var a: Image = await _render(c[1], c[2], c[3], speed)
+		var b: Image = await _render(c[1], c[2], c[3], speed)
 		var name: String = c[0]
 		if a == null or b == null:
 			_fail(name + ": render non riuscito")
@@ -45,6 +48,8 @@ func _run() -> void:
 		var same: Dictionary = a.compute_image_metrics(b, false)
 		if float(same["mean"]) > 0.01:
 			_fail("%s: due render dello stesso istante differiscono (media %.3f)" % [name, same["mean"]])
+		if name == "4k_cerchio":
+			_check_circle_body(a)
 		var path: String = GOLDEN_DIR.path_join(name + ".png")
 		if update or not FileAccess.file_exists(path):
 			a.save_png(ProjectSettings.globalize_path(path))
@@ -62,13 +67,57 @@ func _run() -> void:
 	quit(0 if _failures == 0 else 1)
 
 
+## Skin a cerchio: ogni tratto verticale di pixel del corpo (verde) deve finire SOTTO un disco
+## rosso (testa o coda), mai sul fondo scuro: se il corpo spuntasse dalla curvatura del cerchio,
+## sopra o sotto il tratto verde ci sarebbe il nero. Si guarda solo sopra la zona dei tasti.
+func _check_circle_body(img: Image) -> void:
+	var limit: int = int(img.get_height() * 0.82)
+	var bad: int = 0
+	var green: int = 0
+	for x in img.get_width():
+		var y: int = 0
+		while y < limit:
+			if not _is_body(img.get_pixel(x, y)):
+				y += 1
+				continue
+			var y0: int = y
+			while y < limit and _is_body(img.get_pixel(x, y)):
+				y += 1
+			green += y - y0
+			if y0 > 0 and not _red_near(img, x, y0 - 1, -1):
+				bad += 1
+			if y < limit and not _red_near(img, x, y, 1):
+				bad += 1
+	if green == 0:
+		_fail("4k_cerchio: nessun pixel del corpo nel render")
+	elif bad > 0:
+		_fail("4k_cerchio: %d estremità del corpo fuori dalla sagoma delle teste" % bad)
+	else:
+		print("  OK      4k_cerchio: corpo dentro le teste (%d px verdi)" % green)
+
+
+func _is_body(c: Color) -> bool:
+	return c.g > 0.6 and c.r < 0.35 and c.b < 0.35
+
+
+func _red_near(img: Image, x: int, y: int, dir: int) -> bool:
+	for k in 3:
+		var yy: int = y + dir * k
+		if yy < 0 or yy >= img.get_height():
+			return true
+		var c: Color = img.get_pixel(x, yy)
+		if c.r > 0.5:
+			return true
+	return false
+
+
 func _fail(msg: String) -> void:
 	_failures += 1
 	print("  FALLITO ", msg)
 
 
 ## Disegna un playfield a un istante fisso e restituisce l'immagine della SubViewport.
-func _render(osu: String, skin: SkinConfig, t: float) -> Image:
+func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0) -> Image:
 	var map: BeatmapData = OsuParser.parse_file(osu)
 	if map == null:
 		return null
@@ -92,6 +141,7 @@ func _render(osu: String, skin: SkinConfig, t: float) -> Image:
 	else:
 		var mp := ManiaPlayfield.new()
 		mp.particles_enabled = false
+		mp.scroll_speed = speed
 		field = mp
 		mp.size = Vector2(SIZE)
 	field.set("skin", skin)

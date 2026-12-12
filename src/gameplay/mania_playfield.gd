@@ -105,6 +105,9 @@ var _el_keyd: Array[SkinElement] = [null, null, null, null]
 var _skin_note_h := PackedFloat32Array([0, 0, 0, 0])
 var _skin_head_h := PackedFloat32Array([0, 0, 0, 0])
 var _skin_tail_h := PackedFloat32Array([0, 0, 0, 0])
+# distanza quota -> centro di testa e coda (il corpo va da un centro all'altro)
+var _head_off := PackedFloat32Array([0, 0, 0, 0])
+var _tail_off := PackedFloat32Array([0, 0, 0, 0])
 var _body_style := PackedInt32Array([0, 0, 0, 0])
 var _flip_note := PackedByteArray([0, 0, 0, 0])
 var _flip_head := PackedByteArray([0, 0, 0, 0])
@@ -384,6 +387,11 @@ func _layout_skin(s: SkinConfig) -> void:
 		_skin_note_h[c] = _L.note_height(c, "note%d" % c)
 		_skin_head_h[c] = _L.note_height(c, head_key) if head_key != "" else 0.0
 		_skin_tail_h[c] = _L.note_height(c, tail_key) if tail_key != "" else 0.0
+		# testa con immagine: appoggiata sulla quota, centro a metà altezza; testa procedurale: già
+		# centrata. Coda vuota (PNG trasparente) o assente: il corpo arriva fino alla quota.
+		_head_off[c] = _skin_head_h[c] * 0.5 if _el_head[c] != null else 0.0
+		var tf: SkinFrame = _el_tail[c].first_frame() if _el_tail[c] != null else null
+		_tail_off[c] = _skin_tail_h[c] * 0.5 if tf != null and not tf.empty else 0.0
 		_body_style[c] = _L.body_style(c)
 		_flip_note[c] = 1 if _upscroll and m.note_flip_column[c] else 0
 		_flip_head[c] = 1 if _upscroll and m.note_flip_head[c] else 0
@@ -566,17 +574,19 @@ func _draw_builtin(s: SkinConfig, now_usec: int) -> void:
 		if st == Ruleset.ObjectState.HIT:
 			continue
 		var c: int = clampi(o.column, 0, KEYS - 1)
-		var a: float = NOTE_ALPHA_MISSED if st == Ruleset.ObjectState.MISSED else 1.0
+		var tint: Color = PlayfieldMath.ln_body_tint(st)
 		var head_p: float = maxf(_head_pos[i], _pos_now) if st == Ruleset.ObjectState.HOLDING else _head_pos[i]
 		var y_head: float = _y(head_p)
 		var y_tail: float = _y(_tail_pos[i])
-		var inset: float = _col_w[c] * 0.2
+		# capsula larga 0,6 volte la testa, da centro testa a centro coda (le forme sono centrate)
+		var bw: float = (_col_w[c] - 6.0) * PlayfieldMath.BUILTIN_BODY_RATIO
 		var top: float = minf(y_head, y_tail)
-		var body := Rect2(_col_x[c] + inset, top, _col_w[c] - inset * 2.0, absf(y_head - y_tail))
-		_shapes.add_rect(SdfBatch.Shape.BODY, body, Color(_colours[c], a), 1.0 if st == Ruleset.ObjectState.HOLDING else 0.0)
-		# coda: barretta sottile
-		var tail := Rect2(_col_x[c] + inset * 0.7, y_tail - _note_h * 0.18, _col_w[c] - inset * 1.4, _note_h * 0.36)
-		_shapes.add_rect(SdfBatch.Shape.NOTE, tail, Color(_colours[c], a * 0.9), 0.0)
+		var body := Rect2(_col_x[c] + (_col_w[c] - bw) * 0.5, top, bw, absf(y_head - y_tail))
+		_shapes.add_rect(SdfBatch.Shape.BODY, body, _colours[c] * tint, 1.0 if st == Ruleset.ObjectState.HOLDING else 0.0)
+		# coda: barretta sottile poco più larga del corpo
+		var tw: float = bw * 1.25
+		var tail := Rect2(_col_x[c] + (_col_w[c] - tw) * 0.5, y_tail - _note_h * 0.18, tw, _note_h * 0.36)
+		_shapes.add_rect(SdfBatch.Shape.NOTE, tail, Color(_colours[c] * tint, tint.a * 0.9), 0.0)
 	for i in range(r.x, r.y):
 		var o2: HitObjectData = objs[i]
 		var st2: int = _state(i)
@@ -687,12 +697,15 @@ func _draw_skin_notes() -> void:
 		if st == Ruleset.ObjectState.HIT:
 			continue
 		var c: int = clampi(o.column, 0, KEYS - 1)
-		var tint := Color(1, 1, 1, NOTE_ALPHA_MISSED if st == Ruleset.ObjectState.MISSED else 1.0)
+		var tint: Color = PlayfieldMath.ln_body_tint(st)
 		var head_p: float = maxf(_head_pos[i], _pos_now) if st == Ruleset.ObjectState.HOLDING else _head_pos[i]
 		var y_head: float = _y(head_p)
 		var y_tail: float = _y(_tail_pos[i])
 		var holding_ms: float = (Time.get_ticks_usec() - _hold_usec[c]) / 1000.0 if st == Ruleset.ObjectState.HOLDING else 0.0
-		_draw_skin_body(c, y_head, y_tail, tint, holding_ms)
+		# il corpo va dal centro della testa al centro della coda (estremità coperte dai dischi)
+		var span: Vector2 = PlayfieldMath.ln_body_span(y_head, _head_off[c], y_tail, _tail_off[c], _upscroll)
+		if PlayfieldMath.ln_body_visible(span, _upscroll):
+			_draw_skin_body(c, span.x, span.y, tint, holding_ms)
 		_draw_skin_tail(c, y_tail, tint)
 	for i in range(r.x, r.y):
 		var o2: HitObjectData = objs[i]
@@ -744,8 +757,9 @@ func _draw_skin_body(c: int, y_head: float, y_tail: float, tint: Color, holding_
 		return
 	var e: SkinElement = _el_body[c]
 	if e == null or e.frames.is_empty():
-		var inset: float = _col_w[c] * 0.2
-		_shapes.add_rect(SdfBatch.Shape.BODY, Rect2(_col_x[c] + inset, top, _col_w[c] - inset * 2.0, bottom - top), Color(_colours[c], tint.a), 0.0)
+		var bw: float = (_col_w[c] - 6.0) * PlayfieldMath.BUILTIN_BODY_RATIO
+		var col: Color = _colours[c] * tint
+		_shapes.add_rect(SdfBatch.Shape.BODY, Rect2(_col_x[c] + (_col_w[c] - bw) * 0.5, top, bw, bottom - top), col, 0.0)
 		return
 	var f: SkinFrame = e.frames[clampi(PlayfieldMath.frame_at(e, holding_ms), 0, e.frames.size() - 1)]
 	if f.page < 0 or f.page >= _pages.size():

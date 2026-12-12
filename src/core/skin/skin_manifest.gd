@@ -4,7 +4,8 @@ class_name SkinManifest
 extends RefCounted
 
 ## Versione dello schema della cache: cambiarla invalida tutte le cache esistenti.
-const SCHEMA := 1
+## 2 (v0.4): ogni fotogramma registra anche "empty" (immagine tutta trasparente).
+const SCHEMA := 2
 
 var schema: int = SCHEMA
 ## Firma della cartella sorgente (nomi + date di modifica dei file): se cambia si ricompila.
