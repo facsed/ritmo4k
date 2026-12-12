@@ -66,6 +66,7 @@ func _ready() -> void:
 	_prepare_fake_result()
 	await _phase_instantiate()
 	await _phase_anchors()
+	await _phase_long_texts()
 	await _phase_wizard()
 	await _phase_flow()
 	if saved_cfg.is_empty():
@@ -174,6 +175,108 @@ static func check_screen_fills(inst: Control, vs: Vector2) -> PackedStringArray:
 
 static func _rect_close(a: Rect2, b: Rect2) -> bool:
 	return a.position.distance_to(b.position) < 1.0 and a.size.distance_to(b.size) < 1.0
+
+
+# ------------------------------------------------------------------ fase 2a: testi estremi (v0.6)
+
+## Regressione v0.6 (piano 3.2): tag/difficoltà o titoli lunghi allargavano la UI oltre lo schermo
+## e rompevano lo schermo intero. Ogni schermata con testi estremi, a 1280×720 e 1600×720:
+## nessun Control visibile fuori dal viewport, nessuna Label non vuota schiacciata a ≤ 2 px.
+const LONG_TOKEN := "-90OFFSET_" + "ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ0123456789ABCDEFGHIJ"
+const LONG_CJK := "夜明けの向こう側で君を待っている物語の終わりと始まりの歌夜明けの向こう側で君を待っている物語の終わりと始まりの歌夜明けの向こう側で君を待っている物語の終わりと始"
+const LONG_EMOJI := "👩‍👩‍👧‍👦👨‍💻🏳️‍🌈👩‍🚀🧑‍🎤👨‍👩‍👧👩‍🔬🧑‍🍳👨‍🎨👩‍✈️🧑‍🚒👨‍⚕️👩‍🏫🧑‍🌾👨‍🔧👩‍🏭🧑‍💼👨‍🔬👩‍🎤🧑‍🚀"
+const LONG_TEXT_SCREENS: Array[String] = [
+	"res://src/ui/screens/main_hub.tscn",
+	"res://src/ui/screens/song_select.tscn",
+	"res://src/ui/screens/results_screen.tscn",
+	"res://src/ui/screens/import_screen.tscn",
+	"res://src/ui/screens/settings_screen.tscn",
+	"res://src/gameplay/gameplay_screen.tscn",
+]
+
+
+func _phase_long_texts() -> void:
+	print("- testi estremi")
+	if Library.get_all().is_empty():
+		_fail("testi estremi: libreria vuota")
+		return
+	var base: BeatmapInfo = Library.get_all()[0]
+	var saved_sel: BeatmapInfo = Game.selected_info
+	var cases: Array[Dictionary] = [
+		{"title": LONG_TOKEN, "artist": LONG_TOKEN, "version": "-90OFFSET", "creator": LONG_TOKEN},
+		{"title": LONG_CJK, "artist": LONG_CJK, "version": LONG_CJK, "creator": LONG_CJK},
+		{"title": LONG_EMOJI, "artist": LONG_EMOJI, "version": LONG_EMOJI, "creator": LONG_EMOJI},
+		{"title": "Titolo normale", "artist": "Artista", "version": LONG_TOKEN, "creator": "mapper",
+				"tags": " ".join(PackedStringArray(range(30).map(func(i: int) -> String: return "tag%d_lunghissimo" % i)))},
+	]
+	# Si modifica la voce VERA della libreria (e poi si rimette com'era): così ogni schermata la
+	# trova selezionata qualunque criterio usi (percorso, ordinamento, ricerca).
+	var keep: Dictionary = base.to_dict()
+	var bad: int = 0
+	for ci in cases.size():
+		var c: Dictionary = cases[ci]
+		base.title = c["title"]
+		base.title_unicode = c["title"]
+		base.artist = c["artist"]
+		base.artist_unicode = c["artist"]
+		base.version = c["version"]
+		base.creator = c["creator"]
+		base.tags = str(c.get("tags", ""))
+		Game.select(base)
+		for vs: Vector2i in [Vector2i(1280, 720), Vector2i(1600, 720)]:
+			for path in LONG_TEXT_SCREENS:
+				var vp := SubViewport.new()
+				vp.size = vs
+				vp.disable_3d = true
+				add_child(vp)
+				var inst: Control = (load(path) as PackedScene).instantiate() as Control
+				vp.add_child(inst)
+				for i in 10:
+					await get_tree().process_frame
+				var problems: PackedStringArray = find_overflow(inst, Vector2(vs))
+				for p in problems.slice(0, 4):
+					_fail("testi estremi #%d %s %dx%d: %s" % [ci, path.get_file(), vs.x, vs.y, p])
+				bad += problems.size()
+				vp.queue_free()
+				await get_tree().process_frame
+	var orig: BeatmapInfo = BeatmapInfo.from_dict(keep)
+	for k in ["title", "title_unicode", "artist", "artist_unicode", "version", "creator", "tags"]:
+		base.set(k, orig.get(k))
+	Game.selected_info = saved_sel
+	if bad == 0:
+		print("  OK      %d casi × 2 viewport × %d schermate senza sforamenti" % [cases.size(), LONG_TEXT_SCREENS.size()])
+
+
+## Control visibili fuori dal viewport (oltre 1 px) e Label non vuote larghe ≤ 2 px.
+## I figli di ScrollContainer/clip_contents possono stare fuori: li ritaglia il genitore.
+static func find_overflow(root: Control, vs: Vector2) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var need: Vector2 = root.get_combined_minimum_size()
+	if need.x > vs.x + 1.0:
+		out.append("la radice chiede %.0f px di larghezza su %.0f" % [need.x, vs.x])
+	_overflow_walk(root, vs, out, 0)
+	return out
+
+
+static func _overflow_walk(n: Node, vs: Vector2, out: PackedStringArray, depth: int) -> void:
+	if n is CanvasItem and not (n as CanvasItem).visible:
+		return
+	if n is CanvasLayer:
+		return  # toast e sovrimpressioni hanno un loro layer
+	if n is Control:
+		var c: Control = n
+		var r: Rect2 = c.get_global_rect()
+		if r.end.x > vs.x + 1.0 or r.position.x < -1.0:
+			out.append("%s (%s) da x=%.0f a x=%.0f" % [c.name, c.get_class(), r.position.x, r.end.x])
+			return
+		if c is Label and (c as Label).text.strip_edges() != "" and c.size.x <= 2.0 and c.is_visible_in_tree():
+			out.append("Label «%s» schiacciata a %.1f px" % [(c as Label).text.left(20), c.size.x])
+		# la radice della schermata ritaglia (clip_contents) ma il suo contenuto deve comunque
+		# entrare: il ritaglio vale solo per i contenitori interni
+		if depth > 0 and (c is ScrollContainer or c.clip_contents):
+			return
+	for ch in n.get_children():
+		_overflow_walk(ch, vs, out, depth + 1)
 
 
 # ------------------------------------------------------------------ fase 2b: wizard dell'offset

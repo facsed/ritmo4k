@@ -51,11 +51,8 @@ func _build() -> void:
 	var titles := Ui.vbox(0)
 	Ui.expand(titles)
 	head.add_child(titles)
-	var t := Ui.label(_result.title if _result.title != "" else "Risultato", "HeaderLabel")
-	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	t.clip_text = true
-	titles.add_child(t)
-	titles.add_child(Ui.label("%s  ·  %s" % [_result.artist, _result.version], "MutedLabel"))
+	titles.add_child(UiTextPolicy.title(Ui.label(_result.title if _result.title != "" else "Risultato", "HeaderLabel")))
+	titles.add_child(UiTextPolicy.title(Ui.label("%s  ·  %s" % [_result.artist, _result.version], "MutedLabel")))
 	head.add_child(Ui.badge(Ui.mode_name(_result.mode), Ui.mode_color(_result.mode)))
 
 	var row := Ui.hbox(int(UiTheme.GAP) + 4)

@@ -95,9 +95,12 @@ var _taiko_slot: Control
 var _mania_slot: Control
 var _graph: ChartDensityGraph
 var _graph_caption: Label
-var _title: Label
+## Titolo selezionato: scorre se non entra (v0.6), non allarga mai il pannello.
+var _title: MarqueeLabel
 var _subtitle: Label
-var _badges: HBoxContainer
+var _badges: HFlowContainer
+## Tag della mappa (v0.6): al massimo 4 pill + "+N".
+var _tags: HFlowContainer
 var _stats: GridContainer
 var _best_box: VBoxContainer
 var _mods_button: Button
@@ -231,16 +234,20 @@ func _build_left(left: VBoxContainer) -> void:
 	info_scroll.add_child(info_col)
 	info_scroll.resized.connect(func() -> void:
 		_stats.columns = stats_columns_for(info_scroll.size.x))
-	_title = Ui.label("—", "HeaderLabel")
-	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_title.clip_text = true
+	_title = MarqueeLabel.new("—", "HeaderLabel")
 	info_col.add_child(_title)
-	_subtitle = Ui.label("", "MutedLabel")
-	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_subtitle.clip_text = true
+	_subtitle = UiTextPolicy.title(Ui.label("", "MutedLabel"))
 	info_col.add_child(_subtitle)
-	_badges = Ui.hbox(6)
+	# Badge e tag in righe che vanno a capo: un nome di difficoltà lunghissimo resta una pill
+	# troncata (140 px) invece di allargare tutta la schermata.
+	_badges = HFlowContainer.new()
+	_badges.add_theme_constant_override("h_separation", 6)
+	_badges.add_theme_constant_override("v_separation", 4)
 	info_col.add_child(_badges)
+	_tags = HFlowContainer.new()
+	_tags.add_theme_constant_override("h_separation", 6)
+	_tags.add_theme_constant_override("v_separation", 4)
+	info_col.add_child(_tags)
 	_stats = GridContainer.new()
 	_stats.columns = 2
 	_stats.add_theme_constant_override("h_separation", 18)
@@ -416,13 +423,20 @@ func _place_preview(taiko: bool) -> void:
 func _fill_info(info: BeatmapInfo) -> void:
 	_title.text = info.display_title()
 	_subtitle.text = "%s  ·  mappa di %s" % [info.display_artist(), info.creator if info.creator != "" else "?"]
-	for c in _badges.get_children():
-		c.queue_free()
+	_subtitle.tooltip_text = _subtitle.text
+	for box: Container in [_badges, _tags]:
+		for c in box.get_children():
+			box.remove_child(c)
+			c.queue_free()
 	_badges.add_child(Ui.badge(Ui.mode_name(info.mode, info.key_count), Ui.mode_color(info.mode)))
 	_badges.add_child(Ui.badge(info.version if info.version != "" else "—", Palette.TEXT_PRIMARY))
 	var map_off: float = Settings.map_offset(info.osu_path)
 	if map_off != 0.0:
 		_badges.add_child(Ui.badge("offset " + UiFormat.signed_ms(map_off, 0), Palette.ACCENT_GOLD))
+	for tag in info.tags.split(" ", false):
+		_tags.add_child(Ui.badge(tag, Palette.TEXT_MUTED))
+	UiTextPolicy.cap_flow(_tags, UiTextPolicy.TAG_MAX_VISIBLE_COUNT,
+			func(n: int) -> Control: return Ui.badge("+%d" % n, Palette.TEXT_MUTED))
 	_fill_stats()
 	_fill_best(info)
 

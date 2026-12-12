@@ -95,14 +95,16 @@ static func expand(c: Control, h: bool = true, v: bool = false, ratio: float = 1
 	return c
 
 
-## Badge colorato (sigla della modalità o di una mod).
-static func badge(text: String, color: Color) -> PanelContainer:
+## Badge colorato (sigla della modalità o di una mod, difficoltà, tag). v0.6: il testo è una
+## pill di UiTextPolicy (max 140 px con "…"), quindi un nome lunghissimo non allarga il layout.
+static func badge(text: String, color: Color, max_width: float = UiTextPolicy.TAG_PILL_MAX_WIDTH_PX) -> PanelContainer:
 	var p := PanelContainer.new()
 	var sb := UiTheme.box(Color(color, 0.16), color, 1, 8, 8, 2)
 	p.add_theme_stylebox_override("panel", sb)
 	var l := label(text)
 	l.add_theme_color_override("font_color", color)
 	l.add_theme_font_size_override("font_size", UiTheme.FONT_SIZE_SMALL)
+	UiTextPolicy.pill(l, max_width)
 	p.add_child(l)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER  # dentro un HBox non si allunga

@@ -18,6 +18,9 @@ var _photo_path: String = ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# v0.6: la schermata non disegna mai fuori dal proprio rettangolo (niente contenuti che
+	# "spingono" oltre la finestra). La larghezza giusta la garantisce UiTextPolicy.
+	clip_contents = true
 	theme = UiTheme.get_theme()
 	var bg := ColorRect.new()
 	bg.color = Palette.BG_CANVAS
