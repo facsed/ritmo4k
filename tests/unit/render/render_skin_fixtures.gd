@@ -237,6 +237,160 @@ ColourLight4: 60,60,255
 	return dir
 
 
+## Archetipo "frecce/rombi" con coda sagomata (come molte skin reali): teste a rombo con margini
+## trasparenti sbilanciati (10% a sinistra, 30% a destra), corpo stretto semitrasparente, coda
+## OPACA nera con una punta grigia che prosegue il corpo (maschera sulla fine della LN), colonne
+## nere senza linee (ColumnLineWidth 0) e senza barline.
+static func render_arrow() -> String:
+	var dir: String = fresh_dir("render_freccia")
+	_write(dir.path_join("skin.ini"), """[General]
+Name: Prova Frecce
+Version: 2.5
+
+[Mania]
+Keys: 4
+ColumnWidth: 50,50,50,50
+ColumnLineWidth: 0,0,0,0,0
+BarlineHeight: 0
+HitPosition: 420
+NoteBodyStyle: 1
+JudgementLine: 0
+Colour1: 0,0,0,255
+Colour2: 0,0,0,255
+Colour3: 0,0,0,255
+Colour4: 0,0,0,255
+""")
+	for idx in ["1", "2"]:
+		save(rhombus(100, 80, 10, 30, Color(0.35, 0.75, 1.0)), dir, "mania-note%s.png" % idx)
+		save(rhombus(100, 80, 10, 30, Color(1.0, 0.8, 0.3)), dir, "mania-note%sH.png" % idx)
+		var b: Image = _img(100, 32)
+		b.fill_rect(Rect2i(25, 0, 50, 32), Color(0.6, 0.6, 0.6, 0.55))
+		save(b, dir, "mania-note%sL.png" % idx)
+		save(chevron_tail(100, 52, Color(0.33, 0.33, 0.33)), dir, "mania-note%sT.png" % idx)
+		save(rhombus(100, 80, 10, 30, Color(0.2, 0.2, 0.25, 0.9)), dir, "mania-key%s.png" % idx)
+		save(rhombus(100, 80, 10, 30, Color(0.9, 0.9, 1.0, 0.9)), dir, "mania-key%sD.png" % idx)
+	return dir
+
+
+## Archetipo "Percy": coda 1×1 trasparente e corpo altissimo (64×6000) pieno, con 120 righe
+## trasparenti in cima e la terminazione arrotondata disegnata subito sotto: ripetuto dalla coda
+## (NoteBodyStyle 1), la fascia vuota "accorcia" la LN dal lato della coda.
+static func render_percy() -> String:
+	var dir: String = fresh_dir("render_percy")
+	_write(dir.path_join("skin.ini"), """[General]
+Name: Prova Percy
+Version: 2.5
+
+[Mania]
+Keys: 4
+ColumnWidth: 48,48,48,48
+HitPosition: 412
+NoteBodyStyle: 1
+Colour1: 0,0,0,0
+Colour2: 0,0,0,0
+Colour3: 0,0,0,0
+Colour4: 0,0,0,0
+""")
+	var body_img: Image = _img(64, 6000)
+	body_img.fill_rect(Rect2i(8, 144, 48, 5856), Color(0.3, 0.9, 0.5, 0.9))
+	# fasce più chiare ogni 200 righe: si vede che il corpo NON si ripete
+	for y in range(400, 6000, 200):
+		body_img.fill_rect(Rect2i(8, y, 48, 6), Color(0.7, 1.0, 0.8, 0.9))
+	# terminazione a semicerchio sopra la parte piena (righe 120..168)
+	var end: Image = disc(48, 24, 0, Color(0.3, 0.9, 0.5, 0.9), Color(0.3, 0.9, 0.5, 0.9))
+	body_img.blend_rect(end, Rect2i(0, 0, 48, 48), Vector2i(8, 120))
+	var blank: Image = _img(1, 1)
+	for idx in ["1", "2"]:
+		save(rounded(128, 48, 14, Color(0.8, 1.0, 0.85), Color(0.2, 0.7, 0.4), 4), dir, "mania-note%s.png" % idx)
+		save(rounded(128, 48, 14, Color(0.8, 1.0, 0.85), Color(0.2, 0.7, 0.4), 4), dir, "mania-note%sH.png" % idx)
+		save(body_img, dir, "mania-note%sL.png" % idx)
+		save(blank, dir, "mania-note%sT.png" % idx)
+	return dir
+
+
+## Skin con barra della salute classica (scorebar-bg, scorebar-colour animato su 4 fotogrammi,
+## scorebar-ki/kidanger/kidanger2) e cifre della combo (score-0..9) con ComboOverlap.
+static func render_hud() -> String:
+	var dir: String = fresh_dir("render_hud")
+	_write(dir.path_join("skin.ini"), """[General]
+Name: Prova HUD
+Version: 2.7
+
+[Fonts]
+ComboOverlap: 3
+
+[Mania]
+Keys: 4
+ColumnWidth: 46,46,46,46
+HitPosition: 412
+ComboPosition: 150
+ScorePosition: 260
+Colour1: 15,15,25,230
+Colour2: 15,15,25,230
+Colour3: 15,15,25,230
+Colour4: 15,15,25,230
+""")
+	_mania_images(dir)
+	var bg: Image = _img(420, 44)
+	bg.fill_rect(Rect2i(0, 6, 420, 32), Color(0.12, 0.12, 0.18, 0.95))
+	bg.fill_rect(Rect2i(0, 6, 420, 2), Color(0.8, 0.8, 0.9))
+	bg.fill_rect(Rect2i(0, 36, 420, 2), Color(0.8, 0.8, 0.9))
+	save(bg, dir, "scorebar-bg.png")
+	for i in 4:
+		save(hgrad(400, 12, Color(0.3, 0.6 + i * 0.1, 1.0), Color(1.0, 0.4, 0.8 - i * 0.1)), dir, "scorebar-colour-%d.png" % i)
+	save(disc(40, 18, 0, Color(1, 1, 1), Color(0.4, 1.0, 0.6)), dir, "scorebar-ki.png")
+	save(disc(40, 18, 0, Color(1, 1, 1), Color(1.0, 0.8, 0.2)), dir, "scorebar-kidanger.png")
+	save(disc(40, 18, 0, Color(1, 1, 1), Color(1.0, 0.2, 0.2)), dir, "scorebar-kidanger2.png")
+	for d in 10:
+		save(digit(d, 30, 48, Color(1.0, 0.95, 0.7)), dir, "score-%d.png" % d)
+	return dir
+
+
+## Rombo pieno con margini trasparenti a sinistra e a destra (percentuali della larghezza).
+static func rhombus(w: int, h: int, left_pct: int, right_pct: int, col: Color) -> Image:
+	var img: Image = _img(w, h)
+	var x0: float = w * left_pct / 100.0
+	var x1: float = w - w * right_pct / 100.0
+	var cx: float = (x0 + x1) * 0.5
+	var hw: float = (x1 - x0) * 0.5
+	var hh: float = h * 0.5
+	for y in h:
+		for x in w:
+			var d: float = absf(x + 0.5 - cx) / hw + absf(y + 0.5 - hh) / hh
+			if d <= 1.0:
+				img.set_pixel(x, y, col.lerp(Color.WHITE, 0.5 * clampf((d - 0.85) / 0.15, 0.0, 1.0)))
+	return img
+
+
+## Coda a maschera: nera opaca con una "V" grigia in alto larga quanto il corpo (25%..75%).
+static func chevron_tail(w: int, h: int, grey: Color) -> Image:
+	var img: Image = _img(w, h)
+	img.fill(Color(0, 0, 0, 1))
+	var half: float = w * 0.25
+	for y in h:
+		var hw: float = half * (1.0 - float(y) / (h * 0.5))
+		if hw <= 0.0:
+			break
+		img.fill_rect(Rect2i(int(w * 0.5 - hw), y, maxi(1, int(hw * 2.0)), 1), grey)
+	return img
+
+
+## Cifra a sette segmenti (originale, solo per le prove).
+static func digit(d: int, w: int, h: int, col: Color) -> Image:
+	var img: Image = _img(w, h)
+	var segs: Array = ["abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg"]
+	var t: int = maxi(2, w / 6)
+	var m: int = 3
+	var rects: Dictionary = {
+		"a": Rect2i(m, m, w - 2 * m, t), "g": Rect2i(m, h / 2 - t / 2, w - 2 * m, t), "d": Rect2i(m, h - m - t, w - 2 * m, t),
+		"f": Rect2i(m, m, t, h / 2 - m), "b": Rect2i(w - m - t, m, t, h / 2 - m),
+		"e": Rect2i(m, h / 2, t, h / 2 - m), "c": Rect2i(w - m - t, h / 2, t, h / 2 - m),
+	}
+	for s in (segs[d] as String):
+		img.fill_rect(rects[s], col)
+	return img
+
+
 static func _mania_images(dir: String) -> void:
 	for idx in ["1", "2"]:
 		var col: Color = COL_A if idx == "1" else COL_B

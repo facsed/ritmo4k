@@ -28,19 +28,29 @@ func _run() -> void:
 	var upside: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_upside_down())
 	var builtin: SkinConfig = SkinLoader.builtin()
 	var circle: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_circle())
+	var arrow: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_arrow())
+	var percy: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_percy())
+	var hud: SkinConfig = SkinLoader.load_skin_dir(Fixtures.render_hud())
+	# [nome, mappa, skin, istante, velocità, salute (<0 = barra nascosta), combo]
 	var cases: Array = [
 		["4k_integrata", MAP_4K, builtin, 21500.0],
 		["4k_cerchio", MAP_4K, circle, 1950.0, 10.0],
 		["4k_skin", MAP_4K, skin, 21500.0],
 		["4k_capovolta", MAP_4K, upside, 21500.0],
+		["4k_freccia", MAP_4K, arrow, 27600.0, 20.0],
+		["4k_percy", MAP_4K, percy, 27600.0, 20.0],
+		["4k_hud", MAP_4K, hud, 21500.0, 20.0, 0.35, 1234],
+		["4k_integrata_salute", MAP_4K, builtin, 21500.0, 20.0, 0.7, 0],
 		["tamburo_integrata", MAP_TAIKO, builtin, 30000.0],
 		["tamburo_skin", MAP_TAIKO, skin, 30000.0],
 	]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(GOLDEN_DIR))
 	for c in cases:
 		var speed: float = c[4] if c.size() > 4 else 20.0
-		var a: Image = await _render(c[1], c[2], c[3], speed)
-		var b: Image = await _render(c[1], c[2], c[3], speed)
+		var hp: float = c[5] if c.size() > 5 else -1.0
+		var combo: int = c[6] if c.size() > 6 else 0
+		var a: Image = await _render(c[1], c[2], c[3], speed, hp, combo)
+		var b: Image = await _render(c[1], c[2], c[3], speed, hp, combo)
 		var name: String = c[0]
 		if a == null or b == null:
 			_fail(name + ": render non riuscito")
@@ -117,7 +127,7 @@ func _fail(msg: String) -> void:
 
 
 ## Disegna un playfield a un istante fisso e restituisce l'immagine della SubViewport.
-func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0) -> Image:
+func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0, hp: float = -1.0, combo: int = 0) -> Image:
 	var map: BeatmapData = OsuParser.parse_file(osu)
 	if map == null:
 		return null
@@ -142,6 +152,11 @@ func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0) -> Im
 		var mp := ManiaPlayfield.new()
 		mp.particles_enabled = false
 		mp.scroll_speed = speed
+		# salute e combo fissi: la rincorsa della barra arriva al valore al primo disegno e il
+		# salto 0 -> combo non anima (deterministico)
+		mp.show_health = hp >= 0.0
+		mp.health = maxf(hp, 0.0)
+		mp.combo = combo
 		field = mp
 		mp.size = Vector2(SIZE)
 	field.set("skin", skin)
