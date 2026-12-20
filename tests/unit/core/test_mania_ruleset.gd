@@ -221,3 +221,53 @@ func test_autoplay_tutto_massimo() -> void:
 		assert_eq(j.size(), p.ruleset.judgeable_count())
 		for x in j:
 			assert_eq(x, Judgement.Type.PERFECT)
+
+
+## Gli input conservano il timestamp originale anche durante uno stallo del rendering.
+## Varia solo la cadenza di update(), in millisecondi di mappa.
+func _cadence_run(rate: float, hz: int, stall: bool) -> Array:
+	var settings := CoreTestHelpers.settings(MODERN)
+	settings.custom_rate = rate
+	var chart := _map([[1000, 0, -1], [1000, 1, -1], [1500, 2, 2200], [2800, 3, 3800], [4400, 0, -1]])
+	var play := CoreTestHelpers.start(chart, settings)
+	var inputs := [
+		[1000 + 5 * rate, 0, true], [1000 + 5 * rate, 1, true],
+		[1100, 0, false], [1100, 1, false],
+		[1500 - 10 * rate, 2, true], [2200 + 8 * rate, 2, false],
+		[2800, 3, true], [3100, 3, false], [3500, 3, true], [3800, 3, false],
+	]
+	var index := 0
+	var frame := 0
+	while true:
+		var time_ms := frame * 1000.0 * rate / hz
+		frame += 1
+		if stall and time_ms >= 2200 - 40 * rate and time_ms < 2200 + 40 * rate:
+			continue
+		while index < inputs.size() and inputs[index][0] <= time_ms:
+			var action: Array = inputs[index]
+			if action[2]:
+				play.ruleset.press(action[1], action[0])
+			else:
+				play.ruleset.release(action[1], action[0])
+			index += 1
+		play.ruleset.update(time_ms)
+		if time_ms >= 5200:
+			break
+	var label := "rate %.2f, %d Hz, stallo %s" % [rate, hz, stall]
+	assert_true(play.ruleset.is_finished(), label)
+	assert_true(play.score.score > 0 and play.score.max_combo > 0, label)
+	var perfect := Judgement.Type.PERFECT
+	assert_eq(_judgements(play), [perfect, perfect, perfect, perfect, perfect, Judgement.Type.MEH, Judgement.Type.MISS] as Array[Judgement.Type], label)
+	assert_eq(CoreTestHelpers.count(play.events, Judgement.Type.TICK_MISS), 1, label)
+	var signature := [play.score.score, play.score.max_combo, play.score.combo]
+	for event in play.events:
+		signature.append([event.object_index, event.judgement, event.is_tail, event.offset_ms if event.has_offset() else null])
+	return signature
+
+
+func test_giudizi_indipendenti_dalla_cadenza() -> void:
+	for rate: float in [0.75, 1.0, 1.5]:
+		var reference := _cadence_run(rate, 60, false)
+		for hz: int in [30, 60, 90, 120, 144]:
+			for stall: bool in [false, true]:
+				assert_eq(_cadence_run(rate, hz, stall), reference, "rate %.2f, %d Hz, stallo %s" % [rate, hz, stall])

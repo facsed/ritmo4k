@@ -97,7 +97,7 @@ func _ready() -> void:
 	# Il parser .sm sta nel core (niente autoload): gli passiamo le impostazioni con una Callable.
 	# (si cerca l'autoload per nome invece di scriverlo nel codice: così lo script compila anche
 	# nei test, dove gli autoload non esistono)
-	var settings: Node = get_node_or_null("/root/Settings")
+	var settings: Node = get_node_or_null("/root/Settings") if is_inside_tree() else null
 	if settings != null:
 		SmParser.settings_provider = func() -> Dictionary:
 			return {"mines": bool(settings.get("mines_enabled")),

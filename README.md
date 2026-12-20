@@ -31,6 +31,8 @@ In **Impostazioni** puoi cambiare i tasti, calibrare audio e immagini e regolare
 
 ## Sviluppo
 
+Per riprendere il lavoro consulta lo [stato del progetto](docs/PROJECT_STATE.md), il [piano FOUNDATION](docs/plans/FOUNDATION.md) e la [guida ai playtest](docs/TESTING.md).
+
 Apri `project.godot` con Godot 4.8 stable e premi F5. Per i test su Windows, imposta il percorso del tuo eseguibile console in PowerShell e avvia lo script dalla radice del progetto.
 
 ```powershell

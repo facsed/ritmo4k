@@ -67,7 +67,23 @@ func _ready() -> void:
 	screen.handle_back()
 	var home := await _scene(Router.HUB)
 	MusicService.play_map(Library.find_by_path(A), 0)
-	home._on_play()
+	_check(MusicService.current != null and MusicService.current.osu_path == A, "Cambio simulato della traccia Home")
+	await get_tree().process_frame
+	var clicked := false
+	for node in home.find_children("*", "Button", true, false):
+		var button := node as Button
+		if button.accessibility_name != "Gioca" or not button.is_visible_in_tree():
+			continue
+		var center := button.get_global_rect().get_center()
+		for down in [true, false]:
+			var click := InputEventMouseButton.new()
+			click.position = center
+			click.button_index = MOUSE_BUTTON_LEFT
+			click.pressed = down
+			get_viewport().push_input(click, true)
+		clicked = true
+		break
+	_check(clicked, "Pulsante Gioca assente")
 	screen = await _scene(Router.SONG_SELECT)
 	await _loaded(screen)
 	_check(screen._current.osu_path == B and screen._search.text == "prova" and screen._pack_key == "res://" and is_equal_approx(screen._custom_rate, 1.25), "Home → Gioca conserva selezione, pack, filtri e rate")
