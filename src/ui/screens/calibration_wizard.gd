@@ -77,6 +77,13 @@ var _audio_value: Label
 var _saved_label: Label
 
 
+const Menu := preload("res://src/ui/theme/resonance_menu.gd")
+
+
+func _add_backdrop() -> void:
+	Menu.install(self)
+
+
 func _build() -> void:
 	MusicService.acquire_exclusive(MusicService.Owner.CALIBRATION_WIZARD)  # si sente solo il metronomo
 	if not OS.has_feature("mobile"):
@@ -123,10 +130,11 @@ func _build() -> void:
 	var outer := Ui.vbox(12)
 	_panel.add_child(outer)
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	Ui.expand(scroll, true, true)
 	outer.add_child(scroll)
-	_panel_col = Ui.vbox(12)
+	_panel_col = Ui.vbox(5)
 	Ui.expand(_panel_col)
 	scroll.add_child(_panel_col)
 	_panel_buttons = Ui.hbox(10)
@@ -208,7 +216,7 @@ func _build_top_bar() -> void:
 	back.custom_minimum_size = Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)
 	back.add_theme_font_size_override("font_size", 30)
 	_top.add_child(back)
-	_title = Ui.label("", "HeaderLabel")
+	_title = Menu.heading("", 28)
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_top.add_child(_title)
 
@@ -239,15 +247,13 @@ func _layout() -> void:
 		panel_rect = Rect2(safe.position.x + 16.0, panel_top, safe.size.x - 32.0, safe.end.y - panel_top - 16.0)
 		_center.position = Vector2(safe.get_center().x - 100.0, _taiko.position.y + _taiko.size.y * 0.5 - 70.0)
 	else:
-		var zones: Array[Rect2] = _mania_zones(safe)
-		var bottom: float = TouchLayout.mania_lane_bottom(safe, Settings.mania_bottom_margin)
-		_mania.position = Vector2.ZERO
-		_mania.size = Vector2(vs.x, bottom)
-		_mania.columns_override = zones
-		var left: float = zones[0].position.x
-		var right: float = zones[3].end.x
+		_mania.layout_visual(safe)
+		var stage := _mania.stage_bounds()
+		var bottom := safe.end.y
+		var left := safe.position.x + stage.position.x
+		var right := safe.position.x + stage.end.x
 		var stage_mid: float = (left + right) * 0.5
-		var hit_y: float = bottom * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
+		var hit_y: float = safe.position.y + safe.size.y * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
 		_error_bar.position = Vector2(stage_mid - 220.0, minf((hit_y + bottom) * 0.5 - 12.0, bottom - 54.0))
 		var space_r: float = safe.end.x - right
 		var space_l: float = left - safe.position.x
@@ -279,15 +285,6 @@ func _layout() -> void:
 ## Tamburo: quota del pannello sotto la corsia (lane_bottom = fondo della corsia).
 static func taiko_panel_top(lane_bottom: float, error_bar_visible: bool) -> float:
 	return lane_bottom + (TAIKO_GAP_WITH_BAR if error_bar_visible else TAIKO_GAP_NO_BAR)
-
-
-## Colonne 4K: quelle vere del layout touch. Il layout verticale ruota lo schermo in partita;
-## il wizard resta orizzontale, quindi in quel caso disegna le colonne del layout orizzontale.
-func _mania_zones(safe: Rect2) -> Array[Rect2]:
-	if Settings.mania_layout == "portrait":
-		return TouchLayout.mania_zones(safe, "landscape", Settings.mania_hitbox_height,
-				Settings.mania_column_width, Settings.mania_bottom_margin, Settings.mania_stage_offset_x)
-	return _router.mania_zones()
 
 
 # ------------------------------------------------------------------ pannelli: costruzione
@@ -322,10 +319,12 @@ func _use_big_panel(big: bool) -> void:
 
 
 func _header(phase: int, name: String) -> void:
-	var l := Ui.label("FASE %d DI 3 · %s" % [phase, name.to_upper()] if phase > 0 else name.to_upper(), "SmallLabel")
-	l.add_theme_color_override("font_color", Palette.ACCENT_MANIA)
+	var l := Menu.heading("%d / 3   ·   %s" % [phase, name] if phase > 0 else name, 25)
+	l.add_theme_color_override("font_color", Palette.LAVENDER)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_panel_col.add_child(l)
-	_title.text = "Calibrazione dell'offset · " + ("Tamburo" if _is_taiko() else "4K")
+	_panel_col.add_child(Menu.divider())
+	_title.text = "Calibrazione guidata · " + ("Tamburo" if _is_taiko() else "4K")
 
 
 func _text(t: String, variation: String = "") -> Label:
@@ -518,8 +517,7 @@ func _show_align(restart: bool = true) -> void:
 	_clear_panel()
 	_use_big_panel(true)
 	_header(2, "Allineamento visivo")
-	_text("Non toccare: guarda le note. Devono sparire sulla linea esattamente sul click.", "")
-	_text("Se arrivano dopo il click sposta verso «Note prima», se arrivano prima verso «Note dopo». L'offset audio (%s) è già applicato." % UiFormat.signed_ms(_flow.audio_offset_ms, 0), "MutedLabel")
+	_text("Osserva senza toccare. Le note devono sparire al click. Se sono in ritardo scegli «Note prima», se in anticipo «Note dopo». Audio già corretto di %s." % UiFormat.signed_ms(_flow.audio_offset_ms, 0), "MutedLabel")
 	var vrow := Ui.hbox(12)
 	_panel_col.add_child(vrow)
 	_visual_value = Ui.mono("", 34, Palette.ACCENT_MANIA)

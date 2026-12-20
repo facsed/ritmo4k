@@ -26,6 +26,11 @@ extends Node
 signal scan_started
 signal scan_progress(done: int, total: int)
 signal scan_finished(count: int)
+signal cache_started
+signal cache_failed
+signal import_warning(message: String)
+signal new_artwork(paths: Array)
+var _import_dirs := PackedStringArray()
 signal library_changed
 ## Import di un pack StepMania (import_pack_async): avanzamento (file copiati, totale) e fine.
 signal pack_import_progress(done: int, total: int)
@@ -139,6 +144,19 @@ func search_all(query: String, keep_order: bool = true) -> Array[BeatmapInfo]:
 
 
 ## Avvia la scansione in background. Emette scan_started, scan_progress, scan_finished e library_changed.
+func has_pending_scan() -> bool:
+	return _rescan_pending
+
+
+func scan_after_import(folders := PackedStringArray()) -> void:
+	_import_dirs.append_array(folders)
+	_verified = false
+	if _scanning:
+		_rescan_pending = true
+	else:
+		scan_async()
+
+
 func scan_async() -> void:
 	if _scanning:
 		return
@@ -147,7 +165,8 @@ func scan_async() -> void:
 	var roots: Array[String] = song_roots.duplicate()
 	var cache_copy: Dictionary = _cache.duplicate()
 	var dirs_copy: Dictionary = _dirs.duplicate()
-	_task_id = WorkerThreadPool.add_task(_scan_worker.bind(roots, cache_copy, dirs_copy), false, "Scansione libreria")
+	_task_id = WorkerThreadPool.add_task(_scan_worker.bind(roots, cache_copy, dirs_copy, cache_path, _import_dirs), false, "Scansione libreria")
+	_import_dirs = PackedStringArray()
 
 
 ## Scansione sincrona (stesso lavoro di scan_async, sul thread chiamante). Per strumenti e test.
@@ -226,6 +245,8 @@ func _on_pack_imported(result: Dictionary) -> void:
 
 ## Importa un .osz e aggiorna la libreria. Restituisce il numero di mappe aggiunte.
 func import_osz(path: String) -> int:
+	if _scanning:
+		return 0
 	var folder: String = OszImporter.import_osz(path)
 	if folder == "":
 		return 0
@@ -682,31 +703,72 @@ static func _sort_infos(list: Array[BeatmapInfo]) -> void:
 # ------------------------------------------------------------------ interni
 
 ## Gira su un thread del WorkerThreadPool: nessun segnale qui, solo call_deferred.
-func _scan_worker(roots: Array[String], cache: Dictionary, dirs: Dictionary) -> void:
+func _scan_worker(roots: Array[String], cache: Dictionary, dirs: Dictionary, path: String, folders: PackedStringArray) -> void:
+	var next := [0]
 	var result: Array[BeatmapInfo] = scan_folders(roots, cache, func(done: int, total: int) -> void:
-		call_deferred("_emit_progress", done, total), dirs)
-	call_deferred("_finish_scan_from_thread", result, dirs)
+		var now := Time.get_ticks_msec()
+		if now >= next[0] or done == total:
+			next[0] = now + 200
+			call_deferred("_emit_progress", done, total), dirs)
+	var lookup := {}
+	var covers := {}
+	for info in result:
+		lookup[info.osu_path] = info
+		if covers.size() < 128 and not info.background_path.is_empty() and cache.get(info.osu_path) != info:
+			covers[info.background_path] = true
+	if not covers.is_empty():
+		call_deferred("emit_signal", "new_artwork", covers.keys())
+	if not folders.is_empty():
+		var warnings := {}
+		for folder in folders:
+			warnings[folder] = "Nessun chart 4K"
+		for info in result:
+			var dir := info.osu_path.get_base_dir()
+			if warnings.has(dir):
+				warnings[dir] = info.warning
+		var n := 0
+		for dir in warnings:
+			if not warnings[dir].is_empty():
+				n += 1
+				if n <= 5:
+					call_deferred("emit_signal", "import_warning", "! " + dir.get_file() + " · " + warnings[dir])
+		if n > 5:
+			call_deferred("emit_signal", "import_warning", "Altri %d avvisi" % (n - 5))
+	call_deferred("_cache_started")
+	var saved := save_cache_file(path, result, dirs)
+	call_deferred("_finish_scan_from_thread", result, dirs, lookup, saved)
+
+
+func _cache_started() -> void:
+	cache_started.emit()
 
 
 func _emit_progress(done: int, total: int) -> void:
 	scan_progress.emit(done, total)
 
 
-func _finish_scan_from_thread(result: Array[BeatmapInfo], dirs: Dictionary) -> void:
+func _finish_scan_from_thread(result: Array[BeatmapInfo], dirs: Dictionary, lookup: Dictionary, saved: bool) -> void:
 	if _task_id >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task_id)
 		_task_id = -1
-	_finish_scan(result, dirs)
+	_publish_scan(result, dirs, lookup, saved)
 
 
 func _finish_scan(result: Array[BeatmapInfo], dirs: Dictionary) -> void:
+	var lookup := {}
+	for info in result:
+		lookup[info.osu_path] = info
+	cache_started.emit()
+	_publish_scan(result, dirs, lookup, save_cache_file(cache_path, result, dirs))
+
+
+func _publish_scan(result: Array[BeatmapInfo], dirs: Dictionary, lookup: Dictionary, saved: bool) -> void:
 	_infos = result
 	_dirs = dirs
-	_cache.clear()
-	for info in _infos:
-		_cache[info.osu_path] = info
+	_cache = lookup
 	_search_dirty = true
-	save_cache_file(cache_path, _infos, _dirs)
+	if not saved:
+		cache_failed.emit()
 	_scanning = false
 	_verified = true
 	scan_finished.emit(_infos.size())
@@ -729,7 +791,30 @@ func _touch_lru(path: String, b: BeatmapData) -> void:
 	_lru_mutex.unlock()
 
 
+# Le schermate possono uscire senza bloccare il cambio scena. Nessun riferimento
+# a nodi UI nei lavori ceduti. Solo allo spegnimento si attende il lavoro residuo.
+var _retired: Array[RefCounted] = []
+
+
+func retire_job(job: RefCounted) -> void:
+	_retired.append(job)
+	set_process(true)
+
+
+func _process(_delta: float) -> void:
+	for i in range(_retired.size() - 1, -1, -1):
+		var job: Variant = _retired[i]
+		if job.is_done():
+			job.collect()
+			_retired.remove_at(i)
+	if _retired.is_empty():
+		set_process(false)
+
+
 func _exit_tree() -> void:
+	for job: Variant in _retired:
+		job.collect()
+	_retired.clear()
 	# non lasciare un task appeso alla chiusura
 	if _task_id >= 0:
 		WorkerThreadPool.wait_for_task_completion(_task_id)

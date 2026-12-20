@@ -22,6 +22,7 @@ Settings="*res://src/app/user_settings.gd"
 Game="*res://src/app/game_state.gd"
 Router="*res://src/app/router.gd"
 Library="*res://src/runtime/beatmap_library.gd"
+Imports="*res://src/runtime/import_queue.gd"
 Sfx="*res://src/runtime/audio_pool_manager.gd"
 MusicService="*res://src/runtime/music_service.gd"
 

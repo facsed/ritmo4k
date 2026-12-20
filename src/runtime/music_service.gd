@@ -1,6 +1,6 @@
 ## Musica di sottofondo dei menu (autoload "MusicService").
 ## - Due deck (AudioStreamPlayer) con dissolvenza incrociata: cambiare brano non fa stacchi.
-## - Brano in loop completo; cronologia delle mappe giocate (precedente / successiva).
+## - Rotazione per audio e cronologia di ascolto indipendente dai punteggi.
 ## - Priorità: gameplay e wizard dell'offset prendono l'esclusiva (acquire_exclusive) e la musica
 ##   sfuma e si ferma; al rilascio riparte dal punto esatto in cui si era fermata, a meno che
 ##   l'utente non l'avesse messa in pausa. Il Song Select prende anch'esso l'esclusiva: la sua
@@ -44,14 +44,25 @@ var _system_paused: bool = false                     # app in background o fines
 var _resume_in: float = -1.0
 var _load_gen: int = 0
 var _load_task: int = -1
+var _resource_path := ""
 var _loaded_stream: AudioStream = null
-var _loaded_for: BeatmapInfo = null
-var _loaded_from_sec: float = 0.0
+enum QueueMode { MIX, RECENT, LIBRARY, REPEAT }
+var queue_mode := QueueMode.MIX
+var _running_gen := -1
+var _active_path := ""
+var _queue: Array[String] = []
+var _played: Array[String] = []
+var _cursor := -1
+var _rng := RandomNumberGenerator.new()
+var _failed := {}
+var _dirty := true
+var _results := false
 var _hub_wanted: bool = false
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Library.library_changed.connect(_library_changed)
 	for i in 2:
 		var p := AudioStreamPlayer.new()
 		p.bus = "Master"
@@ -64,9 +75,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if _load_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_load_task)
-		_load_task = -1
+	_collect_load()
+	_loaded_stream = null
+	for deck in _decks:
+		deck.stop()
+		deck.stream = null
 
 
 # ------------------------------------------------------------------ API
@@ -74,33 +87,74 @@ func _exit_tree() -> void:
 ## L'hub vuole la musica: riprende il brano corrente o carica il più recente della cronologia.
 func enter_hub() -> void:
 	_hub_wanted = true
-	rebuild_history()
-	if current == null and not history.is_empty():
-		var info: BeatmapInfo = _info_for(history[0])
-		if info != null:
-			history_index = 0
-			play_map(info, -1.0)
-			return
-	_update_playback()
+	_results = false
+	if _dirty:
+		rebuild_history()
+	if current == null or _failed.has(current.audio_path):
+		_advance()
+	else:
+		_update_playback()
 
 
-## Suona la mappa (audio del suo set). from_ms < 0 = dal PreviewTime.
+func show_result(info: BeatmapInfo) -> void:
+	if info == null:
+		return
+	_results = true
+	_hub_wanted = true
+	_dirty = true
+	play_map(info, info.safe_preview_time_ms())
+
+
+func set_queue_mode(mode: int) -> void:
+	queue_mode = mode
+	_played.resize(_cursor + 1)
+	_dirty = true
+	_failed.clear()
+	if current == null:
+		enter_hub()
+
+
+func _library_changed() -> void:
+	_dirty = true
+	_failed.clear()
+
+
 func play_map(info: BeatmapInfo, from_ms: float = -1.0) -> void:
 	if info == null:
 		return
-	var idx: int = history.find(info.osu_path)
-	if idx >= 0:
-		history_index = idx
-	if current != null and current.audio_path == info.audio_path and _decks[_active].stream != null:
-		current = info  # stessa canzone (altra difficoltà): niente da ricaricare
-		metadata_changed.emit(current)
-		if from_ms >= 0.0:
-			_seek_active(from_ms / 1000.0)
-		return
+	_load_gen += 1
+	var start := maxf(0.0, from_ms if from_ms >= 0.0 else float(info.safe_preview_time_ms())) / 1000.0
 	current = info
 	metadata_changed.emit(current)
-	var start_sec: float = maxf(0.0, (from_ms if from_ms >= 0.0 else float(info.safe_preview_time_ms())) / 1000.0)
-	_request_load(info, start_sec)
+	if info.audio_path == "":
+		_unavailable()
+		return
+	if _active_path == info.audio_path and _decks[_active].stream != null:
+		if from_ms >= 0.0 or not _decks[_active].playing:
+			_seek_active(_valid_start(start, _decks[_active].stream))
+		_record(info)
+		_update_playback()
+		return
+	_saved_pos_sec = start
+	_fade(_active, 0.0, CROSSFADE_SEC)
+	_request_load()
+
+
+func _record(info: BeatmapInfo) -> void:
+	if _cursor >= 0:
+		var old := Library.find_by_path(_played[_cursor])
+		if old != null and old.audio_path == info.audio_path:
+			_played[_cursor] = info.osu_path
+			return
+	_played.resize(_cursor + 1)
+	_played.append(info.osu_path)
+	if _played.size() > HISTORY_MAX:
+		_played.pop_front()
+	_cursor = _played.size() - 1
+
+
+func _valid_start(sec: float, stream: AudioStream) -> float:
+	return sec if sec < stream.get_length() else 0.0
 
 
 func toggle_pause() -> void:
@@ -119,18 +173,20 @@ func prev_history() -> void:
 
 
 func is_playing() -> bool:
-	return _decks[_active].playing and _target[_active] > 0.0
+	return current != null and current.audio_path == _active_path and _decks[_active].playing and _target[_active] > 0.0
 
 
 ## Posizione del brano corrente in ms (anche in pausa: dove ripartirà).
 func get_playback_time_ms() -> float:
 	var p: AudioStreamPlayer = _decks[_active]
-	if p.playing:
+	if is_playing():
 		return (p.get_playback_position() + AudioServer.get_time_since_last_mix()) * 1000.0
 	return _saved_pos_sec * 1000.0
 
 
 func get_length_ms() -> float:
+	if current == null or current.audio_path != _active_path:
+		return 0.0
 	var s: AudioStream = _decks[_active].stream
 	return s.get_length() * 1000.0 if s != null else 0.0
 
@@ -147,23 +203,21 @@ func acquire_exclusive(owner: int) -> void:
 ## era arrivato, così tornando all'hub la musica prosegue da lì.
 func release_exclusive(owner: int, handoff_info: BeatmapInfo = null, handoff_ms: float = -1.0) -> void:
 	_exclusive.erase(owner)
-	if handoff_info != null and handoff_ms >= 0.0 and Settings.music_in_menus:
-		if current != null and current.audio_path == handoff_info.audio_path:
-			current = handoff_info
-			_saved_pos_sec = handoff_ms / 1000.0
-			metadata_changed.emit(current)
-		else:
-			play_map(handoff_info, handoff_ms)
 	if _exclusive.is_empty():
-		_resume_in = RESUME_DELAY_SEC  # vedi RESUME_DELAY_SEC
+		_resume_in = RESUME_DELAY_SEC
+	if handoff_info != null:
+		_results = false
+		_hub_wanted = true
+		play_map(handoff_info, handoff_ms if handoff_ms >= 0.0 else handoff_info.safe_preview_time_ms())
 
 
 ## Song Select: se sta suonando la stessa canzone, restituisce la posizione (ms) da cui
 ## continuare l'anteprima; -1 altrimenti. In ogni caso prende l'esclusiva (crossfade verso
 ## l'anteprima: questa musica sfuma mentre il SongClock entra).
 func take_over(audio_path: String, owner: int = Owner.SONG_SELECT) -> float:
+	_results = false
 	var pos: float = -1.0
-	if current != null and current.audio_path == audio_path and audio_path != "" and _decks[_active].playing:
+	if current != null and current.audio_path == audio_path and audio_path != "" and is_playing():
 		pos = get_playback_time_ms()
 	if not _exclusive.has(owner):
 		_exclusive.append(owner)
@@ -178,80 +232,136 @@ func has_exclusive_owner() -> bool:
 	return not _exclusive.is_empty()
 
 
-## Cronologia: ultime mappe giocate (Settings.last_played_osu e indice dei punteggi), presenti
-## nella libreria, senza doppioni.
+## Recenti e catalogo condividono una sola voce per audio, compresi SM/SSC.
 func rebuild_history() -> void:
-	var seen: Dictionary = {}
-	var out: Array[String] = []
-	var known: Dictionary = {}
-	for i: BeatmapInfo in Library.get_all():
-		known[i.osu_path] = true
-	var candidates: Array[String] = []
-	if Settings.last_played_osu != "":
-		candidates.append(Settings.last_played_osu)
+	_dirty = false
+	var seen := {}
+	history = []
+	var candidates := [Settings.last_played_osu]
 	var raw: Array = Game.load_scores_raw()
-	raw.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("timestamp", 0)) > int(b.get("timestamp", 0)))
-	for d: Dictionary in raw:
-		candidates.append(String(d.get("osu_path", "")))
-	for p in candidates:
-		if p == "" or seen.has(p) or not known.has(p):
-			continue
-		seen[p] = true
-		out.append(p)
-		if out.size() >= HISTORY_MAX:
-			break
-	history = out
+	raw.reverse()  # indice in ordine di registrazione, indipendente dall'orologio Guest
+	for item: Dictionary in raw:
+		candidates.append(item.get("osu_path", ""))
+	for path: String in candidates:
+		var info := Library.find_by_path(path)
+		if info != null and info.audio_path != "" and not seen.has(info.audio_path):
+			history.append(path)
+			seen[info.audio_path] = true
+			if history.size() >= HISTORY_MAX:
+				break
+	_queue = history.duplicate()
+	if queue_mode == QueueMode.LIBRARY:
+		_queue.clear()
+		seen.clear()
+	if queue_mode != QueueMode.RECENT or _queue.is_empty():
+		var rest: Array[String] = []
+		for info: BeatmapInfo in Library.get_all():
+			if info.audio_path != "" and not seen.has(info.audio_path):
+				rest.append(info.osu_path)
+				seen[info.audio_path] = true
+		# Generatore locale per non alterare la casualità della partita.
+		for i in range(rest.size() - 1, 0, -1):
+			var j := _rng.randi_range(0, i)
+			var tmp := rest[i]
+			rest[i] = rest[j]
+			rest[j] = tmp
+		_queue.append_array(rest)
+	history_index = -1
 	if current != null:
-		history_index = maxi(0, history.find(current.osu_path))
-
-
-# ------------------------------------------------------------------ interni
-
-func _info_for(osu_path: String) -> BeatmapInfo:
-	for i: BeatmapInfo in Library.get_all():
-		if i.osu_path == osu_path:
-			return i
-	return null
+		for i in _queue.size():
+			var entry := Library.find_by_path(_queue[i])
+			if entry != null and entry.audio_path == current.audio_path:
+				history_index = i
+				break
 
 
 func _step_history(dir: int) -> void:
-	if history.is_empty():
+	var i := _cursor + dir
+	while i >= 0 and i < _played.size():
+		var info := Library.find_by_path(_played[i])
+		if info != null and not _failed.has(info.audio_path):
+			_cursor = i
+			play_map(info, info.safe_preview_time_ms())
+			return
+		i += dir
+	if dir > 0:
+		_advance()
+	elif current != null:
+		play_map(current, 0.0)
+
+
+func _advance() -> void:
+	if _dirty:
 		rebuild_history()
-	if history.is_empty():
+	var single: BeatmapInfo
+	for step in _queue.size():
+		history_index = (history_index + 1) % _queue.size()
+		var info := Library.find_by_path(_queue[history_index])
+		if info == null or _failed.has(info.audio_path):
+			continue
+		if current != null and info.audio_path == current.audio_path:
+			single = info
+			continue
+		play_map(info)
 		return
-	history_index = posmod(history_index + dir, history.size())
-	var info: BeatmapInfo = _info_for(history[history_index])
-	if info != null:
-		user_paused = false
-		play_map(info, -1.0)
+	if single != null:
+		play_map(single, 0.0)
+		track_looped.emit()
+	else:
+		current = null
+		_fade(_active, 0.0, FADE_OUT_SEC)
+		metadata_changed.emit(null)
+		playback_state_changed.emit(false)
 
 
-## Carica l'audio su un thread (un .ogg lungo decodificato sul main thread farebbe scattare
-## l'interfaccia). Il contatore di generazione scarta i caricamenti superati da uno più recente.
-func _request_load(info: BeatmapInfo, start_sec: float) -> void:
-	_load_gen += 1
-	var gen: int = _load_gen
-	var path: String = info.audio_path
-	if path == "":
+func _unavailable() -> void:
+	_failed[current.audio_path] = true
+	if _results:
+		_fade(_active, 0.0, FADE_OUT_SEC)
+		playback_state_changed.emit(false)
+	else:
+		_advance()
+
+
+## Un worker per volta. Se cambia la richiesta, si carica solo l'ultima.
+func _request_load() -> void:
+	if _load_task >= 0 or not _resource_path.is_empty() or current == null or not Settings.music_in_menus or current.audio_path == "":
 		return
-	if _load_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_load_task)
-	_loaded_stream = null
-	_loaded_for = info
-	_loaded_from_sec = start_sec
+	var path := current.audio_path
+	_running_gen = _load_gen
+	# Il ResourceLoader gestisce le risorse importate. Ogni richiesta accettata
+	# va raccolta una volta, anche se la selezione cambia o la scena si chiude.
+	if ResourceLoader.exists(path) and ResourceLoader.load_threaded_request(path) == OK:
+		_resource_path = path
+		return
 	_load_task = WorkerThreadPool.add_task(func() -> void:
-		var s: AudioStream = AudioLoader.load_audio(path)
-		if gen == _load_gen:
-			_loaded_stream = s)
+		_loaded_stream = AudioLoader.load_audio(path))
+
+
+func _collect_load() -> void:
+	if not _resource_path.is_empty():
+		_loaded_stream = ResourceLoader.load_threaded_get(_resource_path) as AudioStream
+		_resource_path = ""
+	elif _load_task >= 0:
+		WorkerThreadPool.wait_for_task_completion(_load_task)
+		_load_task = -1
 
 
 func _process(delta: float) -> void:
-	if _load_task >= 0 and WorkerThreadPool.is_task_completed(_load_task):
-		WorkerThreadPool.wait_for_task_completion(_load_task)
-		_load_task = -1
-		if _loaded_stream != null and _loaded_for == current:
-			_start_on_new_deck(_loaded_stream, _loaded_from_sec)
+	var ready_resource := not _resource_path.is_empty() and ResourceLoader.load_threaded_get_status(_resource_path) != ResourceLoader.THREAD_LOAD_IN_PROGRESS
+	if ready_resource or (_load_task >= 0 and WorkerThreadPool.is_task_completed(_load_task)):
+		_collect_load()
+		# Prelevare il risultato prima di avviare un eventuale worker successivo.
+		var stream := _loaded_stream
 		_loaded_stream = null
+		if _running_gen != _load_gen:
+			if current != null and current.audio_path != _active_path:
+				_request_load()
+		elif stream == null or stream.get_length() <= 0.0:
+			_unavailable()
+		else:
+			_record(current)
+			_start_on_new_deck(stream, _saved_pos_sec)
 	if _resume_in >= 0.0:
 		_resume_in -= delta
 		if _resume_in < 0.0:
@@ -261,10 +371,8 @@ func _process(delta: float) -> void:
 	for i in 2:
 		if _gain[i] != _target[i]:
 			_gain[i] = move_toward(_gain[i], _target[i], _fade_speed[i] * delta)
-			if _gain[i] <= 0.0 and _decks[i].playing:
-				if i == _active:
-					_saved_pos_sec = _decks[i].get_playback_position()
-				_decks[i].stop()
+		if _target[i] == 0.0 and _gain[i] <= 0.0 and _decks[i].playing:
+			_decks[i].stop()
 		_decks[i].volume_db = linear_to_db(clampf(_gain[i] * vol, 0.0001, 1.0))
 
 
@@ -272,11 +380,20 @@ func _start_on_new_deck(stream: AudioStream, from_sec: float) -> void:
 	var old: int = _active
 	_active = 1 - _active
 	var p: AudioStreamPlayer = _decks[_active]
+	p.stop()
 	p.stream = stream
-	_saved_pos_sec = clampf(from_sec, 0.0, maxf(0.0, stream.get_length() - 1.0))
+	_active_path = current.audio_path
+	_saved_pos_sec = _valid_start(from_sec, stream)
 	_gain[_active] = 0.0
 	_fade(old, 0.0, CROSSFADE_SEC)
 	_update_playback(CROSSFADE_SEC)
+
+
+func seek_current(info: BeatmapInfo, ms: float) -> void:
+	var duration := get_length_ms()
+	if info == null or info != current or info.audio_path != _active_path or duration <= 0:
+		return
+	_seek_active(clampf(ms, 0, maxf(0, duration - 1)) / 1000.0)
 
 
 func _seek_active(sec: float) -> void:
@@ -292,7 +409,7 @@ func _fade(deck: int, to: float, sec: float) -> void:
 
 ## Decide se il deck attivo deve suonare (e con che dissolvenza).
 func _should_play() -> bool:
-	return _hub_wanted and Settings.music_in_menus and not user_paused and not _system_paused \
+	return current != null and current.audio_path == _active_path and _hub_wanted and Settings.music_in_menus and not user_paused and not _system_paused \
 			and _exclusive.is_empty() and _resume_in < 0.0 and _decks[_active].stream != null
 
 
@@ -304,7 +421,7 @@ func _update_playback(fade_out_sec: float = FADE_OUT_SEC) -> void:
 			p.play(_saved_pos_sec)
 		_fade(_active, 1.0, FADE_IN_SEC if _gain[_active] <= 0.0 else CROSSFADE_SEC)
 	else:
-		if p.playing:
+		if was:
 			_saved_pos_sec = p.get_playback_position()
 		_fade(_active, 0.0, fade_out_sec)
 	if was != is_playing():
@@ -313,7 +430,10 @@ func _update_playback(fade_out_sec: float = FADE_OUT_SEC) -> void:
 
 ## Fine del brano: da capo (loop completo).
 func _on_finished(deck: int) -> void:
-	if deck != _active or _target[deck] <= 0.0:
+	if deck != _active or _target[deck] <= 0.0 or not _should_play():
+		return
+	if not _results and queue_mode != QueueMode.REPEAT:
+		_step_history(1)
 		return
 	_saved_pos_sec = 0.0
 	_decks[deck].play(0.0)
@@ -322,6 +442,8 @@ func _on_finished(deck: int) -> void:
 
 func _on_setting_changed(key: String) -> void:
 	if key == "music_in_menus":
+		if Settings.music_in_menus and current != null and current.audio_path != _active_path:
+			_request_load()
 		_update_playback()
 
 

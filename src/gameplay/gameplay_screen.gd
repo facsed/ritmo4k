@@ -42,6 +42,8 @@ var _dim: ColorRect
 var _hud: GameHud
 var _error_bar: HitErrorBar
 var _overlay: TouchOverlay
+var _skip := Button.new()
+var _skip_until := 0
 var _pause_button: Button
 var _pause_menu: PauseMenu
 var _countdown: Label
@@ -290,6 +292,12 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_pause_button.pressed.connect(_pause)
 	add_child(_pause_button)
 	_router.register_blocked_control(_pause_button)
+	_skip.text = "Salta"
+	_skip.focus_mode = Control.FOCUS_NONE
+	_skip.hide()
+	_skip.pressed.connect(_skip_intro)
+	add_child(_skip)
+	_router.register_blocked_control(_skip)
 
 	if _settings.practice:
 		_practice_panel = PracticePanel.new()
@@ -348,22 +356,16 @@ func _layout() -> void:
 		var bar_y: float = _taiko.position.y + _taiko.size.y + 10.0
 		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, bar_y)
 	else:
-		var zones: Array[Rect2] = _router.mania_zones()
-		var bottom: float = TouchLayout.mania_lane_bottom(safe, Settings.mania_bottom_margin)
-		_mania.position = Vector2.ZERO
-		_mania.size = Vector2(vs.x, bottom)
-		# Colonne = zone touch quando si gioca col tocco (le dita devono cadere sulle colonne) e con
-		# la skin integrata; con una skin importata e la tastiera valgono le colonne della skin
-		# (ColumnWidth/ColumnSpacing), per un aspetto fedele.
-		var touch: bool = _router.mouse_as_touch or DisplayServer.is_touchscreen_available()
-		var no_zones: Array[Rect2] = []
-		_mania.columns_override = zones if (touch or _skin.is_builtin() or _skin.spec == null) else no_zones
-		_overlay.mania_zones = zones
-		var hit_y: float = bottom * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
+		_mania.layout_visual(safe)
+		var bottom := safe.end.y
+		_overlay.mania_zones = _router.mania_zones()
+		var hit_y: float = safe.position.y + safe.size.y * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
 		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
 	_error_bar.size = Vector2(bar_w, 24.0)
 	_pause_button.position = Vector2(safe.end.x - 66.0, safe.position.y + 84.0)
 	_pause_button.size = Vector2(52.0, 44.0)
+	_skip.size = Vector2(136, 56)
+	_skip.position = safe.end - Vector2(154, 76)
 	# Pulsante pausa e pannello pratica sono Control bloccanti del router (controllati al momento
 	# del tocco); il rettangolo resta come bordo di respiro attorno al piccolo pulsante pausa.
 	var blocked: Array[Rect2] = [Rect2(_pause_button.position, _pause_button.size).grow(6.0)]
@@ -381,7 +383,22 @@ func _layout() -> void:
 # ------------------------------------------------------------------ partita
 
 ## (Ri)avvia la partita o il tratto di pratica: processori nuovi, effetti azzerati, clock da capo.
+func _skip_intro() -> void:
+	var target := PlayfieldMath.intro_target(_first_ms, _clock.time_ms(), _rate)
+	if _state != PlayState.PLAYING or _settings.practice or target < 0:
+		return
+	_clock.seek(target + _clock.judge_offset_ms())
+	_draw_frame(_clock.time_ms())
+	# Mantieni la zona esclusa dal router anche al secondo tocco.
+	_skip_until = Time.get_ticks_msec() + 350
+	_skip.disabled = true
+	_skip.modulate.a = 0
+
+
 func _start_play() -> void:
+	_skip_until = 0
+	_skip.disabled = false
+	_skip.modulate.a = 1
 	_rate = ModSystem.effective_rate(_settings)
 	if _settings.practice:
 		_setup_practice_range()
@@ -405,6 +422,7 @@ func _start_play() -> void:
 	_error_bar.windows = _ruleset.windows
 	_error_bar.rate = _rate
 	if _is_taiko:
+		_taiko.rate = _rate
 		_taiko.set_beatmap(_map)
 		_taiko.reset_effects()
 	else:
@@ -460,6 +478,7 @@ func _process(delta: float) -> void:
 		else:
 			_countdown.text = str(int(ceil(left / 1000000.0)))
 	var t: float = _clock.time_ms()
+	_skip.visible = _state == PlayState.PLAYING and not _settings.practice and (Time.get_ticks_msec() < _skip_until or PlayfieldMath.intro_target(_first_ms, t, _rate) >= 0)
 	if _state == PlayState.PLAYING:
 		_run_autoplay(t)
 		_ruleset.update(t)
@@ -537,6 +556,7 @@ func _finish() -> void:
 	_router.enabled = false
 	_clock.stop()
 	Game.save_result(_score.build_result(_health))
+	MusicService.show_result(Game.selected_info)
 	Router.goto(Router.RESULTS)
 
 
@@ -615,6 +635,7 @@ func _notification(what: int) -> void:
 func _pause() -> void:
 	if _state != PlayState.PLAYING and _state != PlayState.COUNTDOWN:
 		return
+	_skip.hide()
 	_state = PlayState.PAUSED
 	_countdown.visible = false
 	_clock.pause()
@@ -799,8 +820,7 @@ func _layout_leaderboard(safe: Rect2) -> void:
 		var below: float = _taiko.position.y + _taiko.size.y + 48.0
 		_board.place(safe, below, safe.end.y - 12.0, safe.size.x)
 	else:
-		var zones: Array[Rect2] = _router.mania_zones()
-		var free: float = (zones[0].position.x - safe.position.x) if zones.size() > 0 else safe.size.x
+		var free: float = maxf(0, _mania.stage_bounds().position.x)
 		_board.place(safe, safe.position.y + 64.0, safe.end.y - 16.0, free)
 	if _board_state == null:
 		_board.visible = false

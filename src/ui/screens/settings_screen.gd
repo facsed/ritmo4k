@@ -25,33 +25,51 @@ var _touch_sliders: Dictionary = {}
 var _editor: TouchLayoutEditor
 
 
-func _build() -> void:
-	var row := Ui.hbox(int(UiTheme.GAP) + 4)
-	Ui.expand(row, true, true)
-	body.add_child(row)
+const Menu := preload("res://src/ui/theme/resonance_menu.gd")
+var _reset_confirm: UiConfirm
+var _profile: OptionButton
+var _audio_slider: UiLabeledSlider
+var _visual_slider: UiLabeledSlider
 
-	var nav := Ui.vbox(8)
-	nav.custom_minimum_size.x = 230
+
+func _add_backdrop() -> void:
+	Menu.install(self)
+
+
+func _build() -> void:
+	var head := Ui.hbox(10)
+	body.add_child(head)
+	var back := Ui.button("‹", handle_back, "GhostButton", 60)
+	back.add_theme_font_size_override("font_size", 36)
+	back.tooltip_text = "Indietro"
+	head.add_child(back)
+	head.add_child(Menu.heading("Impostazioni",44))
+	body.add_child(Menu.divider())
+	var row := Ui.hbox(32)
+	body.add_child(Ui.expand(row,true,true))
+	var nav := Ui.vbox(12)
+	nav.custom_minimum_size.x = 270
 	row.add_child(nav)
-	var back := Ui.button("‹  Indietro", func() -> void: handle_back(), "GhostButton")
-	back.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	nav.add_child(back)
-	nav.add_child(Ui.label("Impostazioni", "HeaderLabel"))
 	var group := ButtonGroup.new()
 	for i in TAB_NAMES.size():
-		var b: Button = Ui.chip(TAB_NAMES[i], group)
-		b.custom_minimum_size.y = UiTheme.BUTTON_HEIGHT
+		var b := Ui.chip(TAB_NAMES[i], group)
+		b.custom_minimum_size.y = 76
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var idx: int = i
-		b.pressed.connect(func() -> void: _show_tab(idx))
+		b.icon = Menu.nav_icon(i)
+		b.add_theme_constant_override("h_separation",24)
+		b.add_theme_font_size_override("font_size",23)
+		b.pressed.connect(_show_tab.bind(i))
 		nav.add_child(b)
 		_tab_buttons.append(b)
-
-	var panel := Ui.card("CardPanel")
-	Ui.expand(panel, true, true)
-	row.add_child(panel)
-	_content = Ui.vbox()
-	panel.add_child(_content)
+	row.add_child(Menu.vertical_line())
+	_content = Ui.vbox(0)
+	row.add_child(Ui.expand(_content,true,true))
+	_reset_confirm = UiConfirm.new()
+	add_child(_reset_confirm)
+	_reset_confirm.confirmed.connect(func() -> void:
+		Settings.set_value("map_offsets", {})
+		UiToast.show_on(self, "Offset delle mappe azzerati")
+		_show_tab(TAB_OFFSET))
 
 	var args: Dictionary = user_args()
 	var start: int = int(args.get("scheda", str(initial_tab)))
@@ -67,6 +85,7 @@ func _show_tab(i: int) -> void:
 	for j in _tab_buttons.size():
 		_tab_buttons[j].set_pressed_no_signal(j == i)
 	for c in _content.get_children():
+		c.hide()
 		c.queue_free()
 	match i:
 		TAB_GAME: _build_game()
@@ -79,19 +98,21 @@ func _show_tab(i: int) -> void:
 ## Colonna scorrevole che riempie la scheda.
 func _scroll_column(parent: Control) -> VBoxContainer:
 	var scroll := ScrollContainer.new()
+	scroll.follow_focus = true
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	Ui.expand(scroll, true, true)
 	parent.add_child(scroll)
-	var col := Ui.vbox(10)
+	var col := Ui.vbox(17)
 	Ui.expand(col)
-	col.add_theme_constant_override("separation", 10)
 	scroll.add_child(col)
 	return col
 
 
 func _section(col: Control, title: String) -> void:
-	var l := Ui.label(title, "SmallLabel")
-	l.add_theme_color_override("font_color", Palette.ACCENT_MANIA)
+	if col.get_child_count() > 0:
+		col.add_child(Menu.divider())
+	var l := Menu.heading(title, 29)
+	l.add_theme_color_override("font_color", Palette.LAVENDER)
 	col.add_child(l)
 
 
@@ -109,13 +130,15 @@ func _toggle(col: Control, title: String, key: String) -> void:
 
 ## Riga "titolo + chip a scelta singola" per valori testuali.
 func _choice(col: Control, title: String, key: String, labels: Array, values: Array) -> UiChoiceChips:
-	var row := Ui.hbox(12)
-	row.custom_minimum_size.y = UiTheme.TOUCH_MIN + 8
+	var row: BoxContainer = Ui.vbox(6) if _tab == TAB_TOUCH else Ui.hbox(12)
+	row.custom_minimum_size.y = 56
 	var l := Ui.label(title)
 	l.custom_minimum_size.x = 240
 	row.add_child(l)
 	var chips := UiChoiceChips.new(labels, maxi(0, values.find(Settings.get(key))))
 	chips.selected.connect(func(idx: int) -> void: Settings.set_value(key, values[idx]))
+	for button in chips.buttons:
+		button.custom_minimum_size.y = 56
 	row.add_child(chips)
 	col.add_child(row)
 	return chips
@@ -137,10 +160,13 @@ static func _fmt_mult(v: float) -> String:
 
 func _build_game() -> void:
 	var col := _scroll_column(_content)
-	_section(col, "VELOCITÀ")
+	_section(col, "Velocità")
 	_slider(col, "Velocità di scorrimento 4K", "scroll_speed", 1, 40, 1, func(v: float) -> String: return str(roundi(v)))
 	_slider(col, "Moltiplicatore Tamburo", "taiko_scroll_multiplier", 0.5, 2.0, 0.05, _fmt_mult)
-	_section(col, "PUNTEGGIO E AUDIO")
+	_section(col, "Campo di gioco")
+	_choice(col, "Orientamento 4K in partita", "mania_layout", ["Orizzontale", "Verticale"], ["landscape", "portrait"])
+	_choice(col, "Proporzioni Tamburo", "taiko_aspect_lock", ["4:3", "16:9", "Intero"], ["4:3", "16:9", "full"])
+	_section(col, "Punteggio e audio")
 	_choice(col, "Modalità punteggio", "scoring_mode", ["Classica", "Moderna"],
 			[PlaySettings.ScoringMode.CLASSIC, PlaySettings.ScoringMode.MODERN])
 	_toggle(col, "Mantieni l'intonazione quando cambia il rate", "keep_pitch")
@@ -151,18 +177,18 @@ func _build_game() -> void:
 	_toggle(col, "Musica nei menu (player «Continua» dell'hub)", "music_in_menus")
 	if not OS.has_feature("mobile"):
 		_toggle(col, "Pausa della musica quando la finestra perde il focus", "pause_music_on_unfocus")
-	_section(col, "CLASSIFICA IN PARTITA")
+	_section(col, "Classifica in partita")
 	_choice(col, "Classifica locale", "leaderboard_mode", ["Al tempo t", "Punteggi finali", "Nascosta"],
 			["live", "final", "hidden"])
 	_choice(col, "Confronta con", "leaderboard_scope", ["Tutti i record", "Stesse mod e velocità"], ["all", "same"])
-	_section(col, "SCHERMO DI GIOCO")
+	_section(col, "Schermo di gioco")
 	_slider(col, "Oscuramento dello sfondo", "background_dim", 0, 0.95, 0.05, _fmt_percent)
 	_toggle(col, "Barra degli errori di tempo", "show_hit_error_bar")
 	_toggle(col, "Mostra HUD (punteggio, vita, combo)", "hud_visible")
 	_toggle(col, "Tamburo: effetti di colpo al centro del recettore", "taiko_snap_hit_effects")
 	_toggle(col, "Pratica: pannello ridotto a linguetta", "practice_panel_collapsed")
 	_toggle(col, "PC: usa il mouse come un dito (prova dei layout touch)", "debug_mouse_touch")
-	_section(col, "GRAFICA")
+	_section(col, "Grafica")
 	_choice(col, "Sincronia verticale (PC)", "vsync_mode", ["Veloce", "Attiva", "Spenta"], ["mailbox", "on", "off"])
 	_choice(col, "Limite di fotogrammi", "max_fps", ["Nessuno", "60", "120", "144", "240"], [0, 60, 120, 144, 240])
 	_toggle(col, "Mostra le prestazioni (draw call, tempo per frame)", "debug_perf_overlay")
@@ -176,50 +202,44 @@ func _build_offset() -> void:
 	var cfg: OffsetConfig = Settings.offset_config()
 	var hz: float = Settings.current_refresh_hz()
 	var bucket: int = OffsetConfig.refresh_bucket(hz)
-	var profile_name: String = OffsetConfig.profile_label(cfg.active_profile)
-
-	# 1. Calibrazione guidata.
-	var cal_card := PanelContainer.new()
-	cal_card.add_theme_stylebox_override("panel", UiTheme.box(Color(Palette.ACCENT_MANIA, 0.07), Palette.ACCENT_MANIA, 1, 12, 16, 12))
-	col.add_child(cal_card)
-	var cal_row := Ui.hbox(16)
-	cal_card.add_child(cal_row)
-	var cal_text := Ui.vbox(4)
-	Ui.expand(cal_text)
-	cal_row.add_child(cal_text)
-	cal_text.add_child(Ui.label("Calibrazione guidata", "HeaderLabel"))
-	var cal_desc := Ui.label("3 fasi sul vero campo di gioco: ascolto, allineamento delle note, verifica. Salva l'offset audio sul profilo «%s» e quello visivo per %d Hz." % [profile_name, bucket], "SmallLabel")
-	cal_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	cal_text.add_child(cal_desc)
-	var cal := Ui.button("Avvia  ›", func() -> void: Router.goto(Router.CALIBRATION), "AccentButton")
-	cal.custom_minimum_size.x = 160
-	cal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cal_row.add_child(cal)
-	var note := Ui.label("Convenzione: valori positivi = giudizi e note più tardi. Chi tocca sempre in ritardo aumenta l'offset.", "MutedLabel")
-	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(note)
-
-	# 2. Audio: un valore per profilo (altoparlanti, cuffie, Bluetooth, personalizzato).
-	_section(col, "1 · AUDIO: PROFILO DEL DISPOSITIVO")
-	var labels: Array = []
+	var header := Ui.hbox(16)
+	col.add_child(header)
+	header.add_child(Ui.expand(Menu.heading("Calibrazione guidata", 38)))
+	var launch := Menu.Launch.new()
+	launch.pressed.connect(func() -> void:
+		initial_tab = TAB_OFFSET
+		Router.goto(Router.CALIBRATION))
+	header.add_child(launch)
+	col.add_child(Menu.divider())
+	var row := Ui.hbox(16)
+	var label := Ui.label("Profilo audio")
+	label.add_theme_font_size_override("font_size",24)
+	row.add_child(Ui.expand(label))
+	_profile = OptionButton.new()
+	_profile.custom_minimum_size = Vector2(365,58)
+	_profile.add_theme_font_size_override("font_size",22)
 	for id in OffsetConfig.PROFILE_IDS:
-		labels.append(OffsetConfig.profile_label(id))
-	var row := Ui.hbox(12)
-	row.custom_minimum_size.y = UiTheme.TOUCH_MIN + 8
-	var l := Ui.label("Profilo attivo")
-	l.custom_minimum_size.x = 240
-	row.add_child(l)
-	var chips := UiChoiceChips.new(labels, maxi(0, OffsetConfig.PROFILE_IDS.find(cfg.active_profile)))
-	chips.selected.connect(func(i: int) -> void:
+		_profile.add_item(OffsetConfig.profile_label(id))
+	_profile.select(maxi(0, OffsetConfig.PROFILE_IDS.find(cfg.active_profile)))
+	_profile.item_selected.connect(func(i: int) -> void:
 		Settings.set_active_audio_profile(OffsetConfig.PROFILE_IDS[i])
 		_show_tab(TAB_OFFSET))
-	row.add_child(chips)
+	row.add_child(_profile)
 	col.add_child(row)
+	col.add_child(Menu.divider())
+	_audio_slider = UiLabeledSlider.new("Offset audio", -300, 300, 1, cfg.audio_offset_ms(), _fmt_ms)
+	_audio_slider.value_changed.connect(func(v: float) -> void: Settings.set_device_audio_offset(v))
+	col.add_child(_audio_slider)
+	col.add_child(Menu.divider())
+	_visual_slider = UiLabeledSlider.new("Offset visivo · %d Hz" % bucket, -300, 300, 1, cfg.visual_offset_ms(hz), _fmt_ms)
+	col.add_child(_visual_slider)
+	col.add_child(Menu.divider())
+	var note := Ui.label("La guida comprende ascolto, allineamento e verifica. Un offset positivo ritarda i giudizi o la comparsa delle note.", "MutedLabel")
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(note)
+	_section(col, "Profili e schermo")
 	if not OS.has_feature("mobile"):
 		_build_output_device_row(col)
-	var audio := UiLabeledSlider.new("Offset audio (%s)" % profile_name, -300, 300, 1, cfg.audio_offset_ms(), _fmt_ms)
-	audio.value_changed.connect(func(v: float) -> void: Settings.set_device_audio_offset(v))
-	col.add_child(audio)
 	var others: PackedStringArray = []
 	for id in OffsetConfig.PROFILE_IDS:
 		if id != cfg.active_profile:
@@ -229,11 +249,19 @@ func _build_offset() -> void:
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(hint)
 
-	# 3. Schermo: un valore per frequenza (60, 120, 144 Hz... hanno ritardi diversi).
-	_section(col, "2 · SCHERMO: OFFSET VISIVO PER FREQUENZA")
-	var visual := UiLabeledSlider.new("Offset visivo (%d Hz)" % bucket, -300, 300, 1, cfg.visual_offset_ms(hz), _fmt_ms)
-	visual.value_changed.connect(func(v: float) -> void: Settings.set_visual_offset(v))
-	col.add_child(visual)
+	var vhint := Ui.label("", "SmallLabel")
+	vhint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(vhint)
+	_visual_slider.value_changed.connect(func(v: float) -> void:
+		Settings.set_visual_offset(v)
+		_update_visual_hint(vhint, hz))
+	_update_visual_hint(vhint, hz)
+	_build_advanced(col)
+
+
+func _update_visual_hint(vhint: Label, hz: float) -> void:
+	var cfg := Settings.offset_config()
+	var bucket := OffsetConfig.refresh_bucket(hz)
 	var saved_hz: Array = cfg.visual_offsets.keys()
 	saved_hz.sort()
 	var parts: PackedStringArray = []
@@ -243,26 +271,24 @@ func _build_offset() -> void:
 	if not cfg.has_visual_offset_for(hz) and not cfg.visual_offsets.is_empty():
 		vtext += "Per %d Hz non c'è un valore: si usa quello della frequenza più vicina finché non lo muovi. " % bucket
 	vtext += ("Salvati: " + " · ".join(parts) + ".") if not parts.is_empty() else "Nessuna frequenza calibrata."
-	var vhint := Ui.label(vtext, "SmallLabel")
-	vhint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	col.add_child(vhint)
+	vhint.text = vtext
 
+
+func _build_advanced(col: VBoxContainer) -> void:
 	# 4. Mappa: si regola in partita (pausa) o dai Risultati.
-	_section(col, "3 · OFFSET PER MAPPA")
+	_section(col, "Offset per mappa")
 	var n: int = UiFormat.map_offsets_count(Settings.map_offsets)
 	var info := Ui.label("%s un offset personalizzato (in ms di brano: si regola in pausa o con «Applica lo scarto medio» nei Risultati)." % UiFormat.map_offsets_phrase(n), "MutedLabel")
 	info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(info)
 	var reset := Ui.button("Azzera gli offset di tutte le mappe", func() -> void:
-		Settings.set_value("map_offsets", {})
-		UiToast.show_on(self, "Offset delle mappe azzerati")
-		_show_tab(TAB_OFFSET))
+		_reset_confirm.ask("Azzerare gli offset delle mappe?", "Gli offset audio e visivi rimangono invariati.", "Azzera", "Annulla"))
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	reset.disabled = n == 0
 	col.add_child(reset)
 
 	# 5. Avanzate.
-	_section(col, "AVANZATE")
+	_section(col, "Avanzate")
 	_slider(col, "Offset dei file .mp3", "mp3_offset_ms", -100, 100, 1, _fmt_ms)
 	var mp3_note := Ui.label("Di solito 0: il gioco decodifica gli mp3 senza ritardo iniziale. Serve solo per mappe tarate su programmi che non lo tolgono.", "SmallLabel")
 	mp3_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -281,6 +307,7 @@ func _build_output_device_row(col: Control) -> void:
 	var devices: PackedStringArray = AudioServer.get_output_device_list()
 	var pick := OptionButton.new()
 	pick.custom_minimum_size = Vector2(360, UiTheme.TOUCH_MIN)
+	pick.fit_to_longest_item = false
 	pick.clip_text = true
 	for i in devices.size():
 		pick.add_item("Predefinito di sistema" if devices[i] == "Default" else devices[i], i)
@@ -311,7 +338,7 @@ func _build_touch() -> void:
 	_editor.changed.connect(_on_editor_changed)
 	_editor.committed.connect(_on_editor_committed)
 	left.add_child(_editor)
-	var hint := Ui.label("Trascina le maniglie o lo stage per modificare il layout.", "SmallLabel")
+	var hint := Ui.label("Trascina le maniglie per regolare solo le zone di tocco. Salvataggio al rilascio.", "SmallLabel")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(hint)
 	# Destra: gli stessi valori con slider precisi.
@@ -322,11 +349,9 @@ func _build_touch() -> void:
 	if _touch_mode == "mania":
 		_editor.lane_labels = Settings.keys_mania
 		_editor.device_size = Vector2(720, 1280) if Settings.mania_layout == "portrait" else Vector2(1280, 720)
-		var orient := _choice(col, "Orientamento in partita", "mania_layout", ["Orizzontale", "Verticale"], ["landscape", "portrait"])
-		orient.selected.connect(func(_i: int) -> void: _show_tab(TAB_TOUCH))
-		_touch_sliders["mania_hitbox_height"] = _slider(col, "Altezza hitbox (quota della corsia)", "mania_hitbox_height", 0.3, 1.0, 0.01, _fmt_percent)
-		_touch_sliders["mania_column_width"] = _slider(col, "Larghezza colonne", "mania_column_width", 0.5, 1.6, 0.01, _fmt_mult)
-		_touch_sliders["mania_bottom_margin"] = _slider(col, "Margine inferiore", "mania_bottom_margin", 0.0, 0.4, 0.01, _fmt_percent)
+		_touch_sliders["mania_hitbox_height"] = _slider(col, "Altezza zone di tocco", "mania_hitbox_height", 0.3, 1.0, 0.01, _fmt_percent)
+		_touch_sliders["mania_column_width"] = _slider(col, "Larghezza zone di tocco", "mania_column_width", 0.5, 1.6, 0.01, _fmt_mult)
+		_touch_sliders["mania_bottom_margin"] = _slider(col, "Estensione inferiore", "mania_bottom_margin", 0.0, 0.4, 0.01, _fmt_percent)
 		_touch_sliders["mania_stage_offset_x"] = _slider(col, "Spostamento orizzontale", "mania_stage_offset_x", -0.5, 0.5, 0.01, _fmt_percent)
 	else:
 		_editor.lane_labels = Settings.keys_taiko
@@ -334,10 +359,9 @@ func _build_touch() -> void:
 		var lay := _choice(col, "Layout", "taiko_layout", ["KDDK", "DDKK", "KKDD", "Tamburo"], ["KDDK", "DDKK", "KKDD", "DRUM"])
 		lay.selected.connect(func(_i: int) -> void: _editor.queue_redraw())
 		_touch_sliders["taiko_zone_height"] = _slider(col, "Altezza delle fasce", "taiko_zone_height", 0.2, 1.0, 0.01, _fmt_percent)
-		_touch_sliders["taiko_drum_inner_radius"] = _slider(col, "Raggio interno (centro)", "taiko_drum_inner_radius", 0.1, 1.5, 0.01, _fmt_mult)
+		_touch_sliders["taiko_drum_inner_radius"] = _slider(col, "Raggio interno (centro)", "taiko_drum_inner_radius", 0.1, 1.0, 0.01, _fmt_mult)
 		_touch_sliders["taiko_drum_outer_radius"] = _slider(col, "Raggio esterno (bordo)", "taiko_drum_outer_radius", 0.1, 1.5, 0.01, _fmt_mult)
 		_toggle(col, "Tutto il resto dello schermo vale come bordo", "taiko_rim_whole_screen")
-		_choice(col, "Proporzioni del campo", "taiko_aspect_lock", ["4:3", "16:9", "Intero"], ["4:3", "16:9", "full"])
 
 
 ## Durante il trascinamento: valore applicato subito (anteprima dal vivo) senza salvare.
@@ -359,9 +383,9 @@ func _build_keys() -> void:
 	var note := Ui.label("Tocca un tasto e poi premi quello nuovo sulla tastiera (Esc annulla). Se il tasto è già usato, i due si scambiano.", "MutedLabel")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(note)
-	_section(col, "4K (COLONNE DA SINISTRA A DESTRA)")
+	_section(col, "4K (colonne da sinistra a destra)")
 	_key_row(col, "keys_mania", ["Colonna 1", "Colonna 2", "Colonna 3", "Colonna 4"])
-	_section(col, "TAMBURO")
+	_section(col, "Tamburo")
 	_key_row(col, "keys_taiko", ["Bordo sx", "Centro sx", "Centro dx", "Bordo dx"])
 	var reset := Ui.button("Ripristina D F J K", func() -> void:
 		Settings.set_value("keys_mania", PackedStringArray(["D", "F", "J", "K"]))
@@ -416,7 +440,7 @@ func _input(event: InputEvent) -> void:
 
 func _build_skin() -> void:
 	var col := _scroll_column(_content)
-	_section(col, "SKIN INSTALLATE")
+	_section(col, "Skin installate")
 	var names: Array[String] = [""]
 	for s in SkinLoader.list_skins():
 		names.append(s)
@@ -425,16 +449,20 @@ func _build_skin() -> void:
 		var b: Button = Ui.chip("Integrata (procedurale)" if n == "" else n, group)
 		b.custom_minimum_size.y = UiTheme.BUTTON_HEIGHT
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.tooltip_text = b.text
 		b.button_pressed = n == Settings.skin_name
 		var skin_name: String = n
 		b.pressed.connect(func() -> void: _select_skin(skin_name))
 		col.add_child(b)
 	if names.size() == 1:
 		col.add_child(Ui.label("Nessuna skin importata: puoi aggiungerne una da un file .osk.", "MutedLabel"))
-	var imp := Ui.button("Importa skin (.osk)  ›", func() -> void: Router.goto(Router.IMPORT))
+	var imp := Ui.button("Importa skin (.osk)  ›", func() -> void:
+		initial_tab = TAB_SKIN
+		Router.goto(Router.IMPORT))
 	imp.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(imp)
-	_section(col, "NOTE LUNGHE")
+	_section(col, "Note lunghe")
 	_slider(col, "Taglio visivo della coda LN", "ln_visual_cut_ms", 0, 300, 5,
 			func(v: float) -> String: return "%d ms" % roundi(v))
 	var note := Ui.label("Accorcia la coda disegnata delle note lunghe (utile con skin dalle code molto alte). Non cambia i giudizi.", "SmallLabel")
@@ -449,6 +477,9 @@ func _select_skin(skin_name: String) -> void:
 
 
 func handle_back() -> bool:
+	if _reset_confirm.visible:
+		_reset_confirm.hide()
+		return true
 	if not _rebinding.is_empty():
 		_rebinding.clear()
 		_show_tab(_tab)

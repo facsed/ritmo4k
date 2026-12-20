@@ -6,7 +6,7 @@
 ## col tempo in ms; dove SV = 2 la posizione cresce il doppio (le note sono più distanziate e
 ## scorrono più veloci). La mod CONSTANT_SPEED usa sempre 1,0.
 ## Tamburo: ogni oggetto ha la sua velocità fissa (quella al suo tempo), in unità dello spazio
-## 800×600 per ms: 175 × SliderMultiplier × SV / beat_length (245 px/beat con SliderMultiplier 1,4).
+## 800×600 per ms: 175 × SliderMultiplier × SV / 375 ms (245 px/beat con SliderMultiplier 1,4).
 class_name ScrollMapper
 extends RefCounted
 
@@ -92,18 +92,10 @@ static func mania_time_on_screen(scroll_speed: float, hit_position: float = 402.
 
 
 ## Velocità del Tamburo (unità 800×600 per ms) al tempo t.
-## constant_speed: niente SV e BPM dominante al posto di quello locale.
+## constant_speed: ignora anche le SV. Riferimento fisso del brano demo a 160 BPM.
 static func taiko_velocity(b: BeatmapData, t: float, multiplier: float = 1.0, constant_speed: bool = false) -> float:
-	var beat_len: float = 500.0
-	var sv: float = 1.0
-	if constant_speed:
-		beat_len = 60000.0 / maxf(1.0, b.dominant_bpm())
-	else:
-		var red: TimingPointData = b.red_point_at(t)
-		if red != null:
-			beat_len = red.beat_length
-		sv = b.sv_at(t)
-	return TAIKO_BASE_PER_BEAT * b.slider_multiplier * sv * multiplier / maxf(1.0, beat_len)
+	var sv := 1.0 if constant_speed else b.sv_at(t)
+	return TAIKO_BASE_PER_BEAT * b.slider_multiplier * sv * multiplier / 375.0
 
 
 ## Tempi delle barline: dai punti rossi, una ogni beat_length × meter fino al punto rosso

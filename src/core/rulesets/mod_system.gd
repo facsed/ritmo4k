@@ -132,9 +132,13 @@ static func apply_to_beatmap(b: BeatmapData, s: PlaySettings) -> BeatmapData:
 	var out: BeatmapData = b.duplicate_beatmap()
 	if s == null:
 		return out
+	if s.od_override >= 0.0:
+		out.overall_difficulty = clampf(s.od_override, 0.0, 10.0)
+	if s.hp_override >= 0.0:
+		out.hp_drain = clampf(s.hp_override, 0.0, 10.0)
 	if b.mode == BeatmapData.Mode.TAIKO:
-		if s.has_mod(ModId.Id.EASY) or s.has_mod(ModId.Id.HARD):
-			var od: float = TaikoHitWindows.adjusted_od(b.overall_difficulty, s)
+		if s.od_override >= 0.0 or s.has_mod(ModId.Id.EASY) or s.has_mod(ModId.Id.HARD):
+			var od: float = TaikoHitWindows.adjusted_od(out.overall_difficulty, s)
 			for o in out.hit_objects:
 				if o.kind == HitObjectData.Kind.SWELL:
 					o.required_hits = OsuParser.swell_required_hits(o.end_time_ms - o.time_ms, od)

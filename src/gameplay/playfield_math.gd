@@ -315,3 +315,13 @@ static func fade_out(elapsed_ms: float, duration_ms: float, fade_ms: float) -> f
 		return 0.0
 	var left: float = duration_ms - elapsed_ms
 	return clampf(left / maxf(0.001, fade_ms), 0.0, 1.0)
+
+
+static func has_body_cap(f: SkinFrame) -> bool:
+	return f.percy.get("flat", false)
+
+
+static func intro_target(first: float, now: float, rate: float) -> float:
+	if rate <= 0 or first < 4000 * rate or first - now < 3500 * rate:
+		return -1
+	return first - 2200 * rate

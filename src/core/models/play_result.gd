@@ -10,6 +10,9 @@ var version: String = ""
 var mode: BeatmapData.Mode = BeatmapData.Mode.MANIA
 var mods: Array[int] = []
 var rate: float = 1.0
+var chart_od := -1.0
+var chart_hp := -1.0
+var custom_od := false
 var scoring_mode: PlaySettings.ScoringMode = PlaySettings.ScoringMode.MODERN
 
 var score: int = 0
@@ -34,6 +37,9 @@ var final_hp: float = 1.0
 var practice: bool = false
 var autoplay: bool = false
 ## Unix time in secondi.
+var guest_name := ""
+var guest_datetime := ""
+var sequence := 0
 var timestamp: int = 0
 
 
@@ -67,22 +73,34 @@ func to_dict() -> Dictionary:
 	var ev: Array = []
 	for e in hit_events:
 		ev.append(e.to_dict())
-	return {
+	var data := {
 		"osu_path": osu_path, "title": title, "artist": artist, "version": version,
-		"mode": mode, "mods": mods, "rate": rate, "scoring_mode": scoring_mode,
+		"mode": mode, "mods": mods, "rate": rate, "chart_od": chart_od, "chart_hp": chart_hp, "custom_od": custom_od, "scoring_mode": scoring_mode,
 		"score": score, "accuracy": accuracy, "max_combo": max_combo,
 		"max_possible_combo": max_possible_combo, "counts": counts,
 		"unstable_rate": unstable_rate, "mean_offset_ms": mean_offset_ms, "grade": grade,
 		"passed": passed, "final_hp": final_hp, "practice": practice, "autoplay": autoplay,
-		"timestamp": timestamp, "hit_events": ev,
+		"hit_events": ev,
 	}
+	add_identity(data)
+	return data
+
+
+func add_identity(data: Dictionary) -> void:
+	if sequence > 0:
+		data["sequence"] = sequence
+	if timestamp > 0:
+		data["timestamp"] = timestamp
+	if guest_name != "":
+		data["guest_name"] = guest_name
+		data["guest_datetime"] = guest_datetime
 
 
 static func from_dict(d: Dictionary) -> PlayResult:
 	var r := PlayResult.new()
-	for k in ["osu_path", "title", "artist", "version", "rate", "score", "accuracy", "max_combo",
+	for k in ["osu_path", "title", "artist", "version", "rate", "chart_od", "chart_hp", "custom_od", "score", "accuracy", "max_combo",
 			"max_possible_combo", "unstable_rate", "mean_offset_ms", "grade", "passed",
-			"final_hp", "practice", "autoplay", "timestamp"]:
+			"final_hp", "practice", "autoplay", "timestamp", "guest_name", "guest_datetime", "sequence"]:
 		if d.has(k):
 			r.set(k, d[k])
 	r.score = int(r.score)

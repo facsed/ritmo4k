@@ -6,6 +6,8 @@
 class_name ResultsScreen
 extends UiScreen
 
+const Menu := preload("res://src/ui/theme/resonance_menu.gd")
+
 
 ## Grado disegnato in grande dentro un anello (grafica procedurale).
 class GradeBadge extends Control:
@@ -16,15 +18,16 @@ class GradeBadge extends Control:
 		var c: Vector2 = size * 0.5
 		var r: float = minf(size.x, size.y) * 0.5 - 6.0
 		draw_circle(c, r, Color(color, 0.08))
-		draw_arc(c, r, 0, TAU, 96, Color(color, 0.85), 4.0, true)
+		draw_arc(c, r, 0, TAU, 96, Color(color, 0.85), 2.0, true)
 		draw_arc(c, r - 10.0, -PI * 0.25, PI * 1.25, 64, Color(color, 0.3), 2.0, true)
-		var f: Font = UiTheme.default_font()
+		var f: Font = Menu.Style.SERIF
 		var fs: int = int(r * (0.95 if grade.length() > 1 else 1.25))
 		var ts: Vector2 = f.get_string_size(grade, HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
 		var base_y: float = c.y + f.get_ascent(fs) * 0.5 - f.get_descent(fs) * 0.35
 		draw_string(f, Vector2(c.x - ts.x * 0.5, base_y), grade, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
 
 
+var historical: PlayResult
 var _result: PlayResult
 var _apply_button: Button
 ## Scarto medio / UR dei soli tocchi (CalibrationMath.press_offset_stats).
@@ -33,8 +36,12 @@ var _press_stats: Dictionary = {"mean": 0.0, "ur": 0.0, "count": 0}
 var _events: Array[HitEvent] = []
 
 
+func _add_backdrop() -> void:
+	Menu.install(self)
+
+
 func _build() -> void:
-	_result = Game.last_result
+	_result = historical if historical != null else Game.last_result
 	if _result == null and is_photo_mode():
 		_result = _demo_result()
 	if _result == null:
@@ -55,13 +62,21 @@ func _build() -> void:
 	t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	t.clip_text = true
 	titles.add_child(t)
-	titles.add_child(Ui.label("%s  ·  %s" % [_result.artist, _result.version], "MutedLabel"))
+	var detail := Ui.label("%s  ·  %s" % [_result.artist, _result.version], "MutedLabel")
+	detail.clip_text = true
+	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	detail.tooltip_text = detail.text
+	titles.add_child(detail)
+	if _result.guest_name != "":
+		body.add_child(Ui.label(_result.guest_name + " · " + _result.guest_datetime, "MutedLabel"))
 	head.add_child(Ui.badge(Ui.mode_name(_result.mode), Ui.mode_color(_result.mode)))
 
+	body.add_child(Menu.divider())
 	var row := Ui.hbox(int(UiTheme.GAP) + 4)
 	Ui.expand(row, true, true)
 	body.add_child(row)
 	_build_left(row)
+	row.add_child(Menu.vertical_line())
 	_build_right(row)
 
 
@@ -78,13 +93,25 @@ func _build_empty() -> void:
 	box.add_child(b)
 
 
-func _build_left(row: HBoxContainer) -> void:
-	var card := Ui.card("CardPanel")
-	Ui.expand(card, true, true, 0.75)
-	row.add_child(card)
+func _column(row: HBoxContainer, weight: float, action: Control) -> VBoxContainer:
+	var section := Ui.vbox(8)
+	Ui.expand(section, true, true, weight)
+	row.add_child(section)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	Ui.expand(scroll, true, true)
+	section.add_child(scroll)
+	section.add_child(action)
 	var col := Ui.vbox(8)
-	card.add_child(col)
+	Ui.expand(col, true, true)
+	scroll.add_child(col)
+	return col
 
+
+func _build_left(row: HBoxContainer) -> void:
+	var buttons := Ui.hbox(10)
+	var col := _column(row, 0.75, buttons)
 	var badge := GradeBadge.new()
 	badge.grade = _result.grade
 	badge.color = GradeStyle.color(_result.grade, _result.mods)
@@ -114,6 +141,8 @@ func _build_left(row: HBoxContainer) -> void:
 		var d: Dictionary = ModSystem.definition(m)
 		if not d.is_empty():
 			badges.add_child(Ui.badge(String(d["name"]), Palette.ACCENT_MANIA))
+	if _result.custom_od:
+		badges.add_child(Ui.badge("OD " + UiFormat.decimal(_result.chart_od, 1), Palette.ACCENT_GOLD))
 	if not is_equal_approx(_result.rate, 1.0):
 		badges.add_child(Ui.badge(UiFormat.rate(_result.rate), Palette.ACCENT_GOLD))
 	if not _result.passed:
@@ -123,14 +152,13 @@ func _build_left(row: HBoxContainer) -> void:
 	if _result.autoplay:
 		badges.add_child(Ui.badge("Automatico: non salvato", Palette.TEXT_MUTED))
 
-	var buttons := Ui.hbox(10)
-	col.add_child(buttons)
 	var back := Ui.button("Indietro", func() -> void: handle_back(), "", 64)
 	Ui.expand(back)
 	buttons.add_child(back)
 	var retry := Ui.button("Riprova", _on_retry, "AccentButton", 64)
 	Ui.expand(retry)
 	buttons.add_child(retry)
+	retry.visible = historical == null
 
 
 func _stat(grid: GridContainer, name: String, value: String) -> void:
@@ -141,14 +169,13 @@ func _stat(grid: GridContainer, name: String, value: String) -> void:
 
 
 func _build_right(row: HBoxContainer) -> void:
-	var card := Ui.card("CardPanel")
-	Ui.expand(card, true, true, 1.0)
-	row.add_child(card)
-	var col := Ui.vbox(10)
-	card.add_child(col)
+	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset, "", 64)
+	var col := _column(row, 1.0, _apply_button)
+	col.add_child(Menu.heading("Giudizi", 26))
 	var bars := JudgementBars.new()
 	bars.setup(_judgement_rows())
 	col.add_child(bars)
+	col.add_child(Menu.heading("Precisione temporale", 26))
 
 	# Statistiche dei soli tocchi: le code delle note lunghe (rilasci) non spostano l'offset.
 	# Eventi su richiesta: in memoria per la partita appena finita, dal replay su disco
@@ -161,18 +188,23 @@ func _build_right(row: HBoxContainer) -> void:
 	Ui.expand(scatter, true, true)
 	scatter.setup(events, _bands(), mean_ms)
 	col.add_child(scatter)
+	_apply_button.visible = historical == null
+	if historical != null and events.is_empty():
+		scatter.hide()
+		col.add_child(Ui.label("Grafico indisponibile · replay assente o danneggiato", "MutedLabel"))
+	elif not events.is_empty():
+		var legacy := events.any(func(e: HitEvent) -> bool: return e.judgement == Judgement.Type.MISS and not e.has_meta("target_ms"))
+		col.add_child(Ui.label("○ Coda   │ Miss" + (" (tempo di giudizio storico)" if legacy else ""), "SmallLabel"))
 
 	var stats := Ui.hbox(18)
 	col.add_child(stats)
 	stats.add_child(Ui.label("Unstable Rate", "MutedLabel"))
-	stats.add_child(Ui.mono(UiFormat.decimal(float(_press_stats["ur"]), 1), 20, Palette.ACCENT_MANIA))
+	stats.add_child(Ui.mono(UiFormat.decimal(float(_press_stats["ur"]), 1), 20, Palette.LAVENDER))
 	stats.add_child(Ui.label("Scarto medio", "MutedLabel"))
 	stats.add_child(Ui.mono(UiFormat.signed_ms(mean_ms), 20,
 			Palette.ACCENT_GOLD if absf(mean_ms) >= 3.0 else Palette.TEXT_PRIMARY))
-	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset)
 	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta (in ms di brano: scarto × rate)."
 	_apply_button.disabled = _result.osu_path == "" or absf(mean_ms) < 0.5 or int(_press_stats["count"]) == 0
-	col.add_child(_apply_button)
 
 
 func _judgement_rows() -> Array[Dictionary]:
@@ -189,22 +221,16 @@ func _judgement_rows() -> Array[Dictionary]:
 
 ## Bande delle finestre di giudizio in ms "del giocatore" (come gli scarti, cioè divise per il rate).
 func _bands() -> Array[Dictionary]:
+	if historical != null:
+		if _result.chart_od < 0:
+			return []
+		return bands_for(BeatmapData.new(), _result)
 	return bands_for(_beatmap_for_windows(), _result)
 
 
 ## Le finestre dipendono anche dalla modalità di punteggio (4K classico = finestre diverse).
 static func bands_for(b: BeatmapData, result: PlayResult) -> Array[Dictionary]:
-	var s := PlaySettings.new()
-	s.mods = result.mods.duplicate()
-	s.scoring_mode = result.scoring_mode
-	var w: HitWindows = HitWindows.create(b, s)
-	# HitWindows è nella scala della mappa (× rate delle mod): dividendo torniamo a rate 1.
-	var r: float = ModSystem.effective_rate(s)
-	var out: Array[Dictionary] = []
-	for j in w.order:
-		out.append({"judgement": j, "ms": w.window(j) / r})
-	out.append({"judgement": Judgement.Type.MISS, "ms": w.miss_window() / r})
-	return out
+	return HitWindows.bands_for(b, result)
 
 
 ## Mappa per l'OD: quella in memoria, altrimenti le sole intestazioni dal file, altrimenti default.
@@ -222,6 +248,8 @@ func _beatmap_for_windows() -> BeatmapData:
 
 
 func _on_apply_offset() -> void:
+	if historical != null:
+		return
 	var path: String = _result.osu_path
 	# Scarto positivo = tocchi in ritardo → si aumenta l'offset (giudizi più tardi).
 	# L'offset della mappa è in ms di BRANO: a rate 1,5 uno scarto di 10 ms reali vale 15 ms
@@ -234,6 +262,8 @@ func _on_apply_offset() -> void:
 
 
 func _on_retry() -> void:
+	if historical != null:
+		return
 	if Game.selected_info == null or Game.selected_info.osu_path != _result.osu_path:
 		for info in Library.get_all():
 			if info.osu_path == _result.osu_path:
@@ -250,6 +280,9 @@ func _on_retry() -> void:
 
 
 func handle_back() -> bool:
+	if historical != null:
+		queue_free()
+		return true
 	Router.goto(Router.SONG_SELECT, false)
 	return true
 

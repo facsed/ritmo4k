@@ -1,5 +1,5 @@
 ## Geometria delle zone di tocco (logica pura, niente Settings: i valori arrivano come parametri).
-## La usano TouchInputRouter (in partita), i playfield (colonne allineate alle zone) e,
+## La usano TouchInputRouter (in partita) e,
 ## tramite TouchInputRouter.compute_*_zones, l'editor del layout touch nelle Impostazioni.
 ## Tutte le coordinate sono nello spazio del viewport; "safe" è l'area sicura (senza notch,
 ## fori della fotocamera e barre dei gesti) già convertita in coordinate del viewport.

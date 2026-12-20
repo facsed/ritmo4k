@@ -94,11 +94,11 @@ func test_tempo_a_schermo() -> void:
 
 func test_velocita_tamburo() -> void:
 	var b: BeatmapData = _mappa(MAPPA_TAMBURO)
-	# 245 unità per beat a 120 BPM: 0,49 unità/ms
-	assert_almost(ScrollMapper.taiko_velocity(b, 1000.0), 0.49, 0.0001)
-	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0), 0.98, 0.0001, "SV 2")
-	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.5), 1.47, 0.0001, "moltiplicatore utente")
-	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.0, true), 0.49, 0.0001, "velocità costante")
+	# 245 unità ogni 375 ms anche a 120 BPM
+	assert_almost(ScrollMapper.taiko_velocity(b, 1000.0), 245.0 / 375.0, 0.0001)
+	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0), 490.0 / 375.0, 0.0001, "SV 2")
+	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.5), 735.0 / 375.0, 0.0001, "moltiplicatore utente")
+	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.0, true), 245.0 / 375.0, 0.0001, "velocità costante")
 
 
 func test_barline() -> void:
@@ -106,3 +106,34 @@ func test_barline() -> void:
 	var bars: PackedFloat64Array = ScrollMapper.barline_times(b, 4500.0)
 	# rosso 500 ms × 4 = 2000 ms da 0 a 3000; poi 400 × 3 = 1200 ms da 3000 a 4500
 	assert_eq(bars, PackedFloat64Array([0.0, 2000.0, 3000.0, 4200.0]))
+
+
+func test_real_scroll() -> void:
+	var field := TaikoPlayfield.new()
+	for bpm in [90.0, 180.0]:
+		var b := _mappa(MAPPA_TAMBURO.replace("0,500,4", "0,%s,4" % (60000.0 / bpm)))
+		for speed in [0.75, 1.0, 1.25, 1.5]:
+			field.rate = speed
+			var distance: float = 100.0 * speed * ScrollMapper.taiko_velocity(b, 1000.0) * field._scroll_scale()
+			assert_almost(distance, 65.33333, 0.001)
+	field.free()
+
+
+func test_real_scroll_mania() -> void:
+	var field := ManiaPlayfield.new()
+	field._travel = 600.0
+	field._line_y = 600.0
+	var b := _mappa(MAPPA_SV.replace("0,500,4", "0,666.666667,4").replace("3000,400,3", "3000,333.333333,3"))
+	field._mapper = ScrollMapper.for_mania(b)
+	var reference := 600.0 * 100.0 / ScrollMapper.mania_time_on_screen(field.scroll_speed)
+	for t in [500.0, 3500.0, 1200.0]:
+		for speed in [0.75, 1.0, 1.25, 1.5]:
+			field.rate = speed
+			field.time_ms = t
+			field._update_scroll(402.0)
+			var pos := field._mapper.position_at(t)
+			assert_almost(field._y(pos), field._line_y, 0.001)
+			field.time_ms += 100.0 * speed
+			field._update_scroll(402.0)
+			assert_almost(field._y(pos) - field._line_y, reference * (2 if t == 1200.0 else 1), 0.001)
+	field.free()

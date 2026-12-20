@@ -169,3 +169,20 @@ func test_api_pubblica_invariata() -> void:
 		assert_true(t.has_method(f), "TaikoPlayfield.%s()" % f)
 	m.free()
 	t.free()
+
+
+func test_intro_and_preview_geometry() -> void:
+	for rate: float in [0.75, 1.0, 1.5, 2.0]:
+		var target := PlayfieldMath.intro_target(10000, 0, rate)
+		assert_eq((10000 - target) / rate, 2200.0)
+		assert_eq(PlayfieldMath.intro_target(10000, target, rate), -1.0)
+		assert_eq(PlayfieldMath.intro_target(500, 0, rate), -1.0)
+	var field := _mania(_skin_complete())
+	var original := field.stage_bounds()
+	var head := field._skin_head_h.duplicate()
+	var tail := field._skin_tail_h.duplicate()
+	field.preview_mode = true
+	assert_eq(field.stage_bounds(), original)
+	assert_eq(field._skin_head_h, head)
+	assert_eq(field._skin_tail_h, tail)
+	field.free()

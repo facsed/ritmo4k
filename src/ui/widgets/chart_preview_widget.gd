@@ -10,6 +10,12 @@
 class_name ChartPreviewWidget
 extends Control
 
+var rate := 1.0:
+	set(value):
+		rate = value
+		if playfield != null:
+			playfield.set("rate", rate)
+			playfield.queue_redraw()
 var is_taiko: bool = false
 var playfield: Control = null
 
@@ -27,6 +33,7 @@ var _pause_badge: PanelContainer = null
 
 func _ready() -> void:
 	clip_contents = true
+	resized.connect(_fit_playfield)
 	mouse_filter = Control.MOUSE_FILTER_PASS
 	_status = Ui.label("", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	_status.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -42,12 +49,13 @@ func set_mode(taiko: bool) -> void:
 		return
 	is_taiko = taiko
 	if playfield != null:
+		playfield.hide()
 		playfield.queue_free()
 	if taiko:
 		var t := TaikoPlayfield.new()
 		t.preview_mode = true
 		t.scroll_multiplier = Settings.taiko_scroll_multiplier
-		t.aspect_lock = "full"  # nell'anteprima usiamo tutto il riquadro disponibile
+		t.aspect_lock = Settings.taiko_aspect_lock
 		playfield = t
 	else:
 		var m := ManiaPlayfield.new()
@@ -55,9 +63,9 @@ func set_mode(taiko: bool) -> void:
 		m.scroll_speed = Settings.scroll_speed
 		m.particles_enabled = false  # nel riquadro piccolo le scintille sono solo rumore
 		playfield = m
+	playfield.set("rate", rate)
 	playfield.set("preview_effects", true)
 	playfield.set("autoplay", _auto)
-	playfield.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	playfield.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(playfield)
 	move_child(playfield, 0)
@@ -69,6 +77,7 @@ func set_beatmap(b: BeatmapData, skin: SkinConfig, visual_mods: Array[int]) -> v
 	playfield.set("skin", skin)
 	playfield.set("visual_mods", visual_mods)
 	playfield.call("set_beatmap", b)
+	_fit_playfield()
 	_auto.bind(b)
 	_has_map = b != null
 	_last_t = NAN
@@ -83,7 +92,7 @@ func set_visual_mods(mods: Array[int]) -> void:
 
 
 func set_time(t_ms: float) -> void:
-	if playfield == null:
+	if playfield == null or t_ms == _last_t:
 		return
 	if _has_map:
 		_advance(t_ms)
@@ -127,9 +136,31 @@ func show_status(text: String) -> void:
 
 ## Mostra il badge "PAUSA" sopra il renderer (anteprima ferma, si può ancora scorrere).
 func set_paused_icon(paused: bool) -> void:
+	if _pause_badge == null and not paused:
+		return
 	if _pause_badge == null:
 		_pause_badge = Ui.badge("❚❚ PAUSA", Palette.TEXT_PRIMARY)
 		_pause_badge.z_index = 3
 		_pause_badge.position = Vector2(8, 8)
 		add_child(_pause_badge)
 	_pause_badge.visible = paused
+
+
+func _fit_playfield() -> void:
+	if not is_inside_tree() or playfield == null or not playfield.get("preview_mode") or size.x <= 0 or size.y <= 0:
+		return
+	var vs := get_viewport_rect().size
+	var safe := TouchInputRouter.viewport_safe_rect(vs)
+	var bounds: Rect2
+	if is_taiko:
+		playfield.size = safe.size * Vector2(1, 0.34)
+		bounds = Rect2(Vector2.ZERO, playfield.size)
+	else:
+		var mania := playfield as ManiaPlayfield
+		if mania.skin == null:
+			return
+		mania.layout_visual(safe)
+		bounds = mania.stage_bounds()
+	var factor := minf(size.x / maxf(1, bounds.size.x), size.y / maxf(1, bounds.size.y))
+	playfield.scale = Vector2.ONE * factor
+	playfield.position = size * 0.5 - bounds.get_center() * factor

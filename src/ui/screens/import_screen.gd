@@ -7,39 +7,36 @@ class_name ImportScreen
 extends UiScreen
 
 const IMPORT_DIR := "user://import"
-## Script della libreria (autoload "Library"): qui serve solo una funzione statica, chiamata
-## dal thread di estrazione (le funzioni statiche non toccano lo stato dell'autoload).
-const LibraryScript := preload("res://src/runtime/beatmap_library.gd")
 ## Modalità foto: skin di prova costruite al volo e installate in una cartella a parte.
 const DEMO_SKIN_SOURCE := "res://tests/data/skins/skin_prova"
 const DEMO_DIR := "user://import_demo"
 
-var _log: VBoxContainer
+var _log: RichTextLabel
 var _folder_list: VBoxContainer
 var _scan_button: Button
-var _busy: bool = false
 var _dialog: FileDialog
-
-# --- coda di importazione (vedi _import_files)
-var _queue: PackedStringArray = []
-var _queue_index: int = 0
-var _maps_found: int = 0
-var _skins_added: int = 0
-var _current_fraction: float = 0.0
-var _current_phase: String = ""
-var _skin_job: SkinJob = null
-## Cartella di destinazione delle skin (user://skins; in modalità foto una cartella di prova).
-var _skins_root: String = SkinLoader.SKINS_ROOT
-## Estrazione .osz sul WorkerThreadPool: id del task (-1 = nessuno) e risultato protetto da mutex.
-var _osz_task: int = -1
-var _osz_path: String = ""
-var _osz_mutex := Mutex.new()
-var _osz_result: String = ""
-var _osz_count: int = 0
-var _osz_error: String = ""
+var _cancel: Button
+var _retry: Button
+var _skins_root := SkinLoader.SKINS_ROOT
+var _busy: bool:
+	get: return Imports.busy
+var _maps_found: int:
+	get: return Imports.maps
+var _skins_added: int:
+	get: return Imports.skins
+var _errors: int:
+	get: return Imports.errors
 var _progress_box: VBoxContainer
 var _progress_label: Label
 var _progress_bar: ProgressBar
+
+
+const Menu := preload("res://src/ui/theme/resonance_menu.gd")
+var _summary: Label
+
+
+func _add_backdrop() -> void:
+	Menu.install(self)
 
 
 func _build() -> void:
@@ -50,18 +47,20 @@ func _build() -> void:
 	back.custom_minimum_size = Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)
 	back.add_theme_font_size_override("font_size", 30)
 	head.add_child(back)
-	head.add_child(Ui.label("Importa mappe e skin", "HeaderLabel"))
+	head.add_child(Menu.heading("Importa mappe e skin", 40))
+	body.add_child(Menu.divider())
 
-	var row := Ui.hbox(int(UiTheme.GAP) + 4)
+	var row := Ui.hbox(26)
 	Ui.expand(row, true, true)
 	body.add_child(row)
 
 	# Sinistra: come importare.
-	var left := Ui.card("CardPanel")
-	Ui.expand(left, true, true)
-	row.add_child(left)
-	var lcol := Ui.vbox(12)
-	left.add_child(lcol)
+	var left := ScrollContainer.new()
+	left.follow_focus = true
+	left.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	row.add_child(Ui.expand(left,true,true,1.1))
+	var lcol := Ui.vbox(16)
+	left.add_child(Ui.expand(lcol))
 	if _is_mobile():
 		_build_mobile_help(lcol)
 	else:
@@ -69,12 +68,14 @@ func _build() -> void:
 	_build_folder_section(lcol)
 
 	# Destra: esito delle importazioni.
-	var right := Ui.card("CardPanel")
-	Ui.expand(right, true, true, 0.9)
-	row.add_child(right)
-	var rcol := Ui.vbox(8)
-	right.add_child(rcol)
-	rcol.add_child(Ui.label("Attività", "HeaderLabel"))
+	row.add_child(Menu.vertical_line())
+	var rcol := Ui.vbox(12)
+	row.add_child(Ui.expand(rcol,true,true,0.9))
+	rcol.add_child(Menu.heading("Attività", 32))
+	_summary = Ui.label("In attesa di file", "MutedLabel")
+	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rcol.add_child(_summary)
+	rcol.add_child(Menu.divider())
 	# Avanzamento della coda: visibile solo durante un'importazione.
 	_progress_box = Ui.vbox(6)
 	_progress_box.visible = false
@@ -86,22 +87,28 @@ func _build() -> void:
 	_progress_bar.min_value = 0.0
 	_progress_bar.max_value = 1.0
 	_progress_bar.step = 0.001
-	_progress_bar.custom_minimum_size.y = 22
+	_progress_bar.show_percentage = false
+	_progress_bar.custom_minimum_size.y = 8
 	_progress_box.add_child(_progress_bar)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	Ui.expand(scroll, true, true)
-	rcol.add_child(scroll)
-	_log = Ui.vbox(6)
-	Ui.expand(_log)
-	scroll.add_child(_log)
-	_log_line("Libreria: %d mappe." % Library.get_all().size(), Palette.TEXT_MUTED)
+	var actions := Ui.hbox(10)
+	rcol.add_child(actions)
+	_cancel = Ui.button("Ferma dopo questo file", Imports.cancel)
+	_retry = Ui.button("Riprova errori", Imports.retry)
+	actions.add_child(_cancel)
+	actions.add_child(_retry)
+	_log = RichTextLabel.new()
+	_log.selection_enabled = true
+	_log.add_theme_font_size_override("normal_font_size", 17)
+	rcol.add_child(Ui.expand(_log, true, true))
+	Imports.changed.connect(_sync_import)
+	Imports.finished.connect(_refresh_folder_list)
+	_sync_import()
 
 	# Trascinamento dei file sulla finestra (PC). Collegato a un metodo: lo scolleghiamo in uscita.
 	get_window().files_dropped.connect(_on_files_dropped)
 	Library.scan_progress.connect(_on_scan_progress)
 	Library.scan_finished.connect(_on_scan_finished)
-	if Library.get_all().is_empty() and not Library.is_scanning():
+	if not _busy and Library.get_all().is_empty() and not Library.is_scanning():
 		_rescan()
 
 
@@ -111,17 +118,19 @@ func _is_mobile() -> bool:
 
 func _build_pc(col: VBoxContainer) -> void:
 	var drop := PanelContainer.new()
-	drop.add_theme_stylebox_override("panel", UiTheme.box(Color(Palette.ACCENT_MANIA, 0.06), Palette.ACCENT_MANIA, 2, 16, 20, 26))
+	drop.add_theme_stylebox_override("panel", UiTheme.box(Color(Palette.OCEAN, 0.42), Palette.MIST, 1, 6, 18, 24))
 	drop.custom_minimum_size.y = 150
 	col.add_child(drop)
 	var dcol := Ui.vbox(6)
 	dcol.alignment = BoxContainer.ALIGNMENT_CENTER
 	drop.add_child(dcol)
-	dcol.add_child(Ui.label("Trascina qui .osz, .osk, pack .zip (.sm/.ssc) o cartelle", "HeaderLabel", HORIZONTAL_ALIGNMENT_CENTER))
-	dcol.add_child(Ui.label("oppure sceglili dal computer", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	dcol.add_child(Ui.label("Trascina qui i file o le cartelle", "HeaderLabel", HORIZONTAL_ALIGNMENT_CENTER))
+	var formats := Ui.label("Mappe .osz   ·   Pack .zip (.sm e .ssc)   ·   Skin .osk", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	formats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dcol.add_child(formats)
 	var buttons := Ui.hbox(10)
 	col.add_child(buttons)
-	var maps := Ui.button("Scegli mappe (.osz)", func() -> void: _open_dialog("*.osz, *.zip ; Mappe e pack .sm/.ssc"), "AccentButton", 64)
+	var maps := Ui.button("Scegli mappe o pack", func() -> void: _open_dialog("*.osz, *.zip ; Mappe e pack .sm/.ssc"), "AccentButton", 64)
 	Ui.expand(maps)
 	buttons.add_child(maps)
 	var skins := Ui.button("Scegli skin (.osk)", func() -> void: _open_dialog("*.osk ; Skin"), "", 64)
@@ -132,7 +141,7 @@ func _build_pc(col: VBoxContainer) -> void:
 func _build_mobile_help(col: VBoxContainer) -> void:
 	var l := Ui.label("Come importare sul telefono", "HeaderLabel")
 	col.add_child(l)
-	var t := Ui.label("1. Scarica i pacchetti .osz (mappe) o .osk (skin) dal browser: finiscono nella cartella Download.\n2. Oppure copiali via USB nella cartella di importazione del gioco indicata qui sotto.\n3. Tocca \"Importa tutti\".", "")
+	var t := Ui.label("1. Scarica i pacchetti .osz (mappe), .zip (pack) o .osk (skin) dal browser: finiscono nella cartella Download.\n2. Oppure copiali via USB nella cartella di importazione del gioco indicata qui sotto.\n3. Tocca \"Importa tutti\".", "")
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(t)
 
@@ -149,10 +158,11 @@ func _import_dirs() -> Array[String]:
 
 
 func _build_folder_section(col: VBoxContainer) -> void:
-	col.add_child(Ui.label("Cartelle di importazione", "SmallLabel"))
+	col.add_child(Menu.divider())
+	col.add_child(Menu.heading("Cartelle di importazione", 26))
 	for d in _import_dirs():
 		var p := Ui.label(ProjectSettings.globalize_path(d), "MonoLabel")
-		p.add_theme_font_size_override("font_size", 13)
+		p.add_theme_font_size_override("font_size", 16)
 		p.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
 		col.add_child(p)
 	_folder_list = Ui.vbox(4)
@@ -188,7 +198,7 @@ func _refresh_folder_list() -> void:
 	for c in _folder_list.get_children():
 		c.queue_free()
 	var files: PackedStringArray = _pending_files()
-	var txt: String = "Nessun file .osz/.osk in attesa." if files.is_empty() else "%d file pronti da importare." % files.size()
+	var txt: String = "Nessun file .osz, .zip o .osk in attesa." if files.is_empty() else "%d file pronti da importare." % files.size()
 	_folder_list.add_child(Ui.label(txt, "MutedLabel"))
 
 
@@ -212,158 +222,27 @@ func _on_files_dropped(files: PackedStringArray) -> void:
 	_import_files(files)
 
 
-## Importa i file uno alla volta SENZA bloccare l'interfaccia:
-## - skin (.osk): SkinLoader.import_osk_async, che estrae e compila su un thread e manda
-##   l'avanzamento per fasi (segnale progress) e l'esito (segnale completed);
-## - mappe (.osz): l'estrazione dello zip gira su un thread del WorkerThreadPool; a fine coda una
-##   sola scansione incrementale in background (Library.scan_async) aggiunge le mappe nuove.
-## La barra mostra l'avanzamento di tutta la coda (ImportProgress, logica testata).
 func _import_files(paths: PackedStringArray) -> void:
-	if _busy:
-		# Coda già in corso: i file nuovi si aggiungono in fondo.
-		for p in paths:
-			_queue.append(p)
-		_update_progress()
-		return
-	_queue = paths.duplicate()
-	_queue_index = 0
-	_maps_found = 0
-	_skins_added = 0
-	_busy = true
-	_progress_box.visible = true
-	_next_in_queue()
+	Imports.submit(paths, _skins_root)
+	_sync_import()
 
 
-## Passa al prossimo file della coda (o chiude l'importazione).
-func _next_in_queue() -> void:
-	_current_fraction = 0.0
-	_current_phase = ""
-	if not is_inside_tree():
-		return
-	if _queue_index >= _queue.size():
-		_finish_queue()
-		return
-	var p: String = _queue[_queue_index]
-	var ext: String = p.get_extension().to_lower()
-	_log_line("Importo " + p.get_file() + "…", Palette.TEXT_MUTED)
-	_update_progress()
-	if ext == "osk":
-		_skin_job = SkinLoader.import_osk_async(p, _skins_root)
-		_skin_job.progress.connect(_on_skin_progress)
-		_skin_job.completed.connect(_on_skin_completed.bind(p))
-	elif ext == "osz":
-		_current_phase = "estrazione"
-		_osz_path = p
-		_osz_result = ""
-		_osz_task = WorkerThreadPool.add_task(_extract_osz.bind(p), false, "Importazione mappa")
-	elif ext in ["zip", "rar", "7z"] or DirAccess.dir_exists_absolute(p):
-		# Pack di chart StepMania (.sm/.ssc): .zip o cartella già estratta. La libreria li estrae
-		# su un thread e si riscansiona da sola; .rar/.7z tornano con un messaggio chiaro.
-		_current_phase = "pack"
-		Library.pack_import_progress.connect(_on_pack_progress)
-		Library.pack_import_finished.connect(_on_pack_finished.bind(p), CONNECT_ONE_SHOT)
-		Library.import_pack_async(p)
-	else:
-		_log_line("✗ %s: formato non supportato (servono .osz, .osk o .zip)" % p.get_file(), Palette.ACCENT_DON)
-		_queue_index += 1
-		_next_in_queue.call_deferred()
+func _sync_import() -> void:
+	_summary.text = Imports.summary
+	_progress_box.visible = _busy
+	_progress_label.text = Imports.detail
+	_progress_bar.indeterminate = Imports.unknown
+	_progress_bar.value = Imports.fraction
+	_cancel.visible = _busy and not Imports._scan
+	_cancel.disabled = Imports.stopping
+	_retry.visible = not _busy and not Imports.failed.is_empty()
+	_scan_button.disabled = _busy or Library.is_scanning()
+	var lines := Imports.events.duplicate()
+	lines.reverse()
+	var text := "\n".join(lines)
+	if _log.text != text:
+		_log.text = text
 
-
-## Gira su un thread: solo estrazione (OszImporter è logica senza nodi). Nessun segnale qui.
-func _extract_osz(path: String) -> void:
-	var folder: String = OszImporter.import_osz(path)
-	var count: int = 0
-	if folder != "":
-		var files: PackedStringArray = []
-		LibraryScript.collect_osu_files(folder, files)
-		count = files.size()
-	_osz_mutex.lock()
-	_osz_result = folder
-	_osz_count = count
-	_osz_error = OszImporter.last_error
-	_osz_mutex.unlock()
-
-
-func _process(_delta: float) -> void:
-	if _osz_task < 0 or not WorkerThreadPool.is_task_completed(_osz_task):
-		return
-	WorkerThreadPool.wait_for_task_completion(_osz_task)
-	_osz_task = -1
-	_osz_mutex.lock()
-	var folder: String = _osz_result
-	var count: int = _osz_count
-	var err: String = _osz_error
-	_osz_mutex.unlock()
-	if folder != "" and count > 0:
-		_maps_found += count
-		_log_line("✓ %s: %d mappe estratte" % [_osz_path.get_file(), count], Palette.ACCENT_MANIA)
-	else:
-		_log_line("✗ %s: nessuna mappa trovata (%s)" % [_osz_path.get_file(), err], Palette.ACCENT_DON)
-	_queue_index += 1
-	_next_in_queue()
-
-
-func _on_pack_progress(done: int, total: int) -> void:
-	_current_fraction = float(done) / float(maxi(1, total))
-	_update_progress()
-
-
-func _on_pack_finished(result: Dictionary, path: String) -> void:
-	if Library.pack_import_progress.is_connected(_on_pack_progress):
-		Library.pack_import_progress.disconnect(_on_pack_progress)
-	if bool(result.get("ok", false)):
-		_maps_found += int(result.get("songs", 0))
-		_log_line("✓ %s: %d brani importati" % [path.get_file(), int(result.get("songs", 0))], Palette.ACCENT_KAT)
-		for w in result.get("warnings", []):
-			_log_line("  ! " + str(w), Palette.TEXT_MUTED)
-	else:
-		_log_line("✗ %s: %s" % [path.get_file(), str(result.get("error", "errore"))], Palette.ACCENT_DON)
-	_queue_index += 1
-	_next_in_queue.call_deferred()
-
-
-func _on_skin_progress(done: int, total: int, phase: String) -> void:
-	_current_phase = phase
-	_current_fraction = ImportProgress.skin_fraction(phase, done, total)
-	_update_progress()
-
-
-func _on_skin_completed(skin_name: String, ok: bool, path: String) -> void:
-	if not is_inside_tree():
-		return
-	if ok:
-		_skins_added += 1
-		_log_line("✓ Skin \"%s\" installata" % skin_name, Palette.ACCENT_MANIA)
-	else:
-		var why: String = _skin_job.error if _skin_job != null else ""
-		_log_line("✗ %s: skin non valida (%s)" % [path.get_file(), why], Palette.ACCENT_DON)
-	_skin_job = null
-	_queue_index += 1
-	_next_in_queue()
-
-
-func _finish_queue() -> void:
-	_busy = false
-	_progress_bar.value = 1.0
-	_progress_label.text = "Importazione completata"
-	if _maps_found > 0:
-		# Le mappe estratte entrano in libreria con una scansione incrementale in background.
-		_rescan()
-	if _maps_found + _skins_added > 0:
-		UiToast.show_on(self, "Importate %d mappe e %d skin" % [_maps_found, _skins_added])
-	_refresh_folder_list()
-	var hide_timer: SceneTreeTimer = get_tree().create_timer(1.5)
-	hide_timer.timeout.connect(func() -> void:
-		if not _busy and is_instance_valid(_progress_box):
-			_progress_box.visible = false)
-
-
-func _update_progress() -> void:
-	var n: int = _queue.size()
-	_progress_bar.value = ImportProgress.overall(_queue_index, n, _current_fraction)
-	var name: String = _queue[_queue_index].get_file() if _queue_index < n else ""
-	var phase: String = (" · " + ImportProgress.phase_label(_current_phase)) if _current_phase != "" else ""
-	_progress_label.text = "File %d di %d: %s%s" % [mini(_queue_index + 1, n), n, name, phase]
 
 func _import_from_folders() -> void:
 	var files: PackedStringArray = _pending_files()
@@ -376,7 +255,7 @@ func _import_from_folders() -> void:
 func _rescan() -> void:
 	if Library.is_scanning():
 		return
-	_log_line("Scansione della libreria…", Palette.TEXT_MUTED)
+	_summary.text = "Scansione della libreria…"
 	_scan_button.disabled = true
 	Library.scan_async()
 
@@ -386,24 +265,13 @@ func _on_scan_progress(done: int, total: int) -> void:
 
 
 func _on_scan_finished(count: int) -> void:
-	_scan_button.disabled = false
+	_scan_button.disabled = _busy
 	_scan_button.text = "Riscansiona libreria"
-	_log_line("✓ Libreria aggiornata: %d mappe" % count, Palette.ACCENT_MANIA)
-
-
-func _log_line(text: String, color: Color) -> void:
-	var l := Ui.label(text)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_color_override("font_color", color)
-	_log.add_child(l)
-	_log.move_child(l, 0)  # le righe più recenti in alto
+	if not _busy:
+		_summary.text = "Libreria aggiornata · %d chart" % count
 
 
 func _exit_tree() -> void:
-	# Un'estrazione .osz ancora in corso va attesa: il task usa questo nodo.
-	if _osz_task >= 0:
-		WorkerThreadPool.wait_for_task_completion(_osz_task)
-		_osz_task = -1
 	# La finestra sopravvive al cambio di schermata: il segnale va scollegato a mano.
 	var w: Window = get_window()
 	if w != null and w.files_dropped.is_connected(_on_files_dropped):
@@ -411,9 +279,6 @@ func _exit_tree() -> void:
 
 
 func handle_back() -> bool:
-	if _busy:
-		UiToast.show_on(self, "Attendi la fine dell'importazione", Palette.ACCENT_GOLD)
-		return true
 	Router.back()
 	return true
 

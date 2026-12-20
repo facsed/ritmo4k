@@ -63,7 +63,18 @@ static func filter_mode(infos: Array[BeatmapInfo], mode_filter: int) -> Array[Be
 ## A parità si ordina per titolo e poi per NPS, così l'ordine è sempre stabile.
 static func sorted(infos: Array[BeatmapInfo], key: String) -> Array[BeatmapInfo]:
 	var out: Array[BeatmapInfo] = infos.duplicate()
-	out.sort_custom(func(a: BeatmapInfo, b: BeatmapInfo) -> bool: return _less(a, b, key))
+	# Il catalogo confronta ogni titolo molte volte. Conserva le chiavi solo
+	# per questa chiamata e usa lo stesso spareggio NPS/versione.
+	if key == "title" and out.size() > 1:
+		var titles: Dictionary[BeatmapInfo, String] = {}
+		for info in out:
+			titles[info] = info.display_title().to_lower()
+		out.sort_custom(func(a: BeatmapInfo, b: BeatmapInfo) -> bool:
+			var ta: String = titles[a]
+			var tb: String = titles[b]
+			return ta < tb if ta != tb else _less_difficulty(a, b))
+	else:
+		out.sort_custom(func(a: BeatmapInfo, b: BeatmapInfo) -> bool: return _less(a, b, key))
 	return out
 
 
@@ -86,6 +97,10 @@ static func _less(a: BeatmapInfo, b: BeatmapInfo, key: String) -> bool:
 	var tb: String = b.display_title().to_lower()
 	if ta != tb:
 		return ta < tb
+	return _less_difficulty(a, b)
+
+
+static func _less_difficulty(a: BeatmapInfo, b: BeatmapInfo) -> bool:
 	var na: float = nps_of(a)
 	var nb: float = nps_of(b)
 	if not is_equal_approx(na, nb):
@@ -93,18 +108,41 @@ static func _less(a: BeatmapInfo, b: BeatmapInfo, key: String) -> bool:
 	return a.version.to_lower() < b.version.to_lower()
 
 
-## Raggruppa per set (cartella della mappa) mantenendo l'ordine del primo elemento di
+static func is_etterna(info: BeatmapInfo) -> bool:
+	if info.source_format in ["sm", "ssc"]:
+		return true
+	if info.osu_path.ends_with(".osu"):
+		return false
+	return info.osu_path.rsplit("#", true, 1)[0].get_extension().to_lower() in ["sm", "ssc"]
+
+
+static func set_key(info: BeatmapInfo) -> String:
+	if not is_etterna(info):
+		var folder: String = info.folder_path if info.folder_path != "" else info.osu_path.get_base_dir()
+		if folder in ["", "user://songs", "res://songs"]:
+			folder = info.osu_path
+		var scope: String = folder.get_base_dir() if info.pack_name != "" else info.osu_path.get_slice("://", 0)
+		var identity: String = scope + "#" + str(info.beatmap_set_id) if info.beatmap_set_id > 0 and info.beatmap_set_id <= 2147483647 else folder
+		return "osu|%d|%d|%s" % [info.mode, info.key_count, identity]
+	if info.folder_path != "" and info.audio_path != "":
+		return info.folder_path + "\u001f" + info.audio_path
+	var file := info.osu_path.rsplit("#", true, 1)[0]
+	var folder := info.folder_path if info.folder_path != "" else file.get_base_dir()
+	return folder + "\u001f" + (info.audio_path if info.audio_path != "" else file)
+
+
+## Raggruppa per set mantenendo l'ordine del primo elemento di
 ## ogni gruppo. Dentro il gruppo le difficoltà vanno dalla più facile (NPS) alla più difficile.
 ## Ogni gruppo: { "key": String, "title": String, "artist": String, "infos": Array[BeatmapInfo] }.
 static func group_by_set(infos: Array[BeatmapInfo]) -> Array[Dictionary]:
 	var groups: Array[Dictionary] = []
 	var index_of: Dictionary = {}
 	for info in infos:
-		var key: String = info.folder_path if info.folder_path != "" else info.osu_path
+		var key := set_key(info)
 		if not index_of.has(key):
 			index_of[key] = groups.size()
 			var list: Array[BeatmapInfo] = []
-			groups.append({"key": key, "title": info.display_title(), "artist": info.display_artist(), "infos": list})
+			groups.append({"key": key, "title": info.display_title(), "artist": info.display_artist(), "infos": list, "etterna": is_etterna(info)})
 		(groups[index_of[key]]["infos"] as Array[BeatmapInfo]).append(info)
 	for g in groups:
 		var list: Array[BeatmapInfo] = g["infos"]
@@ -113,7 +151,9 @@ static func group_by_set(infos: Array[BeatmapInfo]) -> Array[Dictionary]:
 			var nb: float = nps_of(b)
 			if not is_equal_approx(na, nb):
 				return na < nb
-			return a.version.to_lower() < b.version.to_lower())
+			var va := a.version.to_lower()
+			var vb := b.version.to_lower()
+			return va < vb if va != vb else a.osu_path < b.osu_path)
 	return groups
 
 

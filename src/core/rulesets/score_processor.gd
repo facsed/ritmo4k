@@ -96,6 +96,9 @@ func build_result(health: HealthProcessor) -> PlayResult:
 	r.mode = beatmap.mode
 	r.mods = settings.mods.duplicate()
 	r.rate = ModSystem.effective_rate(settings)
+	r.chart_od = beatmap.overall_difficulty
+	r.chart_hp = beatmap.hp_drain
+	r.custom_od = settings.od_override >= 0.0
 	r.scoring_mode = settings.scoring_mode
 	r.score = score
 	r.accuracy = accuracy()
@@ -103,13 +106,16 @@ func build_result(health: HealthProcessor) -> PlayResult:
 	r.max_possible_combo = total_judgements
 	r.counts = counts.duplicate()
 	r.hit_events = events.duplicate()
+	for event in r.hit_events:
+		if event.judgement == Judgement.Type.MISS and event.object_index >= 0 and event.object_index < beatmap.hit_objects.size():
+			var note := beatmap.hit_objects[event.object_index]
+			event.set_meta("target_ms", note.end_time_ms if event.is_tail else note.time_ms)
 	r.compute_offset_stats()
 	r.grade = grade()
 	r.final_hp = health.hp if health != null else 1.0
 	r.passed = health.passed() if health != null else true
 	r.practice = settings.practice
 	r.autoplay = settings.has_mod(ModId.Id.AUTOPLAY)
-	r.timestamp = int(Time.get_unix_time_from_system())
 	return r
 
 

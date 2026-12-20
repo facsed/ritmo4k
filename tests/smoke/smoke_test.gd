@@ -66,6 +66,7 @@ func _ready() -> void:
 	_prepare_fake_result()
 	await _phase_instantiate()
 	await _phase_anchors()
+	await _phase_catalog()
 	await _phase_wizard()
 	await _phase_flow()
 	if saved_cfg.is_empty():
@@ -265,6 +266,7 @@ func _phase_flow() -> void:
 		return
 	# Lista completa, senza filtri rimasti da una sessione precedente.
 	Settings.song_filter_mode = -1
+	await _phase_preview()
 	for info in infos:
 		await _play_one(info)
 	await _phase_skin(infos)
@@ -529,3 +531,156 @@ func _wait_scene(path: String) -> Node:
 			return get_tree().current_scene if get_tree().current_scene == cur else null
 		await get_tree().process_frame
 	return null
+
+
+func _phase_catalog() -> void:
+	print("- libreria, nessun risultato e ripristino")
+	var screen := preload("res://src/ui/screens/song_select.tscn").instantiate() as SongSelectScreen
+	add_child(screen)
+	await get_tree().process_frame
+	var infos := screen._list.visible_infos()
+	if not infos.is_empty():
+		var path := infos.back().osu_path as String
+		screen._list.select_path(path, true)
+		screen._pending_seek = 5000.0
+		screen._search.text = "zzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+		screen._on_search_changed(screen._search.text)
+		if not screen._play_button.disabled:
+			_fail("Gioca attivo durante la ricerca")
+		screen._refresh_list()
+		if screen._current != null or not screen._list.is_empty() or screen._pending_seek >= 0:
+			_fail("selezione o seek rimasti dopo un filtro vuoto")
+		screen._search.text = ""
+		screen._refresh_list()
+		if screen._current == null or screen._current.osu_path != path or screen._play_button.disabled:
+			_fail("selezione non ripristinata")
+		screen._page(1)
+		await get_tree().process_frame
+		if not screen._grid.is_visible_in_tree():
+			_fail("griglia pack non visibile")
+		screen._choose_pack(0)
+		screen._page(2)
+		await get_tree().process_frame
+		if not screen._list.is_visible_in_tree():
+			_fail("lista chart non visibile")
+		screen.handle_back()
+		screen._toggle_preview()
+		if not screen._preview_col.visible or screen._normal.visible:
+			_fail("anteprima non raggiungibile")
+		screen.handle_back()
+		if screen._expanded or not screen._normal.visible:
+			_fail("ritorno dall'anteprima")
+		if infos.size() > 1:
+			screen._seek_chart(0)
+			var pack := screen._pack_key
+			screen._art._settle(1)
+			await get_tree().create_timer(0.25).timeout
+			if screen._current != infos[1] or screen._pack_key != pack:
+				_fail("snap chart o cambio pack indesiderato")
+			screen._choose_pack(1)
+			screen._choose_pack(0)
+			if screen._current != infos[1]:
+				_fail("ripristino chart del pack")
+			screen._choose_chart(infos.size()-1)
+		# Uscita con caricamento appena avviato.
+		screen._loader.request(infos.back())
+	screen.queue_free()
+	await get_tree().process_frame
+
+
+func _preview_loaded(screen: SongSelectScreen) -> bool:
+	for i in MAX_FRAMES_PER_SCREEN:
+		if screen._beatmap != null and (screen._clock.is_playing() or screen._clock.is_paused()):
+			return true
+		await get_tree().process_frame
+	_fail("timeout caricamento della preview")
+	return false
+
+
+func _phase_preview() -> void:
+	print("- anteprima, seek, pausa, A–B, rate e ritorno da Skin")
+	Router.goto(Router.SONG_SELECT, false)
+	var screen := await _wait_scene(Router.SONG_SELECT) as SongSelectScreen
+	if screen == null:
+		_fail("apertura libreria per anteprima")
+		return
+	var path := "res://songs/prova_120bpm/prova_120bpm_facile.osu"
+	if not screen._list.select_path(path, true):
+		_fail("mappa prova_120bpm assente")
+		return
+	if not await _preview_loaded(screen):
+		return
+	screen._toggle_pause()
+	var frozen := screen._clock.time_ms()
+	screen._toggle_preview()
+	await get_tree().process_frame
+	if not screen._clock.is_paused() or not is_equal_approx(screen._clock.time_ms(), frozen):
+		_fail("apertura anteprima ha spostato il clock in pausa")
+	screen._on_scrub_ended(5000.0)
+	screen._update_preview_time()
+	if absf(screen._clock.time_ms() - 5000.0) > 0.1 or not screen._clock.is_paused():
+		_fail("seek con clock in pausa")
+	if not is_equal_approx(screen._preview._last_t, screen._clock.visual_time_at(5000.0)):
+		_fail("tempo visivo dell'anteprima")
+	var other := "res://songs/prova_120bpm/prova_120bpm_normale.osu"
+	if not screen._list.select_path(other,true) or not await _preview_loaded(screen):
+		_fail("cambio difficoltà")
+		return
+	if not screen._clock.is_paused() or absf(screen._clock.time_ms() - 5000.0) > 0.1:
+		_fail("audio comune riavviato")
+	screen._practice_button.button_pressed = true
+	var graph := screen._graph
+	for down in [true,false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = MOUSE_BUTTON_LEFT
+		event.pressed = down
+		event.position = Vector2(graph.size.x * (0.65 if down else 0.25), 45)
+		graph._gui_input(event)
+	var a := screen._loop_a
+	var b := screen._loop_b
+	if b - a < 1000 or absf(screen._clock.time_ms() - a) > 0.1:
+		_fail("selezione A–B inversa")
+	screen._set_rate(1.25)
+	if screen._loop_a != a or screen._loop_b != b or not is_equal_approx(screen._clock.get_rate(),1.25):
+		_fail("rate e intervallo in millisecondi di brano")
+	screen._toggle_pause()
+	screen._on_scrub_ended(b+10)
+	screen._update_preview_time()
+	if absf(screen._clock.time_ms()-a) > 100:
+		_fail("riavvio del loop alla posizione A")
+	screen._toggle_pause()
+	var before := screen._clock.time_ms()
+	screen._on_skin()
+	if await _wait_scene(Router.SETTINGS) == null:
+		_fail("apertura Skin")
+		return
+	Router.back()
+	screen = await _wait_scene(Router.SONG_SELECT) as SongSelectScreen
+	if screen == null or not await _preview_loaded(screen):
+		_fail("ritorno alla libreria")
+		return
+	if not screen._expanded or screen._current.osu_path != other or not screen._practice or screen._loop_a != a or screen._loop_b != b:
+		_fail("selezione, intervallo o vista persi tornando da Skin")
+	if not screen._clock.is_paused() or absf(screen._clock.time_ms()-before) > 0.1 or not is_equal_approx(screen._clock.get_rate(),1.25):
+		_fail("trasporto perso tornando da Skin")
+	screen._open_records()
+	screen.handle_back()
+	if not screen._expanded or screen._records.is_open:
+		_fail("Back sui record ha chiuso anche la preview")
+	screen._toggle_preview()
+	if not screen._clock.is_paused() or absf(screen._clock.time_ms()-before) > 0.1:
+		_fail("chiusura anteprima ha spostato il clock")
+	screen._practice_button.button_pressed = false
+	screen._set_rate(1.0)
+	screen._list.select_path("res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu",true)
+	if await _preview_loaded(screen):
+		screen._toggle_preview()
+		if not screen._preview.is_taiko or not screen._preview.playfield is TaikoPlayfield:
+			_fail("renderer Tamburo in anteprima")
+		screen.handle_back()
+	# _wait_scene deve osservare un vero cambio scena prima della prossima partita.
+	screen.handle_back()
+	if await _wait_scene(Router.HUB) == null:
+		_fail("ritorno alla Home dopo anteprima")
+	else:
+		print("  OK      percorso preview → Skin → preview → Home completato")

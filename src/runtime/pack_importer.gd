@@ -21,18 +21,20 @@ const SONGS_ROOT := "user://songs"
 ## {"ok": bool, "error": String, "packs": PackedStringArray, "songs": PackedStringArray (cartelle create),
 ##  "files": int, "warnings": PackedStringArray}.
 ## progress(done: int, total: int) è facoltativa e viene chiamata sul thread che esegue l'import.
-static func import_path(source: String, songs_root: String = SONGS_ROOT, progress: Callable = Callable()) -> Dictionary:
+static func import_path(source: String, songs_root: String = SONGS_ROOT, progress: Callable = Callable(), report: Callable = Callable(), validate_in_library := false) -> Dictionary:
 	var result: Dictionary = _empty_result()
+	if validate_in_library:
+		result["validate_in_library"] = true
 	var ext: String = source.get_extension().to_lower()
 	if DirAccess.dir_exists_absolute(source):
-		return _import_folder(source, songs_root, progress, result)
+		return _import_folder(source, songs_root, progress, result, report)
 	if ext == "rar" or ext == "7z":
 		result["error"] = UNSUPPORTED_ARCHIVE_MESSAGE
 		return result
 	if ext != "zip":
 		result["error"] = "Formato non riconosciuto (serve un .zip o una cartella): " + source.get_file()
 		return result
-	return _import_zip(source, songs_root, progress, result)
+	return _import_zip(source, songs_root, progress, result, report)
 
 
 ## Come import_path ma su un thread: on_done(result: Dictionary) arriva sul thread principale.
@@ -131,7 +133,7 @@ static func _empty_result() -> Dictionary:
 			"files": 0, "warnings": PackedStringArray()}
 
 
-static func _import_zip(zip_path: String, songs_root: String, progress: Callable, result: Dictionary) -> Dictionary:
+static func _import_zip(zip_path: String, songs_root: String, progress: Callable, result: Dictionary, report: Callable) -> Dictionary:
 	var zip := ZIPReader.new()
 	if zip.open(zip_path) != OK:
 		result["error"] = "Impossibile aprire l'archivio: " + zip_path.get_file()
@@ -144,25 +146,48 @@ static func _import_zip(zip_path: String, songs_root: String, progress: Callable
 	var map: Dictionary = plan["map"]
 	var total: int = map.size()
 	var done: int = 0
+	var bytes := 0
 	for entry: String in map:
 		var dest: String = songs_root.path_join(map[entry])
 		DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
+		var buffer := zip.read_file(entry)
+		# Evita di invalidare la cache per un duplicato byte per byte.
+		if buffer.size() > 0 and buffer.size() <= 2097152 and FileAccess.file_exists(dest):
+			var old := FileAccess.open(dest, FileAccess.READ)
+			if old != null and old.get_length() == buffer.size() and old.get_buffer(buffer.size()) == buffer:
+				old.close()
+				done += 1
+				bytes += buffer.size()
+				if report.is_valid():
+					report.call("Già presente", done, total, entry, bytes)
+				if progress.is_valid():
+					progress.call(done, total)
+				continue
+			if old != null:
+				old.close()
 		var f := FileAccess.open(dest, FileAccess.WRITE)
 		if f == null:
 			zip.close()
 			result["error"] = "Impossibile scrivere: " + dest
 			return result
 		# un file alla volta: il buffer si libera all'iterazione successiva
-		f.store_buffer(zip.read_file(entry))
+		if not f.store_buffer(buffer):
+			f.close()
+			zip.close()
+			result["error"] = "Scrittura non riuscita: " + entry
+			return result
 		f.close()
 		done += 1
+		bytes += buffer.size()
+		if report.is_valid():
+			report.call("Estrazione", done, total, entry, bytes)
 		if progress.is_valid():
 			progress.call(done, total)
 	zip.close()
-	return _finish(plan, songs_root, done, result)
+	return _finish(plan, songs_root, done, result, report, bytes)
 
 
-static func _import_folder(folder: String, songs_root: String, progress: Callable, result: Dictionary) -> Dictionary:
+static func _import_folder(folder: String, songs_root: String, progress: Callable, result: Dictionary, report: Callable) -> Dictionary:
 	var entries: PackedStringArray = list_files_recursive(folder)
 	var plan: Dictionary = plan_layout(entries, folder.trim_suffix("/").trim_suffix("\\").get_file())
 	if not plan["ok"]:
@@ -171,6 +196,7 @@ static func _import_folder(folder: String, songs_root: String, progress: Callabl
 	var map: Dictionary = plan["map"]
 	var total: int = map.size()
 	var done: int = 0
+	var bytes := 0
 	for entry: String in map:
 		var dest: String = songs_root.path_join(map[entry])
 		DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
@@ -178,16 +204,23 @@ static func _import_folder(folder: String, songs_root: String, progress: Callabl
 		if f == null:
 			result["error"] = "Impossibile scrivere: " + dest
 			return result
-		f.store_buffer(FileAccess.get_file_as_bytes(folder.path_join(entry)))
+		var buffer := FileAccess.get_file_as_bytes(folder.path_join(entry))
+		if not f.store_buffer(buffer):
+			f.close()
+			result["error"] = "Scrittura non riuscita: " + entry
+			return result
 		f.close()
 		done += 1
+		bytes += buffer.size()
+		if report.is_valid():
+			report.call("Estrazione", done, total, entry, bytes)
 		if progress.is_valid():
 			progress.call(done, total)
-	return _finish(plan, songs_root, done, result)
+	return _finish(plan, songs_root, done, result, report, bytes)
 
 
 ## Chiude l'import: raccoglie gli avvisi leggendo le intestazioni di un chart per canzone.
-static func _finish(plan: Dictionary, songs_root: String, written: int, result: Dictionary) -> Dictionary:
+static func _finish(plan: Dictionary, songs_root: String, written: int, result: Dictionary, report: Callable, bytes: int) -> Dictionary:
 	result["ok"] = true
 	result["files"] = written
 	result["packs"] = plan["packs"]
@@ -196,6 +229,10 @@ static func _finish(plan: Dictionary, songs_root: String, written: int, result: 
 	for s in plan["songs"] as PackedStringArray:
 		var dir: String = songs_root.path_join(s)
 		created.append(dir)
+		if result.has("validate_in_library"):
+			continue
+		if report.is_valid():
+			report.call("Lettura chart", created.size(), plan["songs"].size(), s, bytes)
 		var chart_file: String = _preferred_chart_file(dir)
 		var charts: Array[BeatmapData] = SmParser.parse_file_all(chart_file, true, 0) if chart_file != "" else []
 		if charts.is_empty():

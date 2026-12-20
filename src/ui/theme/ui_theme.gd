@@ -86,6 +86,7 @@ static func _build() -> Theme:
 	_build_inputs(t)
 	_build_sliders_and_scroll(t)
 	_build_popups(t)
+	_build_resonance(t)
 	return t
 
 
@@ -298,3 +299,29 @@ static func _switch_icon(on: bool) -> Texture2D:
 				c = c.lerp(Palette.TEXT_PRIMARY, cover)
 			img.set_pixel(x, y, c)
 	return ImageTexture.create_from_image(img)
+
+static func _build_resonance(t: Theme) -> void:
+	var serif: Font = preload("res://assets/fonts/SourceSerif4.ttf")
+	var sans: Font = preload("res://assets/fonts/Rubik-Variable.ttf")
+	t.set_type_variation("MoonTitle", "Label")
+	t.set_font("font", "MoonTitle", serif)
+	t.set_font_size("font_size", "MoonTitle", 100)
+	t.set_color("font_color", "MoonTitle", Palette.MOONLIGHT)
+	for kind in ["MoonAction", "MoonPlay", "MoonPlayer"]:
+		t.set_type_variation(kind, "Button")
+		var primary: bool = kind == "MoonPlay"
+		var player: bool = kind == "MoonPlayer"
+		t.set_font("font", kind, serif if primary else sans)
+		t.set_font_size("font_size", kind, 34 if primary else 24)
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			var bg := Color(Palette.NIGHT, 0.72) if player else Color.TRANSPARENT
+			if state != "normal":
+				bg = Color(Palette.OCEAN, 0.92) if player else Color(Palette.MIST, 0.16)
+			if state.contains("pressed"):
+				bg = Color(Palette.OCEAN, 0.96)
+			if state == "focus" or primary:
+				bg = Color.TRANSPARENT
+			var border := 3 if state == "focus" else 0
+			t.set_stylebox(state, kind, box(bg, Palette.LAVENDER, border, 4, 0, 0))
+			var key: String = "font_color" if state == "normal" else "font_" + state + "_color"
+			t.set_color(key, kind, Palette.OCEAN if primary else Palette.MOONLIGHT)

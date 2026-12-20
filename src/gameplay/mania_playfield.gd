@@ -118,6 +118,7 @@ var _combo_digit_h: float = 0.0          # altezza (px SD) delle cifre combo del
 # distanza quota -> centro di testa e coda (il corpo va da un centro all'altro)
 var _head_off := PackedFloat32Array([0, 0, 0, 0])
 var _tail_off := PackedFloat32Array([0, 0, 0, 0])
+var _embedded_tip := PackedByteArray([0, 0, 0, 0])
 var _body_style := PackedInt32Array([0, 0, 0, 0])
 var _flip_note := PackedByteArray([0, 0, 0, 0])
 var _flip_head := PackedByteArray([0, 0, 0, 0])
@@ -324,20 +325,31 @@ func _update_geometry(s: SkinConfig) -> void:
 	_stage_w = _col_x[KEYS - 1] + _col_w[KEYS - 1] - _stage_x
 
 
-## Colonne imposte (touch) o, in anteprima, colonne che riempiono il rettangolo. false = nessuna.
+## Colonne imposte dal chiamante o, in anteprima, colonne che riempiono il rettangolo. false = nessuna.
+## Solo dimensioni visive. Le zone di input non determinano mai la geometria.
+func layout_visual(safe: Rect2) -> void:
+	position = safe.position
+	size = safe.size
+	columns_override = []
+	if skin == null or skin.is_builtin() or skin.spec == null:
+		var w := minf(size.x / KEYS, size.y * 0.17) if size.x >= size.y else size.x / KEYS
+		for i in KEYS:
+			columns_override.append(Rect2((size.x - w * KEYS) * 0.5 + i * w, 0, w, size.y))
+	queue_redraw()
+
+
+func stage_bounds() -> Rect2:
+	_update_geometry(_skin())
+	return Rect2(_stage_x, 0, _stage_w, size.y)
+
+
 func _forced_columns() -> bool:
 	if columns_override.size() >= KEYS:
 		for c in KEYS:
 			_col_x[c] = columns_override[c].position.x
 			_col_w[c] = columns_override[c].size.x
 		return true
-	if preview_mode:
-		var w: float = minf(size.x / KEYS, size.y * 0.22)
-		var x0: float = (size.x - w * KEYS) * 0.5
-		for c in KEYS:
-			_col_x[c] = x0 + c * w
-			_col_w[c] = w
-		return true
+
 	return false
 
 
@@ -420,7 +432,19 @@ func _layout_skin(s: SkinConfig) -> void:
 		_head_off[c] = _skin_head_h[c] * 0.5 if _el_head[c] != null else 0.0
 		var tf: SkinFrame = _el_tail[c].first_frame() if _el_tail[c] != null else null
 		_tail_off[c] = _skin_tail_h[c] * 0.5 if tf != null and not tf.empty else 0.0
+		var bf: SkinFrame = _el_body[c].first_frame() if _el_body[c] != null else null
+		_embedded_tip[c] = int(tf != null and tf.empty and bf != null and PlayfieldMath.has_body_cap(bf))
+		if tf != null and not tf.empty and bf != null and PlayfieldMath.has_body_cap(bf):
+			# Sovrapponi l'attacco trasparente del corpo alla coda separata.
+			_tail_off[c] = _skin_tail_h[c]
+		if _embedded_tip[c]:
+			# Il recettore conserva l'altezza nativa anche quando il riquadro
+			# restringe le colonne. Mantieni i centri sulla stessa quota.
+			_head_off[c] *= _L.px_per_unit / _L.px_per_unit_x
+			_tail_off[c] = _head_off[c]
+			_max_tail_h = maxf(_max_tail_h, _tail_off[c])
 		_body_style[c] = _L.body_style(c)
+
 		_flip_note[c] = 1 if _upscroll and m.note_flip_column[c] else 0
 		_flip_head[c] = 1 if _upscroll and m.note_flip_head[c] else 0
 		_flip_body[c] = 1 if _upscroll and m.note_flip_body[c] else 0
@@ -434,6 +458,10 @@ func _layout_skin(s: SkinConfig) -> void:
 		_keyd_flip[c] = 1 if kd.flip_v else 0
 	_el_lighting_n = s.element("lighting_n")
 	_el_lighting_l = s.element("lighting_l")
+	if m.light_disabled("LightingN"):
+		_el_lighting_n = null
+	if m.light_disabled("LightingL"):
+		_el_lighting_l = null
 	_el_stage_light = s.element("stage_light")
 	# passate degli elementi statici
 	_items_rect.resize(0)
@@ -451,11 +479,13 @@ func _layout_skin(s: SkinConfig) -> void:
 			"column_bg", "column_line":
 				_items_rect.append(i)
 			"stage_left", "stage_right", "stage_bottom", "stage_hint", "stage_light":
-				_items_tex.append(i)
+				if it.id != "stage_light" or not m.light_disabled("StageLight"):
+					_items_tex.append(i)
 			"judgement_line":
 				_items_line.append(i)
 			"lighting_n":
-				_lighting_n[it.column] = i
+				if not m.light_disabled("LightingN"):
+					_lighting_n[it.column] = i
 			"lighting_l":
 				_lighting_l[it.column] = i
 			"judgement":
@@ -499,6 +529,11 @@ func _y(p: float) -> float:
 
 # ------------------------------------------------------------------ disegno
 
+func _update_scroll(hp: float) -> void:
+	_window = ScrollMapper.mania_time_on_screen(scroll_speed, hp) * maxf(0.05, rate)
+	_pos_now = _mapper.position_at(time_ms) if _mapper != null else time_ms
+
+
 func _draw() -> void:
 	if size.x < 4.0 or size.y < 4.0:
 		return
@@ -509,8 +544,7 @@ func _draw() -> void:
 	if _geometry_changed(s):
 		_update_geometry(s)
 	var hp: float = s.spec.mania.hit_position if _skinned else s.hit_position
-	_window = ScrollMapper.mania_time_on_screen(scroll_speed, hp) * maxf(0.05, rate)
-	_pos_now = _mapper.position_at(time_ms) if _mapper != null else time_ms
+	_update_scroll(hp)
 	var now_usec: int = Time.get_ticks_usec()
 	var dt_ms: float = clampf((now_usec - _last_usec) / 1000.0, 0.0, 100.0) if _last_usec > 0 else 0.0
 	_last_usec = now_usec
@@ -679,7 +713,7 @@ func _draw_skinned(s: SkinConfig, now_usec: int) -> void:
 			if not _is_down(it2.column):
 				continue
 			if _item_el[idx] == null:
-				# luce procedurale col colore ColourLight# della skin
+				# Solo se la skin non disattiva esplicitamente la luce.
 				_band_from_line(self, it2.column, size.y * 0.42, Color(it2.colour, 0.38))
 				continue
 			var elapsed: float = (now_usec - _press_usec[it2.column]) / 1000.0
@@ -772,6 +806,8 @@ func _draw_skin_note(c: int, y: float, head: bool, tint: Color) -> void:
 		_shapes.add_rect(SdfBatch.Shape.NOTE, nr, Color(_colours[c], tint.a), 0.0)
 		return
 	var top: float = y if _upscroll else y - h
+	if _embedded_tip[c]:
+		top = y + (_head_off[c] if _upscroll else -_head_off[c]) - h * 0.5
 	var flip: bool = (_flip_head[c] if head else _flip_note[c]) == 1
 	_blit(self, e, PlayfieldMath.frame_at(e, time_ms), Rect2(_col_x[c], top, _col_w[c], h), false, flip, tint)
 
@@ -805,12 +841,26 @@ func _draw_skin_body(c: int, y_head: float, y_tail: float, tint: Color, holding_
 	var tex: Texture2D = _pages[f.page]
 	var flip: bool = _flip_body[c] == 1
 	var w: float = _col_w[c]
+	if PlayfieldMath.has_body_cap(f):
+		var src := Rect2(f.region)
+		var pad := float(f.percy.get("tip", 0)) / maxf(1.0, float(f.percy.y_scale)) if _embedded_tip[c] else 0.0
+		var cap := minf(bottom - top, w * maxf(1.0, src.size.y * 0.5 - pad) / src.size.x)
+		var height := bottom - top - cap
+		if height > 0.0:
+			# Campiona all'interno della fascia uniforme, lontano dai bordi dell'atlante.
+			var strip := Rect2(src.position.x, src.position.y + src.size.y * 0.75, src.size.x, minf(src.size.y * 0.125, height * src.size.x / w))
+			draw_texture_rect_region(tex, Rect2(_col_x[c], top if flip else top + cap, w, height), strip, tint)
+		src.position.y += pad
+		src.size.y = cap * src.size.x / w
+		draw_texture_rect_region(tex, Rect2(_col_x[c], bottom - cap if flip else top, w, -cap if flip else cap), src, tint)
+		return
 	if _body_style[c] == ManiaSkinSpec.BodyStyle.STRETCH:
 		var d: Rect2 = PlayfieldMath.content_dest(f, Rect2(_col_x[c], top, w, bottom - top), false, flip)
 		draw_texture_rect_region(tex, PlayfieldMath.flipped(d, false, flip), Rect2(f.region), tint)
 		return
 	var full: Vector2 = PlayfieldMath.full_size(f)
 	var tile_h: float = full.y * w / maxf(0.01, full.x)
+
 	var anchor_top: bool = PlayfieldMath.body_anchor_top(_body_style[c], _upscroll)
 	# solo i pezzi visibili, con la ripetizione sempre ancorata allo stesso estremo
 	var n: int = PlayfieldMath.tile_segments(top, bottom, tile_h, anchor_top, _tiles, 256, -tile_h, size.y + tile_h)

@@ -110,12 +110,12 @@ func _draw_rest(safe: Rect2, m: float, bar: Rect2) -> void:
 	var ring_c := Vector2(right - ring_r, safe.position.y + m + ring_r + 2.0)
 	draw_arc(ring_c, ring_r, 0.0, TAU, 40, Color(Palette.SURFACE_ELEVATED, 0.9), 4.0)
 	if _progress > 0.0:
-		draw_arc(ring_c, ring_r, -PI * 0.5, -PI * 0.5 + TAU * _progress, 40, Palette.ACCENT_MANIA, 4.0)
+		draw_arc(ring_c, ring_r, -PI * 0.5, -PI * 0.5 + TAU * _progress, 40, Palette.LAVENDER, 4.0)
 	var text_right: float = ring_c.x - ring_r - 12.0
 	var fs: int = 34
 	if _mono != null:
-		draw_string(_mono, Vector2(text_right - 400.0, safe.position.y + m + 30.0), _score_text, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, fs, Palette.TEXT_PRIMARY)
-		draw_string(_mono, Vector2(text_right - 400.0, safe.position.y + m + 56.0), _acc_text, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 20, Palette.TEXT_MUTED)
+		draw_string(_mono, Vector2(text_right - 400.0, safe.position.y + m + 30.0), _score_text, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, fs, Palette.MOONLIGHT)
+		draw_string(_mono, Vector2(text_right - 400.0, safe.position.y + m + 56.0), _acc_text, HORIZONTAL_ALIGNMENT_RIGHT, 400.0, 20, Palette.MIST)
 	if _font == null:
 		return
 	if show_combo:

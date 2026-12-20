@@ -47,8 +47,8 @@ func _ready() -> void:
 	theme = UiTheme.get_theme()
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(Palette.SURFACE_ELEVATED, 0.94)
-	sb.border_color = Palette.BORDER
+	sb.bg_color = Color(Palette.NIGHT, 0.94)
+	sb.border_color = Color(Palette.MIST, 0.6)
 	sb.set_border_width_all(Palette.BORDER_WIDTH)
 	sb.set_corner_radius_all(Palette.CORNER_RADIUS)
 	sb.set_content_margin_all(4)
@@ -63,7 +63,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "PRATICA"
 	title.add_theme_font_size_override("font_size", 15)
-	title.add_theme_color_override("font_color", Palette.ACCENT_GOLD)
+	title.add_theme_color_override("font_color", Palette.IVORY)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -78,7 +78,7 @@ func _ready() -> void:
 	_full.add_child(info)
 	_info_a = _info_label(info)
 	_info_b = _info_label(info)
-	_info_rate = _info_label(info, Palette.ACCENT_MANIA)
+	_info_rate = _info_label(info, Palette.LAVENDER)
 
 	for pair in [[["A −1s", "a", -1000.0], ["A +1s", "a", 1000.0]],
 			[["A qui", "a", 0.0], ["B qui", "b", 0.0]],
@@ -114,6 +114,9 @@ func _make_button(text: String, on_press: Callable) -> Button:
 			continue
 		var sb: StyleBox = theme.get_stylebox(state, "Button").duplicate()
 		if sb != null:
+			if sb is StyleBoxFlat:
+				sb.bg_color = Palette.OCEAN if state == "normal" else Color(Palette.LAVENDER, 0.32)
+				sb.border_color = Color(Palette.MIST, 0.55)
 			sb.content_margin_left = 2
 			sb.content_margin_right = 2
 			b.add_theme_stylebox_override(state, sb)

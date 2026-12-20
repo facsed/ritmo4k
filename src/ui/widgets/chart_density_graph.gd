@@ -34,6 +34,13 @@ var _dragging: bool = false
 var _drag_x: float = 0.0
 var _press_x: float = 0.0
 var _hover_x: float = -1.0
+var expanded := false:
+	set(value):
+		expanded = value
+		queue_redraw()
+var _marker := Control.new()
+var _elapsed: Label
+var _second := -1
 var _font: Font
 var _mono: Font
 
@@ -44,12 +51,22 @@ func _ready() -> void:
 	z_index = 5  # il tooltip esce dal rettangolo verso l'alto: deve stare sopra ai vicini
 	_font = UiTheme.default_font()
 	_mono = UiTheme.mono_font()
+	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_marker.draw.connect(_draw_marker)
+	add_child(_marker)
+	_elapsed = Ui.mono("", 17)
+	_elapsed.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_elapsed)
+	_elapsed.hide()
 	mouse_exited.connect(func() -> void:
 		_hover_x = -1.0
 		queue_redraw())
 
 
 func set_density(d: ChartDensityData, taiko: bool) -> void:
+	_dragging = false
+	_hover_x = -1.0
+	_second = -1
 	density = d
 	is_taiko = taiko
 	queue_redraw()
@@ -58,7 +75,26 @@ func set_density(d: ChartDensityData, taiko: bool) -> void:
 func set_playhead(t_ms: float) -> void:
 	if not _dragging:
 		playhead_ms = t_ms
-		queue_redraw()
+		_move_marker()
+
+
+func _move_marker() -> void:
+	_marker.visible = density != null and playhead_ms >= 0.0
+	_elapsed.visible = expanded and _marker.visible
+	if not _marker.visible:
+		return
+	_marker.position.x = time_to_x(playhead_ms)
+	var seconds := floori(DensityGraphMath.real_time(playhead_ms,rate) / 1000.0)
+	if _elapsed.visible and _second != seconds:
+		_second = seconds
+		_elapsed.text = UiFormat.mm_ss(seconds * 1000.0)
+
+
+func _draw_marker() -> void:
+	var r := graph_rect()
+	var y := r.position.y
+	_marker.draw_line(Vector2(0,y),Vector2(0,r.end.y),Palette.IVORY,2)
+	_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,y-6),Vector2(6,y),Vector2(0,y+6),Vector2(-6,y)]),Palette.IVORY)
 
 
 func set_loop(a_ms: float, b_ms: float) -> void:
@@ -80,7 +116,8 @@ func show_tooltip_at(ratio: float) -> void:
 
 ## Rettangolo dell'istogramma (sotto restano i tempi).
 func graph_rect() -> Rect2:
-	return Rect2(0, 2, size.x, maxf(10.0, size.y - LABEL_H - 2))
+	var top := 8 if expanded else 5
+	return Rect2(0, top, size.x, maxf(10.0, size.y - (28 if expanded else LABEL_H) - top))
 
 
 func start_ms() -> float:
@@ -102,6 +139,8 @@ func time_to_x(t: float) -> float:
 # ------------------------------------------------------------------ input
 
 func _gui_input(event: InputEvent) -> void:
+	if density == null or density.bucket_count <= 0:
+		return
 	# Basta il mouse: su telefono il tocco viene emulato come mouse (impostazione predefinita).
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
@@ -114,6 +153,9 @@ func _gui_input(event: InputEvent) -> void:
 				scrubbed.emit(playhead_ms)
 		elif _dragging:
 			_dragging = false
+			_drag_x = clampf(event.position.x, 0.0, size.x)
+			if not range_mode:
+				playhead_ms = x_to_time(_drag_x)
 			_finish_drag()
 		accept_event()
 		queue_redraw()
@@ -147,59 +189,58 @@ func _finish_drag() -> void:
 # ------------------------------------------------------------------ disegno
 
 func _draw() -> void:
+	_move_marker()
+	_marker.queue_redraw()
+	_elapsed.position = Vector2(0,size.y - 26)
 	var r: Rect2 = graph_rect()
-	draw_rect(r, Color(Palette.BG_CANVAS, 0.6))
+	draw_rect(r, Color(Palette.NIGHT, 0.14))
 	if density == null or density.bucket_count <= 0 or density.layers.is_empty():
 		draw_string(_font, Vector2(12, r.get_center().y + 6), "Nessun dato di densità", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEXT_MUTED)
 		return
 	var n: int = density.bucket_count
 	var bw: float = r.size.x / n
 	var peak: float = maxf(0.001, density.peak_nps)
-	var head_x: float = time_to_x(playhead_ms) if playhead_ms >= 0.0 else -1.0
+	draw_line(Vector2(0,r.end.y), r.end, Palette.MIST, 1.0)
 
 	if is_taiko:
-		_draw_taiko(r, n, bw, peak, head_x)
+		_draw_taiko(r, n, bw, peak)
 	else:
-		_draw_mania(r, n, bw, peak, head_x)
+		_draw_mania(r, n, bw, peak)
 
 	_draw_loop(r)
-	# Playhead: linea dell'accento con un piccolo triangolo in cima.
-	if head_x >= 0.0:
-		draw_line(Vector2(head_x, r.position.y), Vector2(head_x, r.end.y), Palette.ACCENT_MANIA, 2.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(head_x - 6, r.position.y), Vector2(head_x + 6, r.position.y),
-				Vector2(head_x, r.position.y + 8)]), Palette.ACCENT_MANIA)
-	# Tempi di inizio e fine (reali, cioè divisi per il rate).
-	var y_lab: float = size.y - 3
-	draw_string(_mono, Vector2(2, y_lab), UiFormat.mm_ss(DensityGraphMath.real_time(start_ms(), rate)), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Palette.TEXT_MUTED)
-	draw_string(_mono, Vector2(size.x - 80, y_lab), UiFormat.mm_ss(DensityGraphMath.real_time(end_ms(), rate)), HORIZONTAL_ALIGNMENT_RIGHT, 78, 13, Palette.TEXT_MUTED)
-	var info: String = "picco %s NPS" % UiFormat.decimal(density.peak_nps * rate, 1)
-	draw_string(_font, Vector2(0, y_lab), info, HORIZONTAL_ALIGNMENT_CENTER, size.x, 13, Palette.TEXT_MUTED)
+	if expanded:
+		draw_string(_mono, Vector2(size.x - 100, size.y - 6), UiFormat.mm_ss(DensityGraphMath.real_time(end_ms(),rate)), HORIZONTAL_ALIGNMENT_RIGHT,100,17,Palette.MOONLIGHT)
+	else:
+		var y_lab := size.y - 3
+		draw_string(_mono, Vector2(2,y_lab),UiFormat.mm_ss(DensityGraphMath.real_time(start_ms(),rate)), HORIZONTAL_ALIGNMENT_LEFT,-1,13,Palette.MIST)
+		draw_string(_mono, Vector2(size.x - 80,y_lab),UiFormat.mm_ss(DensityGraphMath.real_time(end_ms(),rate)), HORIZONTAL_ALIGNMENT_RIGHT,78,13,Palette.MIST)
+		var info := "picco %s NPS" % UiFormat.decimal(density.peak_nps * rate,1)
+		draw_string(_font, Vector2(0,y_lab),info,HORIZONTAL_ALIGNMENT_CENTER,size.x,13,Palette.MIST)
 
 	var tip_x: float = _drag_x if _dragging else _hover_x
 	if tip_x >= 0.0:
 		_draw_tooltip(clampf(tip_x, 0.0, size.x))
 
 
-func _draw_mania(r: Rect2, n: int, bw: float, peak: float, head_x: float) -> void:
+func _draw_mania(r: Rect2, n: int, bw: float, peak: float) -> void:
 	for i in n:
 		var x: float = r.position.x + i * bw
 		var y: float = r.end.y
-		# Prima della playhead colori pieni, dopo leggermente spenti: si vede "dove sei".
-		var alpha: float = 1.0 if head_x < 0.0 or x + bw * 0.5 <= head_x else 0.55
+		var alpha := 0.93
 		for k in density.layers.size():
 			var v: float = density.layers[k][i]
 			if v <= 0.0:
 				continue
 			var h: float = v / peak * (r.size.y - 4)
-			var c: Color = DensityGraphMath.intensity_color(float(k) / 3.0)
+			var c: Color = Palette.LAVENDER.lerp(Color("#947de5"), clampf(float(k) / 3.0, 0, 1))
 			draw_rect(Rect2(x + 0.5, y - h, maxf(1.0, bw - 1.0), h), Color(c, alpha))
 			y -= h
 
 
-func _draw_taiko(r: Rect2, n: int, bw: float, peak: float, head_x: float) -> void:
+func _draw_taiko(r: Rect2, n: int, bw: float, peak: float) -> void:
 	for i in n:
 		var x: float = r.position.x + i * bw
-		var alpha: float = 1.0 if head_x < 0.0 or x + bw * 0.5 <= head_x else 0.55
+		var alpha := 0.93
 		if density.kiai.size() > i and density.kiai[i] > 0.0:
 			# Kiai: colonna dorata tenue + filo dorato in alto.
 			draw_rect(Rect2(x, r.position.y, bw, r.size.y), Color(Palette.ACCENT_GOLD, 0.10))
@@ -237,7 +278,7 @@ func _draw_loop(r: Rect2) -> void:
 func _draw_tooltip(x: float) -> void:
 	var t: float = x_to_time(x)
 	var nps: float = DensityGraphMath.nps_at(density, t, rate, is_taiko)
-	var bpm: float = (float(bpm_at.call(t)) if bpm_at.is_valid() else fallback_bpm) * rate
+	var bpm: float = (float(bpm_at.call(t)) if bpm_at.is_valid() else fallback_bpm)
 	var text: String = "%s  ·  %s NPS  ·  %d BPM" % [UiFormat.mm_ss(DensityGraphMath.real_time(t, rate)),
 			UiFormat.decimal(nps, 1), roundi(bpm)]
 	var fs: int = 15
@@ -245,9 +286,9 @@ func _draw_tooltip(x: float) -> void:
 	var th: float = 32.0
 	var bx: float = clampf(x - tw * 0.5, 0.0, maxf(0.0, size.x - tw))
 	var box := Rect2(bx, -th - 10, tw, th)
-	draw_style_box(UiTheme.box(Palette.SURFACE_ELEVATED, Palette.ACCENT_MANIA, 1, 8), box)
+	draw_style_box(UiTheme.box(Palette.SURFACE_ELEVATED, Palette.IVORY, 1, 8), box)
 	draw_string(_mono, Vector2(box.position.x + 12, box.position.y + 21), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Palette.TEXT_PRIMARY)
 	# Freccina verso il punto toccato.
-	draw_colored_polygon(PackedVector2Array([Vector2(x - 6, box.end.y), Vector2(x + 6, box.end.y), Vector2(x, box.end.y + 7)]), Palette.ACCENT_MANIA)
+	draw_colored_polygon(PackedVector2Array([Vector2(x - 6, box.end.y), Vector2(x + 6, box.end.y), Vector2(x, box.end.y + 7)]), Palette.IVORY)
 	if not _dragging:
 		draw_line(Vector2(x, graph_rect().position.y), Vector2(x, graph_rect().end.y), Color(Palette.TEXT_PRIMARY, 0.35), 1.0)

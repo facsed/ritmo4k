@@ -1,21 +1,18 @@
-## Song Select: layout bipartito (docs/SPEC.md "Song Select Avanzato").
-## Sinistra: ricerca istantanea, chip modalità, ordinamento, anteprima live (renderer del
-## gameplay in sola lettura) e grafico di densità scorribile. Destra: lista brani
-## virtualizzata raggruppata per set e barra azioni (MOD, RATE, SKIN, PRATICA, GIOCA).
-##
-## Prevenzione dei bug storici dell'anteprima:
-## - la mappa completa e l'audio si caricano in un thread (WorkerThreadPool): la UI non si blocca;
-## - ogni selezione incrementa un "token": i caricamenti arrivati tardi per una mappa non più
-##   selezionata finiscono in cache ma NON toccano l'anteprima (niente sfarfallio);
-## - cache LRU di 15 mappe e 15 stream audio: scorrendo la lista la memoria resta limitata;
-## - il seek dell'audio durante il trascinamento è "debounced" (max uno ogni 40 ms).
+## Libreria Resonance con selezione per percorso e trasporto condiviso.
 class_name SongSelectScreen
 extends UiScreen
 
-## Percorso .osu da selezionare all'apertura (scorciatoia "Continua" dell'hub).
-static var preselect_path: String = ""
+var _requested_path := ""
+var _filter_mode := SongListLogic.FILTER_ALL
+var _published_filters: Dictionary = {}
+var _menu_track: BeatmapInfo
+var _menu_position := -1.0
+var _resume: Dictionary = {}
 
-const CACHE_SIZE := 15
+const Catalog := preload("res://src/ui/logic/song_catalog.gd")
+const Latest := preload("res://src/ui/logic/latest_job.gd")
+const Loader := preload("res://src/ui/logic/preview_loader.gd")
+const SEARCH_DELAY_USEC := 120_000
 const SEEK_DEBOUNCE_USEC := 40_000
 ## Attesa prima di caricare l'anteprima: scorrendo veloce con le frecce non parte un
 ## caricamento per ogni mappa attraversata.
@@ -23,55 +20,17 @@ const LOAD_DELAY_USEC := 90_000
 const VISUAL_MODS: Array[int] = [ModId.Id.HIDDEN, ModId.Id.FADE_IN, ModId.Id.FLASHLIGHT, ModId.Id.CONSTANT_SPEED]
 
 
-## Un caricamento in background (mappa e/o audio). Il thread scrive solo qui dentro.
-## L'audio importato da Godot (res://) passa invece da `ResourceLoader.load_threaded_request`,
-## il canale asincrono ufficiale: chiamare `load()` da un thread del pool lascia risorse
-## appese all'uscita. I file esterni (user://, mappe importate) si leggono nel thread.
-class LoadJob extends RefCounted:
-	var osu_path: String = ""
-	var audio_path: String = ""
-	var need_map: bool = false
-	var need_audio: bool = false      ## audio esterno letto nel thread
-	var res_request: bool = false     ## audio res:// chiesto al ResourceLoader
-	var task_id: int = -1
-	var beatmap: BeatmapData = null
-	var stream: AudioStream = null
-
-	func run() -> void:
-		if need_map:
-			beatmap = OsuParser.parse_file(osu_path)
-		if need_audio and audio_path != "":
-			stream = AudioLoader.load_audio(audio_path)
-
-	## True quando sia il thread sia l'eventuale richiesta al ResourceLoader hanno finito.
-	func is_done() -> bool:
-		if task_id >= 0 and not WorkerThreadPool.is_task_completed(task_id):
-			return false
-		if res_request and ResourceLoader.load_threaded_get_status(audio_path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
-			return false
-		return true
-
-	## Raccoglie i risultati (blocca se non ha finito: usato anche all'uscita dalla schermata).
-	func collect() -> void:
-		if task_id >= 0:
-			WorkerThreadPool.wait_for_task_completion(task_id)
-			task_id = -1
-		if res_request:
-			stream = ResourceLoader.load_threaded_get(audio_path) as AudioStream
-			res_request = false
-			need_audio = true
-
-
 # --- stato ---
+var _catalog: Catalog
+var _queries := Latest.new()
+var _loader := Loader.new()
+var _search_due := 0
+var _initial := true
+var _restore_path := ""
 var _current: BeatmapInfo = null
 var _beatmap: BeatmapData = null           ## mappa completa dell'anteprima (null finché carica)
 var _loaded_audio_path: String = ""        ## audio attualmente nel SongClock
-var _token: int = 0
-var _applied_token: int = -1               ## ultima selezione per cui l'anteprima è stata applicata
 var _load_due_usec: int = 0
-var _jobs: Array[LoadJob] = []
-var _map_cache := LruCache.new(CACHE_SIZE)     ## osu_path -> BeatmapData
-var _audio_cache := LruCache.new(CACHE_SIZE)   ## audio_path -> AudioStream (o null se mancante)
 var _mods: Array[int] = []
 var _custom_rate: float = 1.0
 var _practice: bool = false
@@ -80,34 +39,54 @@ var _loop_b: float = -1.0
 var _pending_seek: float = -1.0
 var _last_seek_usec: int = 0
 var _skin: SkinConfig = null
-var _best_cache: Dictionary = {}             ## osu_path -> Array[PlayResult]
+var _history: ResultsScreen
 
 # --- nodi ---
 var _clock: SongClock
 var _search: LineEdit
-var _mode_chips: UiChoiceChips
+var _seeking := false
+var _ignore_drag := false
+var _candidate_slot := -1
+var _details: VBoxContainer
+var _candidate_panel: VBoxContainer
+var _candidate_name: Label
+var _candidate_artist: Label
+var _candidate_version: Label
+var _candidate_stats: Label
+var _candidate_index: Label
 var _sort: OptionButton
 var _list: SongListView
 var _status_label: Label
 var _preview: ChartPreviewWidget
 var _preview_frame: PanelContainer
-var _taiko_slot: Control
-var _mania_slot: Control
+var _records: UiDrawer
+var _pack_line: Control
+var _preview_head: HBoxContainer
+var _close_preview: Button
+var _preview_actions: HBoxContainer
+var _pause_button: Button
+var _preview_bound: BeatmapData
+var _resume_paused := false
+var _mapper: Label
+var _values: Array[Label] = []
+var _difficulty_editor: UiDrawer
+var _edit_buttons: Array[Button] = []
+var _edit_labels: Array[Label] = []
+var _window_hint: Label
 var _graph: ChartDensityGraph
 var _graph_caption: Label
 var _title: Label
 var _subtitle: Label
-var _badges: HBoxContainer
 var _stats: GridContainer
 var _best_box: VBoxContainer
 var _mods_button: Button
 var _rate_label: Button
 var _practice_button: Button
+var _skin_button: Button
 var _play_button: Button
 var _drawer: UiDrawer
 var _drawer_multiplier: Label
 ## true dopo GIOCA: uscendo non si passa la canzone all'hub.
-var _leaving_to_play: bool = false
 
 
 func _build() -> void:
@@ -119,202 +98,687 @@ func _build() -> void:
 	add_child(_clock)
 	_clock.finished.connect(_restart_preview)
 
-	var columns := Ui.hbox(int(UiTheme.GAP) + 4)
-	Ui.expand(columns, true, true)
-	body.add_child(columns)
-	var left := Ui.vbox(10)
-	Ui.expand(left, true, true, 0.8)
-	columns.add_child(left)
-	var right := Ui.vbox(10)
-	Ui.expand(right, true, true, 1.0)
-	columns.add_child(right)
-
-	_build_left(left)
-	_build_right(right)
+	_filter_mode = Settings.song_filter_mode
+	_build_browser()
 	_build_drawer()
+	_build_difficulty()
+	_requested_path = Game.library_request
+	Game.library_request = ""
+	if user_args().has("mappa"):
+		_requested_path = String(user_args()["mappa"])
+	_restore_skin_view()
 
 	# Segnali dell'autoload collegati a METODI (non lambda): quando la schermata viene
 	# liberata Godot li scollega da solo, niente chiamate su nodi morti.
-	Library.library_changed.connect(_refresh_list)
+	Library.library_changed.connect(_reindex)
 	Library.scan_started.connect(_on_scan_started)
 	Library.scan_progress.connect(_on_scan_progress)
-	Library.scan_finished.connect(_on_scan_finished)
-	_refresh_list()
+
 	# Cache verificata una volta per sessione (anche quando la lista dalla cache non è vuota).
 	Library.verify_once()
-	# Prove e foto: `-- --mappa=res://songs/.../x.osu` apre la schermata su quella mappa.
-	if user_args().has("mappa"):
-		preselect_path = String(user_args()["mappa"])
-	_select_initial()
+	_reindex()
 	_update_rate_ui()
 	_update_mods_ui()
 
 
 # ------------------------------------------------------------------ costruzione
 
-func _build_left(left: VBoxContainer) -> void:
-	# Riga 1: indietro + ricerca istantanea.
-	var top := Ui.hbox(10)
-	left.add_child(top)
-	var back := Ui.button("‹", func() -> void: handle_back(), "GhostButton")
-	back.custom_minimum_size = Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)
-	back.add_theme_font_size_override("font_size", 30)
-	back.tooltip_text = "Indietro"
-	top.add_child(back)
-	_search = LineEdit.new()
-	_search.placeholder_text = "Cerca titolo, artista, mapper, tag…"
-	_search.clear_button_enabled = true
-	_search.custom_minimum_size.y = UiTheme.BUTTON_HEIGHT
-	Ui.expand(_search)
-	_search.text_changed.connect(func(_t: String) -> void: _refresh_list())
-	top.add_child(_search)
+const Style := preload("res://src/ui/widgets/library_controls.gd")
+const Strip := preload("res://src/ui/widgets/library_strip.gd")
+var _all: Catalog.Layout
+var _view: Catalog.Layout
+var _pack_key := ""
+var _remember: Dictionary = {}
+var _pack_strip: Strip
+var _art: Strip
+var _pack_counter: Button
+var _chart_counter: Button
+var _seek: HSlider
+var _normal: VBoxContainer
+var _preview_col: VBoxContainer
+var _main: HBoxContainer
+var _grid_scroll: ScrollContainer
+var _grid: Style.PackGrid
+var _pack_row: HBoxContainer
+var _page_head: HBoxContainer
+var _page_title: Label
+var _song_nav: HBoxContainer
+var _name: Label
+var _artist: Label
+var _difficulty: OptionButton
+var _band: OptionButton
+var _numbers: Label
+var _toggle: Button
+const CoverJob := preload("res://src/ui/logic/cover_job.gd")
+var _icons := Latest.new()
+var _icon_cache := LruCache.new(64)
+var _icon_rows: Dictionary = {}
+var _icon_paths: Array[String] = []
+var _variants: Array[BeatmapInfo] = []
+var _tabs: Array[Button] = []
+var _expanded := false
 
-	# Riga 2: chip modalità + ordinamento.
-	var filters := Ui.hbox(10)
-	left.add_child(filters)
-	var mode_index: int = 0
-	if Settings.song_filter_mode == BeatmapData.Mode.MANIA:
-		mode_index = 1
-	elif Settings.song_filter_mode == BeatmapData.Mode.TAIKO:
-		mode_index = 2
-	_mode_chips = UiChoiceChips.new(["Tutte", "4K", "Tamburo"], mode_index)
-	_mode_chips.selected.connect(_on_mode_filter)
-	filters.add_child(_mode_chips)
-	filters.add_child(Ui.spacer())
-	_sort = OptionButton.new()
-	_sort.custom_minimum_size = Vector2(150, UiTheme.TOUCH_MIN)
-	for i in SongListLogic.SORT_LABELS.size():
-		_sort.add_item(SongListLogic.SORT_LABELS[i], i)
+
+func _add_backdrop() -> void:
+	var sea := TextureRect.new()
+	sea.texture = preload("res://assets/resonance/sea.png")
+	sea.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sea.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	sea.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sea.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(sea)
+
+
+func _build_browser() -> void:
+	body.add_theme_constant_override("separation", 6)
+	var top := Ui.hbox(10)
+	body.add_child(top)
+	var back := Style.button("‹  Libreria", handle_back, 160, 30)
+	back.add_theme_font_override("font", Style.SERIF)
+	top.add_child(back)
+	for i in 3:
+		var tab := Style.button(["Tutte", "4K", "Tamburo"][i], _on_mode_filter.bind(i), [92, 82, 130][i], 22)
+		top.add_child(tab)
+		_tabs.append(tab)
+	_mark_tab([SongListLogic.FILTER_ALL, BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO].find(_filter_mode))
+	top.add_child(Ui.spacer())
+	_search = LineEdit.new()
+	_search.placeholder_text = "Cerca"
+	_search.right_icon = Style.icon("search")
+	_search.clear_button_enabled = true
+	_search.custom_minimum_size = Vector2(188, 56)
+	_search.expand_to_text_length = false
+	_search.add_theme_stylebox_override("normal", UiTheme.box(Color(Palette.NIGHT,0.2),Palette.MIST,0,0,12,4))
+	_search.text_changed.connect(_on_search_changed)
+	top.add_child(_search)
+	_sort = Style.option(SongListLogic.SORT_LABELS, 128)
 	_sort.select(maxi(0, SongListLogic.SORT_KEYS.find(Settings.song_sort)))
+	_sort.tooltip_text = "Ordina per"
 	_sort.item_selected.connect(func(i: int) -> void:
 		Settings.set_value("song_sort", SongListLogic.SORT_KEYS[i])
 		_refresh_list())
-	_sort.tooltip_text = "Ordina per"
-	filters.add_child(_sort)
-
-	# Scheda dettagli: anteprima live + informazioni.
-	var detail := Ui.card("CardPanel")
-	Ui.expand(detail, true, true)
-	left.add_child(detail)
-	var detail_col := Ui.vbox(10)
-	detail.add_child(detail_col)
-	_taiko_slot = Ui.vbox(0)
-	_taiko_slot.custom_minimum_size.y = 130
-	_taiko_slot.visible = false
-	detail_col.add_child(_taiko_slot)
-	var detail_row := Ui.hbox(14)
-	Ui.expand(detail_row, true, true)
-	detail_col.add_child(detail_row)
-	_mania_slot = Ui.vbox(0)
-	_mania_slot.custom_minimum_size.x = 150
-	detail_row.add_child(_mania_slot)
-
-	_preview_frame = PanelContainer.new()
-	_preview_frame.add_theme_stylebox_override("panel", UiTheme.box(Palette.BG_CANVAS, Palette.BORDER, 1, 10, 2, 2))
-	Ui.expand(_preview_frame, true, true)
-	_preview_frame.gui_input.connect(_on_preview_input)
-	_preview_frame.tooltip_text = "Tocca per mettere in pausa / riprendere l'anteprima"
-	_preview = ChartPreviewWidget.new()
-	_preview_frame.add_child(_preview)
-	_mania_slot.add_child(_preview_frame)
-
-	# Le informazioni stanno in uno scroll verticale e i valori delle statistiche si accorciano
-	# con "…": così la loro lunghezza (es. BPM "120–180 (150)") non allarga più la colonna
-	# sinistra spingendo la barra azioni fuori dallo schermo, e la scheda non "salta" tra una
-	# mappa e l'altra.
-	var info_scroll := ScrollContainer.new()
-	info_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	Ui.expand(info_scroll, true, true)
-	detail_row.add_child(info_scroll)
-	var info_col := Ui.vbox(6)
-	Ui.expand(info_col, true, true)
-	info_scroll.add_child(info_col)
-	info_scroll.resized.connect(func() -> void:
-		_stats.columns = stats_columns_for(info_scroll.size.x))
-	_title = Ui.label("—", "HeaderLabel")
-	_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_title.clip_text = true
-	info_col.add_child(_title)
-	_subtitle = Ui.label("", "MutedLabel")
-	_subtitle.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_subtitle.clip_text = true
-	info_col.add_child(_subtitle)
-	_badges = Ui.hbox(6)
-	info_col.add_child(_badges)
+	top.add_child(_sort)
+	_band = Style.option(["Difficoltà", "< 5 NPS", "5 – <10 NPS", "≥ 10 NPS"], 174)
+	_band.tooltip_text = "Filtra per NPS a velocità originale"
+	_band.item_selected.connect(func(_i: int) -> void: _refresh_list())
+	top.add_child(_band)
+	body.add_child(Style.rule())
+	_pack_row = Ui.hbox(14)
+	body.add_child(_pack_row)
+	_pack_counter = Style.button("Pack", _page.bind(1), 252, 24, true)
+	_pack_counter.tooltip_text = "Griglia pack"
+	_pack_row.add_child(_pack_counter)
+	_pack_strip = Strip.new()
+	_pack_strip.chosen.connect(_choose_pack)
+	_pack_strip.opened.connect(_page.bind(1))
+	_pack_row.add_child(Ui.expand(_pack_strip))
+	_pack_line = Style.rule()
+	body.add_child(_pack_line)
+	_page_head = Ui.hbox(10)
+	body.add_child(_page_head)
+	_page_title = Style.label(28, true)
+	_page_head.add_child(Ui.expand(_page_title))
+	_song_nav = Ui.hbox(8)
+	_page_head.add_child(_song_nav)
+	for step in [-1, 1]:
+		var arrow := Style.button("‹" if step < 0 else "›", _step_song.bind(step), 64, 30, true)
+		arrow.tooltip_text = "Brano precedente" if step < 0 else "Brano successivo"
+		_song_nav.add_child(arrow)
+	_page_head.add_child(Style.button("×  Chiudi", _page.bind(0), 150, 22, true))
+	_grid_scroll = ScrollContainer.new()
+	_grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_grid_scroll.scroll_deadzone = 8
+	body.add_child(Ui.expand(_grid_scroll,true,true))
+	_grid = Style.PackGrid.new()
+	_grid_scroll.add_child(_grid)
+	_grid.chosen.connect(_choose_pack)
+	_list = SongListView.new()
+	_list.item_selected.connect(_on_item_selected)
+	_list.item_activated.connect(func(_i: BeatmapInfo) -> void: _on_play())
+	body.add_child(Ui.expand(_list,true,true))
+	_main = Ui.hbox(34)
+	body.add_child(Ui.expand(_main,true,true))
+	_normal = Ui.vbox(6)
+	_main.add_child(Ui.expand(_normal,true,true,1.15))
+	_art = Strip.new()
+	_list.thumbnails = _art
+	_art.thumbnail_ready.connect(_list.queue_redraw)
+	_art.artwork = true
+	_art.chosen.connect(_choose_chart)
+	_art.browsing.connect(_show_candidate.bind(false))
+	_art.opened.connect(_toggle_preview)
+	_normal.add_child(Ui.expand(_art,true,true))
+	var slider_row := Ui.hbox(24)
+	_normal.add_child(slider_row)
+	_chart_counter = Style.button("Chart", _page.bind(2), 244, 22, true)
+	_chart_counter.tooltip_text = "Lista chart"
+	slider_row.add_child(_chart_counter)
+	_seek = HSlider.new()
+	_seek.step = 1
+	for state in ["grabber","grabber_highlight","grabber_disabled"]:
+		_seek.add_theme_icon_override(state,Style.icon("diamond"))
+	_seek.custom_minimum_size = Vector2(120,56)
+	_seek.value_changed.connect(_seek_chart)
+	_seek.drag_started.connect(_begin_seek)
+	_seek.drag_ended.connect(_end_seek)
+	get_window().focus_exited.connect(_cancel_browse)
+	_seek.add_theme_stylebox_override("slider",UiTheme.box(Color(Palette.MIST,0.75),Palette.MIST,0,3,0,3))
+	for state in ["grabber_area", "grabber_area_highlight"]:
+		_seek.add_theme_stylebox_override(state,UiTheme.box(Palette.LAVENDER,Palette.LAVENDER,0,3,0,3))
+	slider_row.add_child(Ui.expand(_seek))
+	_preview_col = Ui.vbox(6)
+	_main.add_child(Ui.expand(_preview_col,true,true,1.15))
+	_build_preview(_preview_col)
+	_build_candidate_panel()
+	var right := Ui.vbox(4)
+	_details = right
+	_main.add_child(Ui.expand(right,true,true))
+	right.add_child(Ui.spacer(true))
+	_preview_head = Ui.hbox(14)
+	right.add_child(_preview_head)
+	_title = Style.label(51,true)
+	_preview_head.add_child(Ui.expand(_title,true,false,1.3))
+	_subtitle = Style.label(24)
+	_subtitle.add_theme_color_override("font_color", Palette.MIST)
+	_subtitle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_preview_head.add_child(Ui.expand(_subtitle))
+	_close_preview = Style.button("×  Chiudi", _toggle_preview, 148, 23, true)
+	_close_preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_preview_head.add_child(_close_preview)
+	_name = Style.label(56,true)
+	right.add_child(_name)
+	_artist = Style.label(22)
+	right.add_child(_artist)
+	_difficulty = Style.option([], 120)
+	var popup := _difficulty.get_popup()
+	popup.about_to_popup.connect(_prepare_icons)
+	popup.popup_hide.connect(_clear_icons)
+	popup.id_focused.connect(_focus_icon)
+	_difficulty.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_difficulty.add_theme_font_size_override("font_size", 39)
+	_difficulty.add_theme_color_override("font_color", Palette.LAVENDER)
+	_difficulty.item_selected.connect(func(i: int) -> void:
+		if i == _variants.size() and _current != null and SongListLogic.is_etterna(_current):
+			_difficulty.select(_variants.find(_current))
+			_page(2)
+			return
+		if i >= 0 and i < _variants.size():
+			_list.select_path(_variants[i].osu_path, true, false))
+	right.add_child(_difficulty)
+	_mapper = Style.label(21)
+	_mapper.add_theme_color_override("font_color",Palette.MIST)
+	right.add_child(_mapper)
 	_stats = GridContainer.new()
-	_stats.columns = 2
-	_stats.add_theme_constant_override("h_separation", 18)
-	_stats.add_theme_constant_override("v_separation", 4)
-	info_col.add_child(_stats)
-	info_col.add_child(Ui.label("Migliori punteggi", "SmallLabel"))
-	_best_box = Ui.vbox(2)
-	info_col.add_child(_best_box)
-
-	# Grafico di densità scorribile.
-	var graph_card := Ui.card("CardPanel")
-	graph_card.custom_minimum_size.y = 150
-	left.add_child(graph_card)
-	var gcol := Ui.vbox(4)
-	graph_card.add_child(gcol)
-	_graph_caption = Ui.label("Trascina sul grafico per scorrere la mappa", "SmallLabel")
-	gcol.add_child(_graph_caption)
+	_stats.columns = 4
+	_stats.add_theme_constant_override("h_separation", 12)
+	_stats.add_theme_constant_override("v_separation", 10)
+	right.add_child(_stats)
+	for i in 8:
+		if i == 2 or i == 3:
+			var edit := Style.button("", _difficulty_open.bind(i - 2), 96, 20, true)
+			edit.custom_minimum_size.y = 46
+			_stats.add_child(Ui.expand(edit, true, false))
+			_edit_buttons.append(edit)
+			_values.append(null)
+			continue
+		var value := Style.label(23)
+		value.mouse_filter = Control.MOUSE_FILTER_PASS
+		_stats.add_child(Ui.expand(value, true, false, 1.4 if i % 4 == 0 else 1.0))
+		_values.append(value)
+	_numbers = Style.label(24)
+	right.add_child(_numbers)
 	_graph = ChartDensityGraph.new()
-	Ui.expand(_graph, true, true)
 	_graph.scrubbed.connect(_on_scrubbed)
 	_graph.scrub_ended.connect(_on_scrub_ended)
 	_graph.range_selected.connect(_on_range_selected)
-	gcol.add_child(_graph)
-
-
-func _build_right(right: VBoxContainer) -> void:
-	var head := Ui.hbox(10)
-	right.add_child(head)
-	head.add_child(Ui.label("Brani", "HeaderLabel"))
-	_status_label = Ui.label("", "SmallLabel")
-	_status_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	Ui.expand(_status_label)
+	right.add_child(_graph)
+	_graph.custom_minimum_size.y = 106
+	_graph_caption = Style.label(16)
+	_graph_caption.visible = false
+	right.add_child(_graph_caption)
+	_toggle = Style.button("Anteprima chart", _toggle_preview, 180, 30, true)
+	_toggle.custom_minimum_size.y = 68
+	right.add_child(_toggle)
+	_preview_actions = Ui.hbox(14)
+	right.add_child(_preview_actions)
+	_pause_button = Style.button("Pausa", _toggle_pause, 130, 21, true)
+	_preview_actions.add_child(_pause_button)
+	_preview_actions.add_child(Ui.spacer())
+	_preview_actions.add_child(Style.button("Record locali", _open_records, 174, 21, true))
+	_status_label = Style.label(15)
 	_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	head.add_child(_status_label)
+	_status_label.add_theme_color_override("font_color", Palette.MIST)
+	right.add_child(_status_label)
+	right.add_child(Ui.spacer(true))
+	body.add_child(Style.rule())
+	_build_bar()
+	_page(0)
 
-	_list = SongListView.new()
-	Ui.expand(_list, true, true)
-	_list.item_selected.connect(_on_item_selected)
-	_list.item_activated.connect(func(_i: BeatmapInfo) -> void: _on_play())
-	right.add_child(_list)
 
-	# Barra azioni: tutti pulsanti alti 64 px, comodi per i pollici.
-	var bar := Ui.hbox(6)
-	right.add_child(bar)
-	_mods_button = Ui.button("MOD", func() -> void: _open_mods(), "", 64)
-	_mods_button.custom_minimum_size.x = 100
-	bar.add_child(_mods_button)
-	var minus := Ui.button("−", func() -> void: _change_rate(-1), "", 64)
-	minus.custom_minimum_size.x = 48
-	minus.tooltip_text = "Rate −0,05"
-	bar.add_child(minus)
-	_rate_label = Ui.button("1,00×", func() -> void: _set_rate(1.0), "GhostButton", 64)
-	_rate_label.custom_minimum_size.x = 78
-	_rate_label.tooltip_text = "Rate della canzone (tocca per tornare a 1,00×)"
-	_rate_label.add_theme_font_override("font", UiTheme.mono_font())
+func _build_candidate_panel() -> void:
+	_candidate_panel = Ui.vbox(8)
+	_candidate_panel.alignment = BoxContainer.ALIGNMENT_CENTER
+	_candidate_panel.hide()
+	_main.add_child(Ui.expand(_candidate_panel, true, true))
+	_candidate_index = Style.label(19)
+	_candidate_name = Style.label(52, true)
+	_candidate_artist = Style.label(22)
+	_candidate_version = Style.label(37, true)
+	_candidate_stats = Style.label(21)
+	_candidate_index.add_theme_color_override("font_color", Palette.MIST)
+	_candidate_version.add_theme_color_override("font_color", Palette.LAVENDER)
+	for control in [_candidate_index, Style.rule(), _candidate_name, _candidate_artist, _candidate_version, _candidate_stats]:
+		_candidate_panel.add_child(control)
+
+
+func _mark_tab(active: int) -> void:
+	for i in _tabs.size():
+		var box := UiTheme.box(Color.TRANSPARENT, Palette.MOONLIGHT, 0, 0, 0, 0)
+		box.border_width_bottom = 3 if i == active else 0
+		_tabs[i].add_theme_stylebox_override("normal",box)
+		_tabs[i].add_theme_color_override("font_color", Palette.MOONLIGHT if i == active else Palette.MIST)
+
+
+func _build_bar() -> void:
+	var bar := Ui.hbox(12)
+	body.add_child(bar)
+	_mods_button = Style.button("Mod", _open_mods, 146)
+	bar.add_child(Ui.expand(_mods_button))
+	bar.add_child(Style.button("−", _change_rate.bind(-1), 56, 27, true))
+	_rate_label = Style.button("1,00×", _set_rate.bind(1.0), 104)
+	_rate_label.tooltip_text = "Ripristina 1,00×"
 	bar.add_child(_rate_label)
-	var plus := Ui.button("+", func() -> void: _change_rate(1), "", 64)
-	plus.custom_minimum_size.x = 48
-	plus.tooltip_text = "Rate +0,05"
-	bar.add_child(plus)
-	var skin := Ui.button("SKIN", _on_skin, "", 64)
-	skin.custom_minimum_size.x = 76
-	bar.add_child(skin)
-	_practice_button = Ui.button("PRATICA", Callable(), "", 64)
+	bar.add_child(Style.button("+", _change_rate.bind(1), 56, 27, true))
+	_skin_button = Style.button("Skin", _on_skin, 115)
+	bar.add_child(Ui.expand(_skin_button))
+	_practice_button = Style.button("Pratica", Callable(), 145)
 	_practice_button.toggle_mode = true
 	_practice_button.toggled.connect(_on_practice_toggled)
-	_practice_button.custom_minimum_size.x = 104
-	_practice_button.tooltip_text = "Modalità pratica: scegli la sezione A–B sul grafico"
-	bar.add_child(_practice_button)
-	_play_button = Ui.button("GIOCA", _on_play, "AccentButton", 64)
-	_play_button.add_theme_font_size_override("font_size", 22)
-	Ui.expand(_play_button)
-	_play_button.custom_minimum_size.x = 96
+	_practice_button.add_theme_color_override("font_pressed_color",Palette.LAVENDER)
+	bar.add_child(Ui.expand(_practice_button))
+	_play_button = Style.Play.new()
+	_play_button.pressed.connect(_on_play)
 	bar.add_child(_play_button)
+
+
+func _build_preview(left: VBoxContainer) -> void:
+	left.alignment = BoxContainer.ALIGNMENT_CENTER
+	_preview_frame = PanelContainer.new()
+	_preview_frame.add_theme_stylebox_override("panel", UiTheme.box(Color(Palette.NIGHT,0.65), Palette.MIST, 2, 12, 4, 4))
+	_preview_frame.gui_input.connect(_on_preview_input)
+	_preview_frame.tooltip_text = "Tocca per mettere in pausa o riprendere"
+	_preview = ChartPreviewWidget.new()
+	_preview_frame.add_child(_preview)
+	left.add_child(Ui.expand(_preview_frame,true,true))
+	_records = UiDrawer.new("Record locali", 540.0)
+	add_child(_records)
+	_best_box = _records.content
+	_records.closed.connect(func() -> void: _close_preview.grab_focus())
+
+
+func _open_records() -> void:
+	if _current != null:
+		_fill_best(_current)
+		_records.open()
+
+
+func _page(page: int) -> void:
+	_cancel_browse()
+	_page_head.visible = page != 0
+	_page_title.text = "Pack" if page == 1 else "Lista chart"
+	_grid_scroll.visible = page == 1
+	_list.visible = page == 2
+	_update_song_header()
+	_main.visible = page == 0
+	_normal.visible = not _expanded
+	_preview_col.visible = _expanded
+	_pack_row.visible = not _expanded and page != 1
+	_pack_line.visible = _pack_row.visible
+	for node in [_preview_head, _mapper, _stats, _preview_actions]:
+		node.visible = _expanded
+	for node in [_name, _artist, _numbers, _toggle]:
+		node.visible = not _expanded
+	_graph.expanded = _expanded
+	_graph.custom_minimum_size.y = 150 if _expanded else 106
+	_graph.size_flags_vertical = Control.SIZE_EXPAND_FILL if _expanded else Control.SIZE_FILL
+	if page == 1:
+		_grid.refresh()
+		_grid.grab_focus()
+	elif page == 2:
+		_list.grab_focus()
+		_focus_chart.call_deferred()
+	elif _toggle.is_inside_tree() and not _search.has_focus() and _toggle.is_visible_in_tree():
+		_toggle.release_focus()
+
+
+func _focus_chart() -> void:
+	if _current != null and _list.visible and _resume.is_empty():
+		_list.select_path(_current.osu_path)
+		_list.center_selected()
+
+
+func _toggle_preview() -> void:
+	if _current == null and not _expanded:
+		return
+	var keyboard := _toggle.has_focus() or _close_preview.has_focus()
+	_expanded = not _expanded
+	_page(0)
+	if _expanded:
+		_bind_preview()
+		_update_preview_time()
+	if keyboard:
+		(_close_preview if _expanded else _toggle).grab_focus()
+
+
+func _bind_preview() -> void:
+	if not _expanded or _current == null:
+		return
+	_preview.set_mode(_current.mode == BeatmapData.Mode.TAIKO)
+	if _preview_bound != _beatmap or _beatmap == null:
+		_preview.set_beatmap(_beatmap, _skin, _visual_mods())
+		_preview_bound = _beatmap
+		if _beatmap == null and (_load_due_usec > 0 or _loader.queue.active != null):
+			_preview.show_status("Caricamento…")
+	_sync_pause()
+
+
+func _choose_pack(i: int) -> void:
+	if _all == null or i < 0 or i >= _all.pack_keys.size() or _queries.active != null or _search_due > 0:
+		return
+	_pack_key = _all.pack_keys[i]
+	_publish(_remember.get(_pack_key, ""))
+	if _grid_scroll.visible:
+		_page(0)
+
+
+func _update_song_header() -> void:
+	_song_nav.visible = _list.visible and _view != null and not _view.slots.is_empty()
+	if _list.visible:
+		_page_title.text = "Brani del pack  ·  %d chart" % _view.charts.size() if _song_nav.visible else "Lista chart"
+
+
+func _step_song(delta: int) -> void:
+	if _current == null or _play_button.disabled:
+		return
+	var i: int = _view.slot_of[_view.index[_current.osu_path]]
+	_choose_chart(posmod(i + delta, _view.slots.size()))
+	_list.center_selected()
+
+
+func _choose_chart(i: int) -> void:
+	if _view == null or i < 0 or i >= _view.slots.size() or _play_button.disabled:
+		_cancel_browse()
+		return
+	var candidate := _view.preferred(i, _list.remembered)
+	if candidate == _current:
+		_cancel_browse()
+		return
+	_list.select_path(candidate.osu_path, true)
+
+
+func _counter_text(i: int) -> String:
+	var label := "Brano" if _view.has_etterna and _view.slots.size() == _view.groups.size() else "Chart"
+	return "%s  %d / %d" % [label, i + 1, _view.slots.size()]
+
+
+func _begin_seek() -> void:
+	_ignore_drag = false
+	_seeking = true
+	_seek_chart(_seek.value)
+
+
+func _end_seek(_changed: bool) -> void:
+	var commit := _seeking and not _ignore_drag
+	_ignore_drag = false
+	_seeking = false
+	if commit:
+		_choose_chart(roundi(_seek.value))
+	elif _view != null:
+		_seek.set_value_no_signal(_art.index)
+
+
+func _show_candidate(i: int, from_slider: bool) -> void:
+	if _play_button.disabled or _view == null or i < 0 or i >= _view.slots.size():
+		return
+	var info := _view.preferred(i, _list.remembered)
+	_art.browse(i, info, from_slider)
+	if _candidate_slot == i:
+		return
+	_candidate_slot = i
+	_details.hide()
+	_candidate_panel.show()
+	_chart_counter.text = _counter_text(i)
+	_seek.set_value_no_signal(i)
+	_candidate_index.text = _chart_counter.text + "   ·   " + Ui.mode_name(info.mode)
+	_candidate_name.text = info.display_title()
+	_candidate_artist.text = info.display_artist().to_upper()
+	_candidate_version.text = info.version if info.version != "" else "Standard"
+	var rate := _effective_rate()
+	_candidate_stats.text = "%d BPM     %s     %s NPS" % [roundi(info.bpm_dominant),
+			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)),
+			UiFormat.decimal(SongListLogic.nps_of(info) * rate, 1)]
+
+
+func _cancel_browse() -> void:
+	if _candidate_slot < 0 and not _seeking:
+		return
+	if _seeking:
+		_ignore_drag = true
+		_seeking = false
+	_candidate_slot = -1
+	_candidate_panel.hide()
+	_details.show()
+	_art.select(_art.index, _current)
+	_seek.set_value_no_signal(_art.index)
+	if _view != null:
+		_chart_counter.text = _counter_text(_art.index)
+
+
+func _seek_chart(value: float) -> void:
+	if _ignore_drag:
+		return
+	if _view == null or _view.charts.is_empty():
+		return
+	var i := clampi(roundi(value), 0, _view.slots.size() - 1)
+	if _seeking:
+		_show_candidate(i, true)
+	else:
+		_choose_chart(i)
+
+
+func _clear_icons() -> void:
+	_icons.invalidate()
+	_icon_paths.clear()
+	var menu := _difficulty.get_popup()
+	for rows: Array in _icon_rows.values():
+		for i: int in rows:
+			if i < menu.item_count:
+				menu.set_item_icon(i, null)
+	_icon_rows.clear()
+
+
+func _focus_icon(id: int) -> void:
+	if _variants.size() > 64 and not _icon_rows.is_empty():
+		_prepare_icons(id)
+
+
+func _prepare_icons(focus: int = -1) -> void:
+	if _current == null or SongListLogic.is_etterna(_current):
+		return
+	_clear_icons()
+	var center := _difficulty.selected if focus < 0 else focus
+	var start := clampi(center - 32, 0, maxi(0, _variants.size() - 64))
+	for i in range(start, mini(start + 64, _variants.size())):
+		var path := _variants[i].background_path
+		if path.is_empty():
+			continue
+		if not _icon_rows.has(path):
+			_icon_paths.append(path)
+		_icon_rows.get_or_add(path, []).append(i)
+	_poll_icons()
+
+
+func _poll_icons() -> void:
+	var job: CoverJob = _icons.poll()
+	if job != null:
+		_icon_cache.put(job.path, ImageTexture.create_from_image(job.image) if job.image != null else null)
+	while _icons.active == null and not _icon_paths.is_empty():
+		var path: String = _icon_paths.back()
+		if not _icon_cache.has(path):
+			_icons.submit(CoverJob.new(path, 44))
+			return
+		_icon_paths.pop_back()
+		var texture := _icon_cache.get_value(path) as Texture2D
+		if texture != null:
+			for i: int in _icon_rows[path]:
+				_difficulty.get_popup().set_item_icon(i, texture)
+
+
+func _sync_browser() -> void:
+	if _view == null:
+		return
+	if _seeking:
+		_ignore_drag = true
+		_seeking = false
+	_candidate_slot = -1
+	_candidate_panel.hide()
+	_details.show()
+	var n := _view.slots.size()
+	var i: int = _view.slot_of[_view.index[_current.osu_path]] if _current != null else 0
+	_art.covers = _view.artwork
+	_art.charts = _view.slots
+	_art.select(i, _current)
+	_chart_counter.text = _counter_text(i if n else -1)
+	_update_song_header()
+	_seek.set_value_no_signal(0)
+	_seek.max_value = maxi(1,n-1)
+	_seek.editable = n > 1
+	_seek.set_value_no_signal(i)
+	_toggle.disabled = n == 0
+	_difficulty.disabled = n == 0
+	_clear_icons()
+	_difficulty.clear()
+	_name.text = "Nessun risultato" if n == 0 else _current.display_title()
+	_name.tooltip_text = _name.text
+	_name.mouse_filter = Control.MOUSE_FILTER_PASS
+	_artist.text = "Cambia i filtri o importa un brano" if n == 0 else _current.display_artist().to_upper()
+	if n == 0:
+		_numbers.text = ""
+		return
+	_remember[_pack_key] = _current.osu_path
+	var folder := SongListLogic.set_key(_current)
+	_variants = _view.by_folder[folder]
+	for variant in _variants:
+		_difficulty.add_item(variant.version if variant.version != "" else "Standard")
+	if SongListLogic.is_etterna(_current):
+		_difficulty.add_item("‹ Brani del pack")
+	_difficulty.select(_variants.find(_current))
+	_difficulty.tooltip_text = _current.version + " · " + _current.osu_path
+	_status_label.text = _current.warning if _current.warning != "" else "%s  ·  %d chart" % [Ui.mode_name(_current.mode), _view.charts.size()]
+
+
+func _publish(previous: String) -> void:
+	_cancel_browse()
+	# Non consumare il ritorno su un catalogo ancora parziale.
+	var wanted := _requested_path if _resume.is_empty() else String(_resume.path)
+	if wanted != "" and not _all.index.has(wanted) and Library.is_scanning():
+		return
+	if not _resume.is_empty() and not _all.index.has(_resume.path):
+		UiToast.show_on(self, "Brano non disponibile nella selezione attuale", Palette.ACCENT_GOLD)
+		_finish_return()
+		if _all.charts.is_empty() and not Library.get_all().is_empty():
+			_search.text = ""
+			_band.select(0)
+			_filter_mode = SongListLogic.FILTER_ALL
+			_mark_tab(0)
+			_refresh_list()
+			return
+	_published_filters = {"query": _search.text, "mode": _filter_mode, "band": _band.selected}
+	var p := _all.pack_keys.find(_pack_key)
+	if p < 0 or (wanted != "" and _all.index.has(wanted) and not _all.view(_pack_key).index.has(wanted)):
+		p = 0
+		_pack_key = ""
+	_view = _all.view(_pack_key)
+	_pack_strip.labels = _all.pack_names
+	_pack_strip.select(p)
+	_pack_counter.text = "Pack  %d / %d" % [p+1,_all.pack_keys.size()]
+	_grid.layout = _all
+	_grid.selected = p
+	_grid.refresh()
+	_list.set_layout(_view)
+	_list.mouse_filter = Control.MOUSE_FILTER_STOP
+	_play_button.disabled = _view.charts.is_empty()
+	if _play_button.disabled:
+		_clear_selection()
+		_sync_browser()
+		_status_label.text = "0 chart"
+		return
+	if _initial:
+		_initial = false
+		var preferred := _requested_path if _resume.is_empty() else String(_resume.path)
+		_requested_path = ""
+		var priorities := [preferred] if wanted != "" else [Game.selected_info.osu_path if Game.selected_info != null else "", Settings.last_played_osu]
+		for path in priorities:
+			if path != "" and _view.index.has(path):
+				previous = path
+				break
+	_restore_path = ""
+	var path := previous if _view.index.has(previous) else _view.preferred(0, _list.remembered).osu_path
+	var old := _current
+	_list.select_path(path, true)
+	if old == _current:
+		_sync_browser()
+
+
+func _build_difficulty() -> void:
+	_difficulty_editor = UiDrawer.new("Difficoltà della chart", 490.0)
+	add_child(_difficulty_editor)
+	for i in 2:
+		var row := HBoxContainer.new()
+		_difficulty_editor.content.add_child(row)
+		var label := Style.label(24)
+		_edit_labels.append(label)
+		row.add_child(Ui.expand(label, true, false))
+		row.add_child(Style.button("−", _adjust.bind(i, -1), 60))
+		row.add_child(Style.button("+", _adjust.bind(i, 1), 60))
+		row.add_child(Style.button("Reset", _adjust.bind(i, 0), 96, 20))
+	_window_hint = Style.label(20)
+	_window_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_window_hint.clip_text = false
+	_window_hint.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_window_hint.custom_minimum_size.y = 96
+	_difficulty_editor.content.add_child(_window_hint)
+	_difficulty_editor.content.add_child(Ui.button("Fatto", _difficulty_editor.close_drawer))
+
+
+func _difficulty_open(i: int) -> void:
+	if _current != null:
+		_difficulty_editor.open()
+		(_edit_labels[i].get_parent().get_child(2) as Button).grab_focus()
+
+
+func _adjust(i: int, step: int) -> void:
+	if _current == null:
+		return
+	var path := _current.osu_path
+	var original := _current.overall_difficulty if i == 0 else _current.hp_drain
+	var pair: Vector2 = Game.chart_overrides.get(path, Vector2(-1, -1))
+	var previous := original if pair[i] < 0 else pair[i]
+	var next := clampf(snappedf(previous + step * 0.1, 0.1), 0.0, 10.0)
+	pair[i] = -1.0 if step == 0 or is_equal_approx(next, original) else next
+	if pair == Vector2(-1, -1):
+		Game.chart_overrides.erase(path)
+	else:
+		Game.chart_overrides[path] = pair
+	_fill_stats()
+
+
+func _apply_difficulty(s: PlaySettings) -> void:
+	if _current == null:
+		return
+	var pair: Vector2 = Game.chart_overrides.get(_current.osu_path, Vector2(-1, -1))
+	s.od_override = pair.x
+	s.hp_override = pair.y
 
 
 func _build_drawer() -> void:
@@ -336,265 +800,261 @@ func _on_scan_progress(done: int, total: int) -> void:
 	_status_label.text = "Scansione %d/%d…" % [done, total]
 
 
-func _on_scan_finished(_count: int) -> void:
+func _on_search_changed(_text: String) -> void:
+	_cancel_browse()
+	_queries.invalidate()
+	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_search_due = Time.get_ticks_usec() + SEARCH_DELAY_USEC
+	_play_button.disabled = true
+
+
+func _reindex() -> void:
+	_catalog = Catalog.new(Library.get_all())
+	_loader.reset()
+	if _current != null and Library.find_by_path(_current.osu_path) != _current:
+		_resume = _snapshot()
+		_clear_selection()
+	elif _current != null and _beatmap == null:
+		_load_due_usec = Time.get_ticks_usec() + LOAD_DELAY_USEC
 	_refresh_list()
 
 
 func _on_mode_filter(index: int) -> void:
 	var values: Array[int] = [SongListLogic.FILTER_ALL, BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO]
-	Settings.set_value("song_filter_mode", values[index])
+	_mark_tab(index)
+	_filter_mode = values[index]
+	Settings.set_value("song_filter_mode", _filter_mode)
 	_refresh_list()
 
 
 func _refresh_list() -> void:
-	# Ricerca tollerante ai refusi (Library.search_all), poi filtro di modalità e ordinamento.
-	var groups: Array[Dictionary] = SongListLogic.build_from_search(Library.search_all(_search.text),
-			Settings.song_filter_mode, Settings.song_sort)
-	_list.set_groups(groups)
-	var n: int = _list.visible_infos().size()
-	_status_label.text = "Scansione…" if Library.is_scanning() else "%d mappe" % n
-	# Se la mappa selezionata è sparita dal filtro, si passa alla prima visibile.
-	if _current != null and _list.select_path(_current.osu_path):
+	_cancel_browse()
+	_search_due = 0
+	_play_button.disabled = true
+	_list.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_status_label.text = "Ricerca…"
+	var query := _catalog.prepare(_search.text, _filter_mode, Settings.song_sort)
+	query.band = _band.selected
+	_queries.submit(query)
+	_poll_query()
+
+
+func _poll_query() -> void:
+	var result: Catalog.Query = _queries.poll()
+	if result == null:
 		return
-	if n > 0:
-		_list.select_path(_list.visible_infos()[0].osu_path, true)
+	_all = result.layout
+	_publish(_current.osu_path if _current != null else _restore_path)
 
 
-func _select_initial() -> void:
-	var candidates: Array[String] = [preselect_path]
-	if Game.selected_info != null:
-		candidates.append(Game.selected_info.osu_path)
-	candidates.append(Settings.last_played_osu)
-	preselect_path = ""
-	for p in candidates:
-		if p != "" and _list.select_path(p, true):
-			return
-	if not _list.is_empty() and _current == null:
-		_list.select_path(_list.visible_infos()[0].osu_path, true)
+func _clear_selection() -> void:
+	if _current != null:
+		_restore_path = _current.osu_path
+	_loader.queue.invalidate()
+	_current = null
+	_beatmap = null
+	_load_due_usec = 0
+	_pending_seek = -1.0
+	_loaded_audio_path = ""
+	_clock.stop()
+	_title.text = "Nessun brano trovato"
+	_subtitle.text = ""
+	if _expanded:
+		_toggle_preview()
+	_preview_bound = null
+	if _preview.playfield != null:
+		_preview.set_beatmap(null, _skin, _visual_mods())
+	_graph.set_density(null, false)
+	_graph.set_loop(-1.0, -1.0)
+	_loop_a = -1.0
+	_loop_b = -1.0
+	_refresh_range_caption()
+	_graph.bpm_at = Callable()
 
 
 func _on_item_selected(info: BeatmapInfo) -> void:
-	if _current != null and _current.osu_path == info.osu_path:
+	if _search_due > 0 or _queries.active != null or _current == info:
 		return
 	_current = info
-	_token += 1
+	_sync_browser()
+	_loader.queue.invalidate()
+	_pending_seek = -1.0
+	_resume_paused = false
 	_load_due_usec = Time.get_ticks_usec() + LOAD_DELAY_USEC
 	_beatmap = null
+	if not _expanded and _preview_bound != null:
+		_preview.set_beatmap(null, _skin, _visual_mods())
+		_preview_bound = null
 	_loop_a = -1.0
 	_loop_b = -1.0
-	_graph.set_loop(-1.0, -1.0)
+	if not _resume.is_empty():
+		if _resume.path == info.osu_path and _resume.modified == info.modified_time:
+			_loop_a = _resume.a
+			_loop_b = _resume.b
+			_pending_seek = _resume.position
+			_resume_paused = _resume.paused
+			if _resume.expanded and not _expanded:
+				_expanded = true
+				_page(0)
+		_restore_page(_resume, info.osu_path)
+		_finish_return()
+	_graph.set_loop(_loop_a, _loop_b)
 	_fill_info(info)
 	var taiko: bool = info.mode == BeatmapData.Mode.TAIKO
-	_place_preview(taiko)
+	_preview_col.size_flags_stretch_ratio = 0.79 if taiko else 0.42
+	_preview_frame.size_flags_vertical = Control.SIZE_SHRINK_CENTER if taiko else Control.SIZE_EXPAND_FILL
+	_preview_frame.custom_minimum_size.y = 220 if taiko else 0
+	_title.add_theme_font_size_override("font_size", 34 if taiko else 51)
+	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_title.size_flags_stretch_ratio = 1.8 if taiko else 1.3
+	_subtitle.add_theme_font_size_override("font_size", 20 if taiko else 24)
 	_graph.set_density(info.density, taiko)
 	_graph.fallback_bpm = info.bpm_dominant
 	_graph.bpm_at = Callable()
-	_graph.set_playhead(info.safe_preview_time_ms())
+	_graph.set_playhead(_pending_seek if _pending_seek >= 0 else info.safe_preview_time_ms())
 	_update_mods_ui()
 	# Mappa e audio già in cache: anteprima immediata, senza attese né sfarfallii.
-	if _is_ready(info):
+	if _loader.ready(info):
 		_load_due_usec = 0
-		_try_apply(_token)
+		_apply_loaded(info)
 		return
 	# Altrimenti "Caricamento…"; se cambia la canzone la musica vecchia si ferma subito.
 	if info.audio_path != _loaded_audio_path:
 		_clock.stop()
-	_preview.set_mode(taiko)
-	_preview.set_beatmap(null, _skin, _visual_mods())
-	_preview.show_status("Caricamento…")
-
-
-## Sposta l'anteprima nello slot giusto: colonna a sinistra per 4K, striscia in alto per il Tamburo.
-func _place_preview(taiko: bool) -> void:
-	var target: Control = _taiko_slot if taiko else _mania_slot
-	if _preview_frame.get_parent() != target:
-		_preview_frame.reparent(target, false)
-	_taiko_slot.visible = taiko
-	_mania_slot.visible = not taiko
+	_bind_preview()
 
 
 func _fill_info(info: BeatmapInfo) -> void:
 	_title.text = info.display_title()
-	_subtitle.text = "%s  ·  mappa di %s" % [info.display_artist(), info.creator if info.creator != "" else "?"]
-	for c in _badges.get_children():
-		c.queue_free()
-	_badges.add_child(Ui.badge(Ui.mode_name(info.mode, info.key_count), Ui.mode_color(info.mode)))
-	_badges.add_child(Ui.badge(info.version if info.version != "" else "—", Palette.TEXT_PRIMARY))
-	var map_off: float = Settings.map_offset(info.osu_path)
-	if map_off != 0.0:
-		_badges.add_child(Ui.badge("offset " + UiFormat.signed_ms(map_off, 0), Palette.ACCENT_GOLD))
+	_subtitle.text = info.display_artist().to_upper()
+	for l in [_title, _subtitle]:
+		l.tooltip_text = l.text
+		l.mouse_filter = Control.MOUSE_FILTER_PASS
+	_mapper.text = "Mappa di " + (info.creator if info.creator != "" else "—")
+	var off := Settings.map_offset(info.osu_path)
+	if off != 0:
+		_mapper.text += "  ·  Offset " + UiFormat.signed_ms(off)
+	if info.source_format in ["sm", "ssc"]:
+		_mapper.text += "  ·  OD e HP convenzionali"
+	_mapper.tooltip_text = _mapper.text
+	_mapper.mouse_filter = Control.MOUSE_FILTER_PASS
 	_fill_stats()
-	_fill_best(info)
 
 
-## Statistiche (ricalcolate al cambio di rate senza riparsare: NPS × rate, durata ÷ rate).
 func _fill_stats() -> void:
-	for c in _stats.get_children():
-		c.queue_free()
 	if _current == null:
 		return
 	var info: BeatmapInfo = _current
 	var r: float = _effective_rate()
-	var bpm_text: String = str(roundi(info.bpm_dominant * r))
+	var bpm_text: String = str(roundi(info.bpm_dominant))
 	if absf(info.bpm_max - info.bpm_min) > 0.5:
-		bpm_text = "%d–%d (%d)" % [roundi(info.bpm_min * r), roundi(info.bpm_max * r), roundi(info.bpm_dominant * r)]
-	var peak: float = info.density.peak_nps if info.density != null else 0.0
-	var rows: Array = [
-		["BPM", bpm_text],
-		["Durata", UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, r))],
-		["NPS medio", UiFormat.decimal(SongListLogic.nps_of(info) * r, 1)],
-		["NPS picco", UiFormat.decimal(peak * r, 1)],
-		["Note", "%d (lunghe %d)" % [info.object_count, info.hold_count] if info.mode == BeatmapData.Mode.MANIA else str(info.object_count)],
-		["OD · HP", "%s · %s" % [UiFormat.decimal(info.overall_difficulty, 1), UiFormat.decimal(info.hp_drain, 1)]],
+		bpm_text = "%d–%d (%d)" % [roundi(info.bpm_min), roundi(info.bpm_max), roundi(info.bpm_dominant)]
+	_numbers.text = "%s BPM     %s     %s NPS" % [bpm_text, UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, r)), UiFormat.decimal(SongListLogic.nps_of(info) * r, 1)]
+	_numbers.tooltip_text = _numbers.text
+	_numbers.mouse_filter = Control.MOUSE_FILTER_PASS
+	_numbers.add_theme_font_size_override("font_size", 21 if bpm_text.length() > 5 else 25)
+	var peak := UiFormat.decimal(info.density.peak_nps * r, 1) if info.density != null else "—"
+	var mania := info.mode == BeatmapData.Mode.MANIA
+	var cells := [
+		bpm_text + " BPM", UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, r)),
+		"OD " + UiFormat.decimal(info.overall_difficulty, 1), "HP " + UiFormat.decimal(info.hp_drain, 1),
+		UiFormat.decimal(SongListLogic.nps_of(info) * r, 1) + " NPS", "Picco " + peak,
+		"%d %s" % [info.object_count, "note" if mania else "oggetti"], "%d lunghe" % info.hold_count if mania else ""
 	]
-	for row in rows:
-		var cell := Ui.hbox(8)
-		Ui.expand(cell)
-		var k := Ui.label(String(row[0]), "SmallLabel")
-		k.custom_minimum_size.x = 82
-		cell.add_child(k)
-		var v := Ui.mono(String(row[1]), 16)
-		v.clip_text = true
-		v.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		v.tooltip_text = String(row[1])
-		v.mouse_filter = Control.MOUSE_FILTER_PASS
-		Ui.expand(v)
-		cell.add_child(v)
-		_stats.add_child(cell)
-
-
-## Colonne della griglia delle statistiche: due solo se c'è spazio per i valori interi.
-static func stats_columns_for(width: float) -> int:
-	return 2 if width >= 440.0 else 1
+	var settings := _preview_settings()
+	settings.scoring_mode = Settings.scoring_mode as PlaySettings.ScoringMode
+	var od := settings.od_override if settings.od_override >= 0 else info.overall_difficulty
+	var hp := settings.hp_override if settings.hp_override >= 0 else info.hp_drain
+	var windows := ManiaHitWindows.make(od, settings) as HitWindows
+	var caption := "4K"
+	if not mania:
+		windows = TaikoHitWindows.make(od, settings)
+		caption = "Tamburo · OD effettivo " + UiFormat.decimal(TaikoHitWindows.adjusted_od(od, settings), 1)
+	_window_hint.text = "Originali · %s · %s\n%s · GREAT ±%s ms" % [cells[2], cells[3], caption, UiFormat.decimal(windows.window(Judgement.Type.GREAT) / r, 2)]
+	for j in 2:
+		var caption_value := ("OD " if j == 0 else "HP ") + UiFormat.decimal(od if j == 0 else hp, 1)
+		_edit_buttons[j].text = caption_value + " ±"
+		_edit_labels[j].text = caption_value
+	for i in cells.size():
+		var l := _values[i]
+		if l == null:
+			continue
+		l.text = cells[i]
+		l.tooltip_text = l.text
+		l.add_theme_font_size_override("font_size", 18 if l.text.length() > 13 or not mania else 22)
+	_refresh_range_caption()
 
 
 func _fill_best(info: BeatmapInfo) -> void:
 	for c in _best_box.get_children():
 		c.queue_free()
-	if not _best_cache.has(info.osu_path):
-		_best_cache[info.osu_path] = Game.best_scores(info.osu_path, 3)
-	var best: Array = _best_cache[info.osu_path]
+	var best := Game.best_scores(info.osu_path, 2147483647)
 	if best.is_empty():
 		_best_box.add_child(Ui.label("Nessun punteggio: sii il primo!", "MutedLabel"))
 		return
 	for i in best.size():
 		var r: PlayResult = best[i]
-		var row := Ui.hbox(10)
-		var g := Ui.mono(r.grade, 16, GradeStyle.color(r.grade, r.mods))
-		g.custom_minimum_size.x = 30
-		row.add_child(g)
-		row.add_child(Ui.mono(UiFormat.score(r.score), 16))
-		row.add_child(Ui.mono(UiFormat.percent(r.accuracy), 16, Palette.TEXT_MUTED))
 		var extra: String = GradeStyle.mods_text(r.mods)
 		if not is_equal_approx(r.rate, 1.0):
 			extra += " " + UiFormat.rate(r.rate)
-		if extra.strip_edges() != "":
-			row.add_child(Ui.label(extra.strip_edges(), "SmallLabel"))
-		_best_box.add_child(row)
+		if r.custom_od:
+			extra += " OD " + UiFormat.decimal(r.chart_od, 1)
+		var caption := "%s   %s   %s   %s" % [r.grade, UiFormat.score(r.score), UiFormat.percent(r.accuracy), extra]
+		if r.guest_name != "":
+			caption += "\n" + r.guest_name + " · " + r.guest_datetime
+		var button := Ui.button(caption, _show_record.bind(r), "GhostButton", 64)
+		button.clip_text = true
+		button.tooltip_text = caption
+		_best_box.add_child(button)
+
+
+func _show_record(result: PlayResult) -> void:
+	if is_instance_valid(_history):
+		return
+	_history = ResultsScreen.new()
+	_history.historical = result
+	_history.z_index = 40
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus != null:
+		focus.release_focus()
+		_history.tree_exited.connect(func() -> void:
+			if is_instance_valid(focus) and focus.is_inside_tree():
+				focus.grab_focus())
+	add_child(_history)
 
 
 # ------------------------------------------------------------------ caricamento anteprima
 
 func _process(_delta: float) -> void:
-	_poll_jobs()
-	if _current != null and _load_due_usec > 0 and Time.get_ticks_usec() >= _load_due_usec:
+	if _icons.active != null:
+		_poll_icons()
+	if _search_due > 0 and Time.get_ticks_usec() >= _search_due:
+		_refresh_list()
+	elif _queries.active != null:
+		_poll_query()
+	if _candidate_slot < 0 and _current != null and _load_due_usec > 0 and Time.get_ticks_usec() >= _load_due_usec:
 		_load_due_usec = 0
-		_request_load(_current, _token)
+		_loader.request(_current)
+	if _candidate_slot < 0 and _loader.queue.active != null and _loader.poll() and _current != null and _loader.ready(_current):
+		_apply_loaded(_current)
 	_flush_seek(false)
 	_update_preview_time()
 
 
-func _request_load(info: BeatmapInfo, token: int) -> void:
-	if _is_ready(info):
-		_try_apply(token)
-		return
-	# Non si ricarica ciò che è già in cache o in arrivo da un altro caricamento.
-	var need_map: bool = not _map_cache.has(info.osu_path) and not _is_pending(info.osu_path, true)
-	var need_audio: bool = info.audio_path != "" and not _audio_cache.has(info.audio_path) \
-			and not _is_pending(info.audio_path, false)
-	if not need_map and not need_audio:
-		return  # arriverà da un job già partito: _poll_jobs applicherà l'anteprima
-	var job := LoadJob.new()
-	job.osu_path = info.osu_path
-	job.audio_path = info.audio_path if need_audio else ""
-	job.need_map = need_map
-	if need_audio and ResourceLoader.exists(info.audio_path):
-		job.res_request = ResourceLoader.load_threaded_request(info.audio_path) == OK
-	job.need_audio = need_audio and not job.res_request
-	if job.need_map or job.need_audio:
-		job.task_id = WorkerThreadPool.add_task(job.run, false, "Anteprima " + info.osu_path.get_file())
-	_jobs.append(job)
-
-
-## True se mappa e audio della voce sono già in cache.
-func _is_ready(info: BeatmapInfo) -> bool:
-	return _map_cache.has(info.osu_path) and (info.audio_path == "" or _audio_cache.has(info.audio_path))
-
-
-func _is_pending(path: String, is_map: bool) -> bool:
-	for job in _jobs:
-		if is_map and job.need_map and job.osu_path == path:
-			return true
-		if not is_map and job.audio_path == path and (job.need_audio or job.res_request):
-			return true
-	return false
-
-
-## Raccoglie i caricamenti finiti e li mette in cache. L'anteprima si aggiorna solo se la
-## selezione ATTUALE è pronta: i job di selezioni vecchie (token superato) restano solo in cache.
-func _poll_jobs() -> void:
-	var i: int = 0
-	var finished: bool = false
-	while i < _jobs.size():
-		var job: LoadJob = _jobs[i]
-		if not job.is_done():
-			i += 1
-			continue
-		_jobs.remove_at(i)
-		_store_job(job)
-		finished = true
-	if finished and _current != null and _is_ready(_current):
-		_try_apply(_token)
-
-
-func _store_job(job: LoadJob) -> void:
-	job.collect()
-	if job.need_map:
-		_map_cache.put(job.osu_path, job.beatmap)
-	if job.need_audio and job.audio_path != "":
-		_cache_audio(job.audio_path, job.stream)
-
-
-## Applica l'anteprima una sola volta per selezione (token).
-func _try_apply(token: int) -> void:
-	if token != _token or token == _applied_token or _current == null:
-		return
-	_applied_token = token
-	_apply_loaded(_current)
-
-
-func _cache_audio(path: String, stream: AudioStream) -> void:
-	# Non si scarta mai lo stream che sta suonando adesso: lo si "tocca" per tenerlo recente.
-	if _loaded_audio_path != "" and _audio_cache.has(_loaded_audio_path):
-		_audio_cache.get_value(_loaded_audio_path)
-	_audio_cache.put(path, stream)
-
-
 func _apply_loaded(info: BeatmapInfo) -> void:
-	_beatmap = _map_cache.get_value(info.osu_path) as BeatmapData
-	var taiko: bool = info.mode == BeatmapData.Mode.TAIKO
-	_preview.set_mode(taiko)
-	_preview.set_beatmap(_beatmap, _skin, _visual_mods())
+	_beatmap = _loader.maps.get_value(info.osu_path) as BeatmapData
+	_bind_preview()
 	if _beatmap != null:
 		var b: BeatmapData = _beatmap
 		_graph.bpm_at = func(t: float) -> float: return b.bpm_at(t)
 	var start: float = info.safe_preview_time_ms()
-	if info.audio_path != "" and info.audio_path == _loaded_audio_path and _clock.is_playing():
+	if info.audio_path != "" and info.audio_path == _loaded_audio_path and (_clock.is_playing() or _clock.is_paused()):
 		# Stesso audio (altra difficoltà dello stesso set): la musica continua senza interruzioni.
 		_apply_clock_settings()
+		_sync_pause()
 		return
 	_clock.stop()
-	var stream: AudioStream = _audio_cache.get_value(info.audio_path) as AudioStream if info.audio_path != "" else null
+	var stream: AudioStream = _loader.audio.get_value(info.audio_path) as AudioStream if info.audio_path != "" else null
 	_clock.load_stream(stream)
 	_loaded_audio_path = info.audio_path if stream != null else ""
 	_apply_clock_settings()
@@ -602,10 +1062,17 @@ func _apply_loaded(info: BeatmapInfo) -> void:
 	# stesso punto (niente ripartenza dal PreviewTime), altrimenti la musica dell'hub sfuma mentre
 	# l'anteprima entra (crossfade).
 	var continue_ms: float = MusicService.take_over(info.audio_path if stream != null else "")
+	start += _clock.judge_offset_ms()
 	if continue_ms >= 0.0:
 		start = continue_ms
+	if _pending_seek >= 0.0:
+		start = _pending_seek + _clock.judge_offset_ms()
+		_pending_seek = -1.0
 	_clock.play(start)
-	_preview.set_paused_icon(false)
+	if _resume_paused:
+		_clock.pause()
+	_resume_paused = false
+	_sync_pause()
 	if stream == null and info.audio_path != "":
 		UiToast.show_on(self, "Audio non trovato: anteprima senza suono", Palette.ACCENT_GOLD)
 
@@ -619,7 +1086,8 @@ func _apply_clock_settings() -> void:
 
 func _restart_preview() -> void:
 	if _current != null and _beatmap != null:
-		_clock.play(_current.safe_preview_time_ms())
+		var start: float = _loop_a if _practice and _loop_a >= 0 else _current.safe_preview_time_ms()
+		_clock.play(start + _clock.judge_offset_ms())
 
 
 ## A ogni frame: tempo dell'anteprima = posizione del dito sul grafico (se trascina) o orologio.
@@ -636,18 +1104,20 @@ func _update_preview_time() -> void:
 		if _practice and _loop_b > _loop_a and _loop_a >= 0.0:
 			end_ms = _loop_b
 		# Anteprima in loop: arrivati alla fine (o a B in pratica) si riparte.
-		if _clock.is_playing() and t > end_ms:
-			_clock.play(_loop_a if _practice and _loop_a >= 0.0 else _current.safe_preview_time_ms())
+		if _clock.is_playing() and t >= end_ms:
+			_restart_preview()
 			t = _clock.time_ms()
 		_graph.set_playhead(t)
-	_preview.set_time(t)
+	if _preview_col.is_visible_in_tree() and _beatmap != null:
+		_preview.set_time(_clock.visual_time_at(t))
 
 
 # ------------------------------------------------------------------ scrubbing
 
 func _on_scrubbed(t: float) -> void:
 	_pending_seek = t
-	_preview.set_time(t)
+	if _expanded and _beatmap != null:
+		_preview.set_time(_clock.visual_time_at(t))
 
 
 func _on_scrub_ended(t: float) -> void:
@@ -657,27 +1127,44 @@ func _on_scrub_ended(t: float) -> void:
 
 ## Esegue il seek in attesa al massimo ogni 40 ms (niente scricchiolii durante il trascinamento).
 func _flush_seek(force: bool) -> void:
-	if _pending_seek < 0.0:
+	if _pending_seek < 0.0 or _beatmap == null:
 		return
 	var now: int = Time.get_ticks_usec()
 	if not force and now - _last_seek_usec < SEEK_DEBOUNCE_USEC:
 		return
 	_last_seek_usec = now
 	if _clock.is_playing() or _clock.is_paused():
-		_clock.seek(_pending_seek)
+		_clock.seek(_pending_seek + _clock.judge_offset_ms())
 	elif _beatmap != null:
-		_clock.play(_pending_seek)
+		_clock.play(_pending_seek + _clock.judge_offset_ms())
 	_pending_seek = -1.0
 
 
 func _on_range_selected(a: float, b: float) -> void:
 	_loop_a = a
 	_loop_b = b
-	_graph_caption.text = "Pratica: sezione A %s – B %s (trascina di nuovo per cambiarla)" % [
-			UiFormat.mm_ss(DensityGraphMath.real_time(a, _effective_rate())),
-			UiFormat.mm_ss(DensityGraphMath.real_time(b, _effective_rate()))]
-	_pending_seek = a
-	_flush_seek(true)
+	_graph.set_loop(a,b)
+	_refresh_range_caption()
+	# Il segnale scrub_ended conferma la posizione una sola volta.
+
+
+func _refresh_range_caption() -> void:
+	if not _practice:
+		return
+	if _loop_a < 0 or _loop_b <= _loop_a:
+		_graph_caption.text = "Pratica · trascina sul grafico per selezionare A–B"
+		return
+	var rate := _effective_rate()
+	_graph_caption.text = "A  %s      B  %s     ·     trascina per cambiare" % [
+		UiFormat.mm_ss(DensityGraphMath.real_time(_loop_a, rate)),
+		UiFormat.mm_ss(DensityGraphMath.real_time(_loop_b, rate))]
+
+
+func _sync_pause() -> void:
+	_pause_button.text = "Riprendi" if _clock.is_paused() else "Pausa"
+	_pause_button.disabled = _beatmap == null
+	if _expanded:
+		_preview.set_paused_icon(_clock.is_paused())
 
 
 func _on_preview_input(e: InputEvent) -> void:
@@ -688,17 +1175,17 @@ func _on_preview_input(e: InputEvent) -> void:
 func _toggle_pause() -> void:
 	if _clock.is_paused():
 		_clock.resume()
-		_preview.set_paused_icon(false)
 	elif _clock.is_playing():
 		_clock.pause()
-		_preview.set_paused_icon(true)
+	_sync_pause()
 
 
 func _on_practice_toggled(on: bool) -> void:
+	_graph_caption.visible = on
 	_practice = on
 	_graph.range_mode = on
 	if on:
-		_graph_caption.text = "Pratica: trascina sul grafico per scegliere la sezione A–B"
+		_refresh_range_caption()
 	else:
 		_loop_a = -1.0
 		_loop_b = -1.0
@@ -712,6 +1199,7 @@ func _preview_settings() -> PlaySettings:
 	var s := PlaySettings.new()
 	s.mods = _mods.duplicate()
 	s.custom_rate = _custom_rate
+	_apply_difficulty(s)
 	s.keep_pitch = Settings.keep_pitch
 	return s
 
@@ -742,6 +1230,7 @@ func _update_rate_ui() -> void:
 	_rate_label.text = UiFormat.rate(_custom_rate)
 	_rate_label.add_theme_color_override("font_color", Palette.TEXT_PRIMARY if is_equal_approx(_custom_rate, 1.0) else Palette.ACCENT_GOLD)
 	_graph.rate = eff
+	_preview.rate = eff
 	_graph.queue_redraw()
 	_list.rate = eff
 	_list.queue_redraw()
@@ -854,7 +1343,7 @@ func _update_mods_ui() -> void:
 	s.mods = _active_mods_for_mode(mode)
 	var mult: float = ModSystem.score_multiplier(mode as BeatmapData.Mode, s)
 	var acr: String = GradeStyle.mods_text(_active_mods_for_mode(mode))
-	_mods_button.text = "MOD" if acr == "" else "MOD ×%s" % UiFormat.decimal(mult, 2)
+	_mods_button.text = "Mod" if acr == "" else "Mod ×%s" % UiFormat.decimal(mult, 2)
 	_mods_button.tooltip_text = "Modificatori: " + (acr if acr != "" else "nessuno")
 	_mods_button.add_theme_color_override("font_color", Palette.TEXT_PRIMARY if acr == "" else Palette.ACCENT_GOLD)
 	_drawer_multiplier.text = "×" + UiFormat.decimal(mult, 2)
@@ -871,12 +1360,17 @@ func _active_mods_for_mode(mode: int) -> Array[int]:
 # ------------------------------------------------------------------ gioca / navigazione
 
 func _on_play() -> void:
+	if _candidate_slot >= 0:
+		return
+	if _play_button.disabled:
+		return
 	if _current == null:
 		UiToast.show_on(self, "Scegli prima un brano", Palette.ACCENT_DON)
 		return
 	var info: BeatmapInfo = _current
 	Game.select(info)
 	var s: PlaySettings = Settings.make_play_settings(info.osu_path)
+	_apply_difficulty(s)
 	s.mods = _active_mods_for_mode(int(info.mode))
 	s.custom_rate = _custom_rate
 	if _practice:
@@ -886,25 +1380,130 @@ func _on_play() -> void:
 		s.loop_start_ms = int(a)
 		s.loop_end_ms = int(b)
 	Game.play_settings = s
+	Game.library_return = _snapshot()
 	# La mappa già caricata per l'anteprima evita un secondo parsing.
 	if _beatmap != null and _beatmap.osu_path == info.osu_path:
 		Game.selected_beatmap = _beatmap
-	_leaving_to_play = true  # la musica dell'hub non deve ricaricarsi durante la partita
 	_clock.stop()
 	Router.goto(Router.GAMEPLAY)
 
 
+func _restore_skin_view() -> void:
+	if not _requested_path.is_empty():
+		Game.library_return = {}
+		# La richiesta del lettore prevale anche su un filtro incompatibile.
+		var requested := Library.find_by_path(_requested_path)
+		if requested == null or (_filter_mode != SongListLogic.FILTER_ALL and requested.mode != _filter_mode):
+			_filter_mode = SongListLogic.FILTER_ALL
+			_mark_tab(0)
+	var state := Game.library_return
+	if state.is_empty():
+		return
+	_resume = state
+	_filter_mode = state.get("mode", _filter_mode)
+	_mark_tab([SongListLogic.FILTER_ALL, BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO].find(_filter_mode))
+	_pack_key = state.pack
+	_remember = state.remember.duplicate()
+	_list.opened = state.opened.duplicate()
+	_list.remembered = state.difficulties.duplicate()
+	_search.text = state.query
+	_band.select(state.band)
+	_mods = state.mods.duplicate()
+	_custom_rate = state.rate
+	_practice_button.button_pressed = state.practice
+
+
+func _finish_return() -> void:
+	# Solo il proprietario di questa istantanea può consumarla.
+	if is_same(Game.library_return, _resume):
+		Game.library_return = {}
+	_resume = {}
+
+
+func _restore_page(state: Dictionary, path: String) -> void:
+	if state.path != path:
+		return
+	_page(state.page)
+	_restore_navigation.call_deferred(state, path)
+
+
+func _restore_navigation(state: Dictionary, path: String) -> void:
+	if _current == null or _current.osu_path != path or _queries.active != null:
+		return
+	if state.page == 2 and _list.visible:
+		_list.restore_scroll(state.scroll)
+	elif state.page == 1 and _grid_scroll.visible:
+		_grid_scroll.scroll_vertical = state.grid_scroll
+	if state.focus and _skin_button.is_visible_in_tree():
+		_skin_button.grab_focus()
+
+
+func _snapshot() -> Dictionary:
+	var position := _pending_seek
+	var paused := _resume_paused
+	if _current.audio_path == _loaded_audio_path and (_clock.is_playing() or _clock.is_paused()):
+		if position < 0:
+			position = _clock.time_ms()
+		paused = _clock.is_paused()
+	return {
+		"path": _current.osu_path, "modified": _current.modified_time, "pack": _pack_key,
+		"remember": _remember.duplicate(), "page": 2 if _list.visible else (1 if _grid_scroll.visible else 0),
+		"scroll": _list.scroll_position(), "grid_scroll": _grid_scroll.scroll_vertical,
+		"opened": _list.opened.duplicate(), "difficulties": _list.remembered.duplicate(),
+		"focus": _skin_button.has_focus(),
+		"query": _search.text, "mode": _filter_mode, "band": _band.selected, "expanded": _expanded,
+		"mods": _mods.duplicate(), "rate": _custom_rate, "practice": _practice,
+		"a": _loop_a, "b": _loop_b, "paused": paused, "position": position
+	}
+
+
 func _on_skin() -> void:
+	# Rientro rapido: il catalogo può essere ancora sul worker. Conservare
+	# la selezione in attesa anche se questa scena riceve un ultimo callback.
+	Game.library_return = _snapshot() if _current != null else _resume.duplicate()
 	SettingsScreen.initial_tab = SettingsScreen.TAB_SKIN
-	_clock.stop()
+	_leave_preview()
 	Router.goto(Router.SETTINGS)
 
 
+func _leave_preview() -> void:
+	# La coda musicale può avanzare senza cambiare la selezione manuale.
+	if _current != null:
+		Game.library_return = _snapshot()
+		# Una ricerca ancora in corso non deve nascondere la chart al rientro.
+		if _queries.active != null or _search_due > 0:
+			Game.library_return.merge(_published_filters, true)
+	_menu_track = _current
+	if _current != null and _current.audio_path == _loaded_audio_path:
+		if _clock.is_playing() or _clock.is_paused():
+			_menu_position = _clock.time_ms()
+	_clock.stop()
+
+
 func handle_back() -> bool:
+	if is_instance_valid(_history):
+		return _history.handle_back()
+	if _candidate_slot >= 0 or _seeking:
+		_cancel_browse()
+		return true
+	if _difficulty_editor.is_open:
+		_difficulty_editor.close_drawer()
+		return true
+	if _records.is_open:
+		_records.close_drawer()
+		return true
 	if _drawer.is_open:
 		_drawer.close_drawer()
 		return true
-	_clock.stop()
+	if _page_head.visible:
+		if _list.visible and _list.close_group():
+			return true
+		_page(0)
+		return true
+	if _expanded:
+		_toggle_preview()
+		return true
+	_leave_preview()
 	Router.goto(Router.HUB, false)
 	return true
 
@@ -912,18 +1511,23 @@ func handle_back() -> bool:
 ## Scorciatoie da tastiera in `_input`: le frecce altrimenti sposterebbero solo il focus
 ## tra i pulsanti. Se si sta scrivendo nella ricerca, Spazio e Invio restano al campo di testo.
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey and event.pressed) or _drawer.is_open:
+	if not (event is InputEventKey and event.pressed) or _difficulty_editor.is_open or _drawer.is_open or _records.is_open or _play_button.disabled:
 		return
 	var typing: bool = get_viewport().gui_get_focus_owner() is LineEdit
 	match (event as InputEventKey).keycode:
 		KEY_DOWN:
+			if _grid_scroll.visible:
+				return
 			_list.move_selection(1)
 		KEY_UP:
+			if _grid_scroll.visible:
+				return
 			_list.move_selection(-1)
 		KEY_ENTER, KEY_KP_ENTER:
-			if typing:
+			if typing or _grid_scroll.visible or get_viewport().gui_get_focus_owner() is BaseButton:
 				return
-			_on_play()
+			if not _list.visible or not _list.toggle_current():
+				_on_play()
 		KEY_SPACE:
 			if typing:
 				return
@@ -935,31 +1539,36 @@ func _input(event: InputEvent) -> void:
 
 func _exit_tree() -> void:
 	# Musica: tornando all'hub prosegue la canzone dell'anteprima da dove era arrivata.
-	var handoff_ms: float = _clock.time_ms() if _clock != null and _clock.is_playing() and not _leaving_to_play else -1.0
-	MusicService.release_exclusive(MusicService.Owner.SONG_SELECT, _current if handoff_ms >= 0.0 else null, handoff_ms)
-	# I thread non si possono abbandonare: si aspetta la fine dei caricamenti in corso.
-	for job in _jobs:
-		job.collect()
-	_jobs.clear()
+	MusicService.release_exclusive(MusicService.Owner.SONG_SELECT, _menu_track, _menu_position)
+	for queue in [_queries, _loader.queue, _icons]:
+		var job: RefCounted = queue.detach()
+		if job != null:
+			Library.retire_job(job)
 	if _clock != null:
 		_clock.stop()
-	_map_cache.clear()
-	_audio_cache.clear()
+	_loader.reset()
 
 
 func _on_before_photo() -> void:
 	var action: String = String(user_args().get("azione", ""))
 	match action:
+		"griglia":
+			_page(1)
+		"lista":
+			_page(2)
+		"anteprima":
+			_toggle_preview()
 		"mod":
 			_mods = [ModId.Id.DOUBLE_TIME, ModId.Id.HIDDEN]
 			_on_mods_changed()
 			_open_mods()
 		"pratica":
+			_toggle_preview()
 			_practice_button.button_pressed = true
 			if _current != null:
 				var a: float = _current.first_object_ms + (_current.duration_ms - _current.first_object_ms) * 0.3
 				_on_range_selected(a, a + (_current.duration_ms - _current.first_object_ms) * 0.25)
-				_graph.set_loop(_loop_a, _loop_b)
+				_on_scrub_ended(a)
 		"scorri":
 			_graph.show_tooltip_at(0.62)
 		"rate":

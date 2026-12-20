@@ -128,3 +128,19 @@ static func blit_extruded(page: Image, src: Image, pos: Vector2i, extrude: int) 
 	page.fill_rect(Rect2i(pos + Vector2i(w, -extrude), Vector2i(extrude, extrude)), src.get_pixel(w - 1, 0))
 	page.fill_rect(Rect2i(pos + Vector2i(-extrude, h), Vector2i(extrude, extrude)), src.get_pixel(0, h - 1))
 	page.fill_rect(Rect2i(pos + Vector2i(w, h), Vector2i(extrude, extrude)), src.get_pixel(w - 1, h - 1))
+
+
+# Confronto esatto a blocchi, senza duplicare l'intera immagine.
+static func uniform_body_end(img: Image, limit: int) -> bool:
+	var w := img.get_width()
+	var h := img.get_height()
+	if h <= limit or limit < 4 or img.get_used_rect().position.y > w:
+		return false
+	var start := limit / 2
+	if img.get_region(Rect2i(0, start, w, 1)).is_invisible():
+		return false
+	for y in range(start, h - 1, 512):
+		var rows := mini(512, h - y - 1)
+		if img.get_region(Rect2i(0, y, w, rows)).get_data() != img.get_region(Rect2i(0, y + 1, w, rows)).get_data():
+			return false
+	return true

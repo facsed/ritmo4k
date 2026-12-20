@@ -21,7 +21,13 @@ extends Control
 
 var beatmap: BeatmapData
 var skin: SkinConfig
+var rate := 1.0
 var scroll_multiplier: float = 1.0
+
+
+func _scroll_scale() -> float:
+	return maxf(0.05, scroll_multiplier) / maxf(0.05, rate)
+
 var time_ms: float = 0.0
 var states: PackedByteArray = PackedByteArray()
 var preview_mode: bool = false
@@ -213,7 +219,7 @@ func on_judged(e: HitEvent) -> void:
 		big = beatmap.hit_objects[e.object_index].is_big
 		if not snap_hit_effects and e.has_offset() and e.object_index < _vel.size():
 			# dove si trovava la nota: in anticipo era ancora a destra del bersaglio
-			dx = -e.offset_ms * _vel[e.object_index] * scroll_multiplier
+			dx = -e.offset_ms * _vel[e.object_index] * _scroll_scale()
 	_fx_big[i] = 1 if big else 0
 	_fx_kiai[i] = 1 if _beats.is_kiai(time_ms) else 0
 	_fx_x[i] = dx
@@ -502,7 +508,7 @@ func _draw_barlines() -> void:
 	if _bar_t.is_empty():
 		return
 	var top: float = _cy - _lane_h * 0.5
-	var mult: float = maxf(0.05, scroll_multiplier)
+	var mult: float = _scroll_scale()
 	var horizon: float = (_lane_end - _rx) / (_v_min * mult * _k)
 	var i0: int = _bar_t.bsearch(time_ms - 50.0, true)
 	var i1: int = _bar_t.bsearch(time_ms + horizon, false)
@@ -522,7 +528,7 @@ func _draw_objects() -> void:
 	if beatmap == null or _starts.is_empty():
 		return
 	var objs: Array[HitObjectData] = beatmap.hit_objects
-	var mult: float = maxf(0.05, scroll_multiplier)
+	var mult: float = _scroll_scale()
 	var vk: float = _v_min * mult * _k
 	# finestra in tempo: da quando una nota (alla velocità minima) è uscita a sinistra a quando
 	# entra da destra; dentro, ogni oggetto viene poi scartato con la sua x vera

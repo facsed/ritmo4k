@@ -27,3 +27,11 @@ static func judgement_color(j: Judgement.Type) -> Color:
 		Judgement.Type.MEH: return TEXT_MUTED
 		Judgement.Type.MISS: return ACCENT_DON
 	return TEXT_MUTED
+
+# Resonance · solo menu
+const NIGHT := Color("#090F2B")
+const OCEAN := Color("#101D46")
+const IVORY := Color("#FFF3DE")
+const LAVENDER := Color("#E6B9FA")
+const MOONLIGHT := Color("#F8F6FF")
+const MIST := Color("#C6C9E9")

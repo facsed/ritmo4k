@@ -9,22 +9,18 @@ extends Control
 signal item_selected(info: BeatmapInfo)
 signal item_activated(info: BeatmapInfo)
 
-const HEADER_H := 62.0
-const DIFF_H := 54.0
-const ROW_GAP := 6.0
-const GROUP_GAP := 14.0
+const Catalog := preload("res://src/ui/logic/song_catalog.gd")
 const DIFF_INDENT := 22.0
 const DRAG_THRESHOLD := 10.0
 
 ## Rate attuale: NPS e durata mostrati già scalati (NPS × rate, durata ÷ rate).
 var rate: float = 1.0
 
-var _groups: Array[Dictionary] = []
-## Ogni riga: { "kind": 0 intestazione | 1 difficoltà, "g": indice gruppo, "info": BeatmapInfo|null, "y": float, "h": float }
-var _rows: Array[Dictionary] = []
-## Righe di sole difficoltà, nell'ordine di visualizzazione (per frecce su/giù).
-var _diff_rows: Array[int] = []
-var _content_h: float = 0.0
+var _layout := Catalog.Layout.new([])
+var _geometry: Catalog.Geometry = _layout
+var opened: Dictionary = {}
+var remembered: Dictionary = {}
+var _selected_key := ""
 var _scroll: float = 0.0
 var _velocity: float = 0.0
 var _selected_path: String = ""
@@ -37,6 +33,8 @@ var _last_drag_usec: int = 0
 
 var _font: Font
 var _mono: Font
+const Covers := preload("res://src/ui/widgets/library_strip.gd")
+var thumbnails: Covers
 var _sb_header: StyleBoxFlat
 var _sb_diff: StyleBoxFlat
 var _sb_selected: StyleBoxFlat
@@ -48,9 +46,9 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_font = UiTheme.default_font()
 	_mono = UiTheme.mono_font()
-	_sb_header = UiTheme.box(Palette.SURFACE_CARD, Palette.BORDER, 1, Palette.CORNER_RADIUS)
-	_sb_diff = UiTheme.box(Palette.SURFACE_CARD.lerp(Palette.BG_CANVAS, 0.35), Palette.BORDER, 1, 10)
-	_sb_selected = UiTheme.box(Palette.SURFACE_ELEVATED, Palette.ACCENT_MANIA, 2, 10)
+	_sb_header = UiTheme.box(Color(Palette.OCEAN,0.64), Color(Palette.MIST,0.40), 1, 4)
+	_sb_diff = UiTheme.box(Color(Palette.NIGHT,0.40), Color.TRANSPARENT, 0, 0)
+	_sb_selected = UiTheme.box(Color(Palette.LAVENDER,0.16), Palette.LAVENDER, 2, 4)
 	resized.connect(func() -> void:
 		_clamp_scroll()
 		queue_redraw())
@@ -58,72 +56,101 @@ func _ready() -> void:
 
 ## Nuovi gruppi (da SongListLogic.build). La selezione resta se la mappa è ancora presente.
 func set_groups(groups: Array[Dictionary]) -> void:
-	_groups = groups
-	_rows.clear()
-	_diff_rows.clear()
-	var y: float = 0.0
-	for gi in groups.size():
-		_rows.append({"kind": 0, "g": gi, "info": null, "y": y, "h": HEADER_H})
-		y += HEADER_H + ROW_GAP
-		for info in (groups[gi]["infos"] as Array[BeatmapInfo]):
-			_diff_rows.append(_rows.size())
-			_rows.append({"kind": 1, "g": gi, "info": info, "y": y, "h": DIFF_H})
-			y += DIFF_H + ROW_GAP
-		y += GROUP_GAP
-	_content_h = y
+	set_layout(Catalog.Layout.new(groups))
+
+
+func set_layout(layout: Catalog.Layout) -> void:
+	_layout = layout
+	_geometry = layout.project(opened)
+	_pressing = false
+	_velocity = 0.0
+	if not layout.index.has(_selected_path):
+		_selected_path = ""
 	_clamp_scroll()
 	queue_redraw()
 
 
 func is_empty() -> bool:
-	return _diff_rows.is_empty()
+	return _layout.charts.is_empty()
 
 
 func selected_path() -> String:
 	return _selected_path
 
 
-## Tutte le mappe visibili nell'ordine della lista.
 func visible_infos() -> Array[BeatmapInfo]:
-	var out: Array[BeatmapInfo] = []
-	for ri in _diff_rows:
-		out.append(_rows[ri]["info"])
-	return out
+	return _layout.charts.duplicate()
 
 
-## Seleziona per percorso. `notify` = emetti item_selected. False se la mappa non c'è.
 func select_path(path: String, notify: bool = false, scroll_to: bool = true) -> bool:
-	for ri in _diff_rows:
-		var info: BeatmapInfo = _rows[ri]["info"]
-		if info.osu_path == path:
-			_selected_path = path
-			if scroll_to:
-				ensure_visible(ri)
-			queue_redraw()
-			if notify:
-				item_selected.emit(info)
+	var i: int = _layout.index.get(path, -1)
+	if i < 0:
+		return false
+	_selected_path = path
+	var info := _layout.charts[i]
+	_selected_key = SongListLogic.set_key(info)
+	remembered[_selected_key] = path
+	if scroll_to:
+		ensure_visible(_geometry.chart_row(i))
+	queue_redraw()
+	if notify:
+		item_selected.emit(_layout.charts[i])
+	return true
+
+
+func move_selection(delta: int) -> void:
+	if is_empty():
+		return
+	var cur: int = _layout.index.get(_selected_path, -1)
+	if cur >= 0 and visible and opened.has(_selected_key):
+		var adjacent := cur + delta
+		if adjacent >= 0 and adjacent < _layout.charts.size() and _layout.slot_of[adjacent] == _layout.slot_of[cur]:
+			select_path(_layout.charts[adjacent].osu_path, true)
+			return
+	var slot := clampi(_layout.slot_of[cur] + delta, 0, _layout.slots.size() - 1) if cur >= 0 else 0
+	select_path(_layout.preferred(slot, remembered).osu_path, true)
+
+
+func toggle_group(key: String) -> void:
+	if not opened.erase(key):
+		opened[key] = true
+	_geometry = _layout.project(opened)
+	_velocity = 0.0
+	_clamp_scroll()
+	queue_redraw()
+
+
+func toggle_current() -> bool:
+	var i: int = _layout.index.get(_selected_path, -1)
+	if i < 0:
+		return false
+	toggle_group(_selected_key)
+	ensure_visible(_geometry.chart_row(i))
+	return true
+
+
+func close_group() -> bool:
+	if opened.has(_selected_key):
+		return toggle_current()
+	var keys := opened.keys()
+	keys.reverse()
+	for key in keys:
+		if _layout.by_folder.has(key):
+			toggle_group(key)
 			return true
 	return false
 
 
-## Sposta la selezione di `delta` difficoltà (frecce della tastiera).
-func move_selection(delta: int) -> void:
-	if _diff_rows.is_empty():
-		return
-	var cur: int = -1
-	for i in _diff_rows.size():
-		if (_rows[_diff_rows[i]]["info"] as BeatmapInfo).osu_path == _selected_path:
-			cur = i
-			break
-	var next: int = clampi(cur + delta, 0, _diff_rows.size() - 1) if cur >= 0 else 0
-	select_path((_rows[_diff_rows[next]]["info"] as BeatmapInfo).osu_path, true)
+func center_selected() -> void:
+	var i: int = _layout.index.get(_selected_path, -1)
+	if i >= 0:
+		var row := _geometry.chart_row(i)
+		restore_scroll(_geometry.offset(row) - (size.y - _geometry.row_height(row)) * 0.5)
 
 
-## Porta la riga in vista (con un po' di aria sopra: si vede anche l'intestazione del set).
 func ensure_visible(row_index: int) -> void:
-	var r: Dictionary = _rows[row_index]
-	var top: float = float(r["y"]) - HEADER_H - ROW_GAP
-	var bottom: float = float(r["y"]) + float(r["h"]) + 8.0
+	var top := _geometry.offset(row_index) - Catalog.HEADER_H - Catalog.ROW_GAP
+	var bottom := _geometry.offset(row_index) + _geometry.row_height(row_index) + 8.0
 	if top < _scroll:
 		_scroll = top
 	elif bottom > _scroll + size.y:
@@ -133,8 +160,18 @@ func ensure_visible(row_index: int) -> void:
 	queue_redraw()
 
 
+func scroll_position() -> float:
+	return _scroll
+
+
+func restore_scroll(value: float) -> void:
+	_scroll = value
+	_clamp_scroll()
+	queue_redraw()
+
+
 func _clamp_scroll() -> void:
-	_scroll = clampf(_scroll, 0.0, maxf(0.0, _content_h - size.y))
+	_scroll = clampf(_scroll, 0.0, maxf(0.0, _geometry.height - size.y))
 
 
 # ------------------------------------------------------------------ input
@@ -192,7 +229,7 @@ func _process(delta: float) -> void:
 		return
 	_scroll_by(_velocity * delta)
 	_velocity *= pow(0.04, delta)
-	if _scroll <= 0.0 or _scroll >= _content_h - size.y:
+	if _scroll <= 0.0 or _scroll >= _geometry.height - size.y:
 		_velocity = 0.0
 
 
@@ -200,17 +237,20 @@ func _tap(pos: Vector2) -> void:
 	var ri: int = _row_at(pos.y + _scroll)
 	if ri < 0:
 		return
-	var r: Dictionary = _rows[ri]
+	var entry := _geometry.entry(ri)
 	var info: BeatmapInfo
-	if int(r["kind"]) == 0:
-		# Tocco sull'intestazione: prima difficoltà del set.
-		var list: Array[BeatmapInfo] = _groups[int(r["g"])]["infos"]
+	if entry < 0:
+		var list: Array[BeatmapInfo] = _layout.groups[-1 - entry]["infos"]
 		if list.is_empty():
 			return
 		info = list[0]
+		if pos.x < 68.0:
+			toggle_group(SongListLogic.set_key(info))
+			return
+		info = _layout.preferred(_layout.slot_of[_layout.index[info.osu_path]], remembered)
 	else:
-		info = r["info"]
-	if info.osu_path == _selected_path and int(r["kind"]) == 1:
+		info = _layout.charts[entry]
+	if info.osu_path == _selected_path and not SongListLogic.is_etterna(info):
 		item_activated.emit(info)
 		return
 	select_path(info.osu_path, true, false)
@@ -219,13 +259,12 @@ func _tap(pos: Vector2) -> void:
 ## Indice della riga alla coordinata y del contenuto (ricerca binaria), -1 se nello spazio vuoto.
 func _row_at(y: float) -> int:
 	var lo: int = 0
-	var hi: int = _rows.size() - 1
+	var hi: int = _geometry.row_count() - 1
 	while lo <= hi:
 		var mid: int = (lo + hi) / 2
-		var r: Dictionary = _rows[mid]
-		if y < float(r["y"]):
+		if y < _geometry.offset(mid):
 			hi = mid - 1
-		elif y > float(r["y"]) + float(r["h"]):
+		elif y > _geometry.offset(mid) + _geometry.row_height(mid):
 			lo = mid + 1
 		else:
 			return mid
@@ -234,11 +273,11 @@ func _row_at(y: float) -> int:
 
 func _first_visible_row() -> int:
 	var lo: int = 0
-	var hi: int = _rows.size() - 1
-	var ans: int = _rows.size()
+	var hi: int = _geometry.row_count() - 1
+	var ans: int = _geometry.row_count()
 	while lo <= hi:
 		var mid: int = (lo + hi) / 2
-		if float(_rows[mid]["y"]) + float(_rows[mid]["h"]) >= _scroll:
+		if _geometry.offset(mid) + _geometry.row_height(mid) >= _scroll:
 			ans = mid
 			hi = mid - 1
 		else:
@@ -249,31 +288,34 @@ func _first_visible_row() -> int:
 # ------------------------------------------------------------------ disegno
 
 func _draw() -> void:
-	if _rows.is_empty():
+	if thumbnails != null:
+		thumbnails.begin_rows()
+	if _geometry.row_count() == 0:
 		draw_string(_font, Vector2(0, size.y * 0.4), "Nessun brano trovato", HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Palette.TEXT_MUTED)
 		draw_string(_font, Vector2(0, size.y * 0.4 + 30), "Cambia la ricerca o importa un pacchetto .osz", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Palette.TEXT_MUTED)
 		return
 	var w: float = size.x - 10.0  # spazio a destra per l'indicatore di scorrimento
 	var i: int = _first_visible_row()
-	while i < _rows.size():
-		var r: Dictionary = _rows[i]
-		var y: float = float(r["y"]) - _scroll
+	while i < _geometry.row_count():
+		var entry := _geometry.entry(i)
+		var y := _geometry.offset(i) - _scroll
 		if y > size.y:
 			break
-		if int(r["kind"]) == 0:
-			_draw_header(Rect2(0, y, w, float(r["h"])), _groups[int(r["g"])])
+		if entry < 0:
+			_draw_header(Rect2(0, y, w, Catalog.HEADER_H), _layout.groups[-1 - entry])
 		else:
-			_draw_diff(Rect2(DIFF_INDENT, y, w - DIFF_INDENT, float(r["h"])), r["info"])
+			_draw_diff(Rect2(DIFF_INDENT, y, w - DIFF_INDENT, Catalog.DIFF_H), _layout.charts[entry])
 		i += 1
 	# Indicatore di scorrimento (solo visivo: si scorre trascinando la lista).
-	if _content_h > size.y:
-		var bar_h: float = maxf(40.0, size.y * size.y / _content_h)
-		var bar_y: float = (_scroll / (_content_h - size.y)) * (size.y - bar_h)
+	if _geometry.height > size.y:
+		var bar_h: float = maxf(40.0, size.y * size.y / _geometry.height)
+		var bar_y: float = (_scroll / (_geometry.height - size.y)) * (size.y - bar_h)
 		draw_rect(Rect2(size.x - 5, bar_y, 4, bar_h), Color(Palette.TEXT_MUTED, 0.4))
 
 
 func _draw_header(rect: Rect2, g: Dictionary) -> void:
-	draw_style_box(_sb_header, rect)
+	var active: bool = _selected_key == g.key
+	draw_style_box(_sb_selected if active else _sb_header, rect)
 	var infos: Array[BeatmapInfo] = g["infos"]
 	var first: BeatmapInfo = infos[0] if not infos.is_empty() else null
 	var mode_c: Color = Ui.mode_color(first.mode) if first != null else Palette.ACCENT_MANIA
@@ -291,6 +333,22 @@ func _draw_header(rect: Rect2, g: Dictionary) -> void:
 		draw_string(_font, Vector2(br.position.x + 8, br.position.y + 18), name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, modes[name])
 		bx -= 6.0
 	var tx: float = rect.position.x + 18
+	var center := rect.position + Vector2(35, 31)
+	var points := PackedVector2Array([Vector2(-5,-9), Vector2(4,0), Vector2(-5,9)])
+	for i in points.size():
+		points[i] = center + points[i].rotated(PI / 2 if opened.has(g.key) else 0.0)
+	draw_polyline(points, Palette.LAVENDER, 3.0, true)
+	tx += 50
+	var count := "%d diff." % infos.size()
+	draw_string(_font, Vector2(bx - 102, rect.position.y + 37), count, HORIZONTAL_ALIGNMENT_RIGHT, 96, 17, Palette.MIST)
+	bx -= 106
+	if thumbnails != null and first != null:
+		var texture := thumbnails.thumbnail(first)
+		if texture != null:
+			var side := minf(texture.get_width(), texture.get_height())
+			var crop := Rect2((texture.get_size() - Vector2.ONE * side) / 2, Vector2.ONE * side)
+			draw_texture_rect_region(texture, Rect2(tx, rect.position.y + 7, 48, 48), crop)
+		tx += 60
 	var avail: float = bx - tx - 8.0
 	draw_string(_font, Vector2(tx, rect.position.y + 27), _fit(String(g["title"]), avail, 19, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Palette.TEXT_PRIMARY)
 	draw_string(_font, Vector2(tx, rect.position.y + 50), _fit(String(g["artist"]), avail, 14, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEXT_MUTED)
@@ -304,7 +362,7 @@ func _draw_diff(rect: Rect2, info: BeatmapInfo) -> void:
 	var c: Color = DensityGraphMath.intensity_color(nps / 10.0)
 	draw_circle(Vector2(rect.position.x + 20, rect.get_center().y), 7.0, c)
 	var stats: String = "%s NPS  %s  %d BPM" % [UiFormat.decimal(nps, 1),
-			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)), roundi(info.bpm_dominant * rate)]
+			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)), roundi(info.bpm_dominant)]
 	var sw: float = _mono.get_string_size(stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	draw_string(_mono, Vector2(rect.end.x - sw - 14, rect.position.y + 33), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
 			Palette.TEXT_PRIMARY if selected else Palette.TEXT_MUTED)
@@ -312,7 +370,7 @@ func _draw_diff(rect: Rect2, info: BeatmapInfo) -> void:
 	var avail: float = rect.end.x - sw - 28 - tx
 	var name: String = info.version if info.version != "" else "(senza nome)"
 	draw_string(_font, Vector2(tx, rect.position.y + 34), _fit(name, avail, 17, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 17,
-			Palette.ACCENT_MANIA if selected else Palette.TEXT_PRIMARY)
+			Palette.LAVENDER if selected else Palette.TEXT_PRIMARY)
 
 
 ## Accorcia il testo con "…" finché entra in `max_w` pixel.

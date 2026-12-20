@@ -77,3 +77,24 @@ static func difficulty_range(d: float, min_v: float, mid_v: float, max_v: float)
 	if d < 5.0:
 		return mid_v - (mid_v - min_v) * (5.0 - d) / 5.0
 	return mid_v
+
+
+## Bande storiche in millisecondi reali, anche se la chart è stata aggiornata.
+static func bands_for(b: BeatmapData, result: PlayResult) -> Array[Dictionary]:
+	var s := PlaySettings.new()
+	s.mods = result.mods.duplicate()
+	s.scoring_mode = result.scoring_mode
+	if result.chart_od >= 0.0:
+		var historical := BeatmapData.new()
+		historical.mode = result.mode
+		historical.overall_difficulty = result.chart_od
+		b = historical
+		s.custom_rate = result.rate / ModSystem.effective_rate(s)
+	var w: HitWindows = HitWindows.create(b, s)
+	# Le finestre sono espresse nel tempo della mappa.
+	var r: float = ModSystem.effective_rate(s)
+	var out: Array[Dictionary] = []
+	for j in w.order:
+		out.append({"judgement": j, "ms": w.window(j) / r})
+	out.append({"judgement": Judgement.Type.MISS, "ms": w.miss_window() / r})
+	return out

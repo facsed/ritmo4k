@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tests/smoke/etterna_probe.gd" id="1_smoke"]
+
+[node name="EtternaProbe" type="Node"]
+script = ExtResource("1_smoke")

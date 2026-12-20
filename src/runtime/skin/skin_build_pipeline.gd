@@ -227,9 +227,20 @@ func _decode_task(i: int) -> void:
 		var max_px: int = ceili(s.max_logical / s.texel_scale)
 		img = SkinImageOps.crop_centre(img, max_px, max_px)
 	if s.percy and img.get_height() > options.max_ln_height:
-		var r: Dictionary = SkinImageOps.percy_cut(img, options.max_ln_height)
+		var r: Dictionary
+		if not s.trim and SkinImageOps.uniform_body_end(img, options.max_ln_height):
+			# La coda può essere parte del corpo. Conserva il margine originale
+			# separatamente per ancorare il primo pixel visibile al rilascio.
+			s.percy_meta["tip"] = img.get_used_rect().position.y
+			r = {"image": img.get_region(Rect2i(0, 0, img.get_width(), options.max_ln_height)),
+				"cut_px": 0, "y_scale": 1.0, "orig_w": img.get_width(), "orig_h": img.get_height(), "flat": true}
+		else:
+			r = SkinImageOps.percy_cut(img, options.max_ln_height)
 		img = r["image"]
-		s.percy_meta = {"cut_px": r["cut_px"], "y_scale": r["y_scale"], "orig_w": r["orig_w"], "orig_h": r["orig_h"]}
+		s.percy_meta.merge({"cut_px": r["cut_px"], "y_scale": r["y_scale"], "orig_w": r["orig_w"], "orig_h": r["orig_h"]})
+		if r.has("flat"):
+			s.percy_meta["flat"] = true
+			img.fix_alpha_edges()
 	s.image = img
 	s.ok = true
 	_tick()

@@ -260,3 +260,43 @@ func test_replay_formato() -> void:
 	var size: int = FileAccess.get_file_as_bytes(path).size()
 	print("    [bench] replay di 1500 eventi: %d byte compressi (%.1f byte/evento)" % [size, float(size) / 1500.0])
 	assert_true(size < 1500 * 19, "compresso (%d byte)" % size)
+
+
+func test_guest_clock_history_and_anonymous_rebuild() -> void:
+	var profile := GuestProfile.new()
+	assert_false(GuestProfile.valid_name("   "))
+	assert_false(GuestProfile.valid_name("a\nb"))
+	assert_false(profile.set_manual("2026-02-29 12:00", 0))
+	assert_true(profile.set_manual("2024-02-29 23:59:59", 100))
+	assert_eq(profile.display(101), "2024-03-01 00:00:00")
+	profile.active = true
+	profile.nickname = "Ada"
+	var storage := ScoreStorage.new(_root)
+	var r := _result("a.osu", 42, 5, 0)
+	profile.stamp(r, 101)
+	r.hit_events[3].set_meta("target_ms", 900.0)
+	var first := storage.save(r)
+	profile.nickname = "Luna"
+	var second := _result("a.osu", 42, 7, 0)
+	profile.stamp(second, 101)
+	assert_true(storage.save(second) != first)
+	assert_true(profile.set_manual("2020-01-01 00:00", 102))
+	profile.active = false
+	var anon := _result("a.osu", 42, 1, 123)
+	profile.stamp(anon, 102)
+	var id := storage.save(anon)
+	var replay := ScoreStorage.read_replay(storage.replay_path(id))
+	for key in ["timestamp", "guest_name", "guest_datetime"]:
+		assert_false(replay.entry.has(key))
+		assert_false(anon.to_dict().has(key))
+		assert_false(storage.entries()[2].has(key))
+	DirAccess.remove_absolute(storage.index_path())
+	var fresh := ScoreStorage.new(_root)
+	var scores := fresh.best_scores("a.osu")
+	assert_eq(scores.size(), 3)
+	assert_eq(scores[0].guest_name, "Ada")
+	assert_eq(scores[1].guest_name, "Luna")
+	assert_eq(scores[2].guest_name, "")
+	assert_eq(fresh.events_for(scores[1]).size(), 7)
+	assert_eq(fresh.events_for(scores[0])[3].get_meta("target_ms"), 900.0)
+	assert_eq(fresh.count(), 3)

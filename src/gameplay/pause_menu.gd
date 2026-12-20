@@ -23,7 +23,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var dim := ColorRect.new()
-	dim.color = Color(Palette.BG_CANVAS, 0.78)
+	dim.color = Color(Palette.NIGHT, 0.80)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
 	var center := CenterContainer.new()
@@ -31,8 +31,8 @@ func _ready() -> void:
 	add_child(center)
 	var panel := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Palette.SURFACE_ELEVATED
-	sb.border_color = Palette.BORDER
+	sb.bg_color = Color(Palette.OCEAN, 0.96)
+	sb.border_color = Color(Palette.MIST, 0.55)
 	sb.set_border_width_all(Palette.BORDER_WIDTH)
 	sb.set_corner_radius_all(Palette.CORNER_RADIUS)
 	sb.set_content_margin_all(24)
@@ -42,11 +42,19 @@ func _ready() -> void:
 	_box.add_theme_constant_override("separation", 12)
 	_box.custom_minimum_size = Vector2(340, 0)
 	panel.add_child(_box)
+	theme = UiTheme.get_theme()
 	_title = Label.new()
+	_title.add_theme_font_override("font", preload("res://assets/fonts/SourceSerif4.ttf"))
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title.add_theme_font_size_override("font_size", 30)
+	_title.add_theme_font_size_override("font_size", 36)
 	_box.add_child(_title)
 	_resume = _button("Riprendi", func() -> void: resume_requested.emit())
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var fill := Palette.IVORY if state == "normal" else Palette.LAVENDER
+		_resume.add_theme_stylebox_override(state, UiTheme.box(fill, fill, 1, 5, 10, 6))
+		_resume.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", Palette.OCEAN)
+	_resume.add_theme_color_override("font_focus_color", Palette.OCEAN)
+	_resume.add_theme_stylebox_override("focus", UiTheme.box(Color.TRANSPARENT, Palette.LAVENDER, 3, 5, 10, 6))
 	_button("Riprova", func() -> void: retry_requested.emit())
 	_offset_row = _stepper("Offset", func() -> void: offset_step.emit(-5.0), func() -> void: offset_step.emit(5.0))
 	_offset_label = _offset_row.get_child(1) as Label
@@ -58,7 +66,7 @@ func _ready() -> void:
 	_countdown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_countdown.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_countdown.add_theme_font_size_override("font_size", 96)
-	_countdown.add_theme_color_override("font_color", Palette.ACCENT_GOLD)
+	_countdown.add_theme_color_override("font_color", Palette.IVORY)
 	_countdown.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_countdown.visible = false
 	hide()
@@ -68,7 +76,7 @@ func _ready() -> void:
 func open(mode: String) -> void:
 	var failed: bool = mode == "fallito"
 	_title.text = "Partita fallita" if failed else "Pausa"
-	_title.add_theme_color_override("font_color", Palette.ACCENT_DON if failed else Palette.TEXT_PRIMARY)
+	_title.add_theme_color_override("font_color", Palette.ACCENT_DON if failed else Palette.MOONLIGHT)
 	_resume.visible = not failed
 	_offset_row.visible = not failed
 	_speed_row.visible = not failed
@@ -107,6 +115,8 @@ func _stepper(text: String, minus: Callable, plus: Callable) -> HBoxContainer:
 	l.custom_minimum_size = Vector2(90, 0)
 	row.add_child(l)
 	var value := Label.new()
+	value.add_theme_font_override("font", UiTheme.mono_font())
+	value.add_theme_color_override("font_color", Palette.LAVENDER)
 	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(value)

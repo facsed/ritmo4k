@@ -107,12 +107,31 @@ func _keys() -> Array[String]:
 	return out
 
 
+const TOUCH_LIMITS := {
+	"mania_hitbox_height": Vector3(0.3, 1, 0.8),
+	"mania_column_width": Vector3(0.5, 1.6, 1),
+	"mania_bottom_margin": Vector3(0, 0.4, 0),
+	"mania_stage_offset_x": Vector3(-0.5, 0.5, 0),
+	"taiko_zone_height": Vector3(0.2, 1, 0.5),
+	"taiko_drum_inner_radius": Vector3(0.1, 1, 0.35),
+	"taiko_drum_outer_radius": Vector3(0.1, 1.5, 0.7),
+}
+
+
 func load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(PATH) == OK:
 		for k in _keys():
 			if cfg.has_section_key("settings", k):
-				set(k, cfg.get_value("settings", k))
+				var saved: Variant = cfg.get_value("settings", k)
+				if TOUCH_LIMITS.has(k) and typeof(saved) not in [TYPE_FLOAT, TYPE_INT]:
+					continue
+				set(k, saved)
+	# Recupera i singoli valori fuori dominio senza azzerare il profilo.
+	for key: String in TOUCH_LIMITS:
+		var limits: Vector3 = TOUCH_LIMITS[key]
+		var value: float = get(key)
+		set(key, clampf(value, limits.x, limits.y) if is_finite(value) else limits.z)
 	_apply_audio_output_device()
 	_migrate_offsets()
 	refresh_audio_profile(false)

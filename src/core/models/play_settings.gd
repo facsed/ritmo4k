@@ -12,6 +12,9 @@ enum ScoringMode {
 var mods: Array[int] = []
 ## Rate personalizzato 0.50..2.00 (moltiplicato per quello delle mod HT/DT, vedi ModSystem.effective_rate()).
 var custom_rate: float = 1.0
+# -1 indica il valore della chart. Zero è una scelta valida.
+var od_override := -1.0
+var hp_override := -1.0
 ## Mantieni l'intonazione quando il rate != 1 (AudioEffectPitchShift).
 var keep_pitch: bool = false
 ## Velocità di scorrimento 4K, scala 1..40 (vedi ManiaPlayfield per la formula del tempo a schermo).

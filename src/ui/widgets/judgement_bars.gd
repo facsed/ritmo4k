@@ -35,8 +35,8 @@ func _draw() -> void:
 		var c: Color = Palette.judgement_color(r["judgement"])
 		draw_string(_font, Vector2(0, y + 21), String(r["label"]), HORIZONTAL_ALIGNMENT_LEFT, label_w, 16, c)
 		var track := Rect2(label_w, y + 7, bar_w, ROW_H - 14)
-		draw_rect(track, Color(Palette.BG_CANVAS, 0.8))
+		draw_rect(track, Color(Palette.NIGHT, 0.8))
 		var f: float = float(r["count"]) / max_count
 		if f > 0.0:
 			draw_rect(Rect2(track.position, Vector2(maxf(3.0, track.size.x * f), track.size.y)), c)
-		draw_string(_mono, Vector2(label_w + bar_w + 6, y + 21), str(int(r["count"])), HORIZONTAL_ALIGNMENT_RIGHT, count_w, 16, Palette.TEXT_PRIMARY)
+		draw_string(_mono, Vector2(label_w + bar_w + 6, y + 21), str(int(r["count"])), HORIZONTAL_ALIGNMENT_RIGHT, count_w, 16, Palette.MOONLIGHT)

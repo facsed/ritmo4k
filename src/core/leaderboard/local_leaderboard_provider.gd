@@ -39,7 +39,7 @@ func fetch_entries(_map_key: String, filter: Dictionary) -> Array[LeaderboardEnt
 	picked.sort_custom(func(a: PlayResult, b: PlayResult) -> bool:
 		if a.score != b.score:
 			return a.score > b.score
-		return a.timestamp < b.timestamp)
+		return a.sequence < b.sequence if a.sequence != b.sequence else a.timestamp < b.timestamp)
 	var out: Array[LeaderboardEntry] = []
 	for i in mini(limit, picked.size()):
 		var r: PlayResult = picked[i]

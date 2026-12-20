@@ -8,6 +8,11 @@ var selected_info: BeatmapInfo = null
 var selected_beatmap: BeatmapData = null
 var play_settings: PlaySettings = PlaySettings.new()
 var last_result: PlayResult = null
+## Ritorno temporaneo da Skin, separato dalla partita e dai dati persistenti.
+# Solo sessione. Ogni difficoltà SSC ha un percorso distinto con suffisso #n.
+var chart_overrides: Dictionary = {}
+var library_return: Dictionary = {}
+var library_request := ""
 ## Skin attiva (caricata da SkinLoader all'avvio o quando cambia l'impostazione).
 var skin: SkinConfig = null
 
@@ -18,7 +23,25 @@ var scores: ScoreStorage = ScoreStorage.new("user://")
 var _scores_task: int = -1
 
 
+var guest := GuestProfile.new()
+
+
+func save_guest() -> Error:
+	var cfg := ConfigFile.new()
+	for key in ["active", "nickname", "manual", "base", "anchor"]:
+		cfg.set_value("guest", key, guest.get(key))
+	return cfg.save("user://guest.cfg")
+
+
 func _ready() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://guest.cfg") == OK:
+		for key in ["active", "nickname", "manual", "base", "anchor"]:
+			var v: Variant = cfg.get_value("guest", key, guest.get(key))
+			if typeof(v) == typeof(guest.get(key)):
+				guest.set(key, v)
+		if not GuestProfile.valid_name(guest.nickname):
+			guest = GuestProfile.new()
 	# A fine partita i file del punteggio si scrivono in background (niente scatti al cambio schermata).
 	scores.async_writes = true
 	# L'indice si carica in background: Song Select lo trova già pronto e una migrazione lunga
@@ -41,6 +64,8 @@ func _exit_tree() -> void:
 
 ## Seleziona una mappa e prepara le impostazioni di partita (mod e rate restano quelli scelti).
 func select(info: BeatmapInfo) -> void:
+	library_return = {}
+	library_request = ""
 	selected_info = info
 	selected_beatmap = null
 	Settings.last_played_osu = info.osu_path if info != null else ""
@@ -60,6 +85,7 @@ func load_selected_beatmap() -> BeatmapData:
 ## Salva un risultato nello storico (non per pratica e autoplay).
 ## Scrive un replay compresso con gli eventi e una riga nell'indice (pochi ms, vedi i benchmark).
 func save_result(r: PlayResult) -> void:
+	guest.stamp(r, int(Time.get_unix_time_from_system()))
 	last_result = r
 	if r.practice or r.autoplay:
 		return

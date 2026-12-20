@@ -15,7 +15,7 @@ static var last_error: String = ""
 
 ## Estrae zip_path in songs_root/<nome pulito>/ e restituisce la cartella creata, "" se fallisce.
 ## Stessa funzione per gli .osk delle skin (destinazione diversa), vedi extract_zip().
-static func import_osz(zip_path: String, songs_root: String = "user://songs") -> String:
+static func import_osz(zip_path: String, songs_root: String = "user://songs", report: Callable = Callable()) -> String:
 	last_error = ""
 	var zip := ZIPReader.new()
 	if zip.open(zip_path) != OK:
@@ -32,14 +32,14 @@ static func import_osz(zip_path: String, songs_root: String = "user://songs") ->
 		return ""
 	DirAccess.make_dir_recursive_absolute(songs_root)
 	var dest: String = unique_folder(songs_root, sanitize_name(zip_path.get_file().get_basename()))
-	if not extract_zip(zip_path, dest):
+	if not extract_zip(zip_path, dest, report):
 		return ""
 	return dest
 
 
 ## Estrae tutto lo zip in dest. Rifiuta i percorsi pericolosi (zip slip) saltandoli.
 ## Se tutti i file stanno sotto un'unica cartella, quella cartella viene tolta.
-static func extract_zip(zip_path: String, dest: String) -> bool:
+static func extract_zip(zip_path: String, dest: String, report: Callable = Callable()) -> bool:
 	last_error = ""
 	var zip := ZIPReader.new()
 	if zip.open(zip_path) != OK:
@@ -49,6 +49,7 @@ static func extract_zip(zip_path: String, dest: String) -> bool:
 	var strip: String = _common_root_folder(files)
 	DirAccess.make_dir_recursive_absolute(dest)
 	var written: int = 0
+	var bytes := 0
 	for f in files:
 		if f.ends_with("/") or f.ends_with("\\"):
 			continue
@@ -65,9 +66,17 @@ static func extract_zip(zip_path: String, dest: String) -> bool:
 			last_error = "Impossibile scrivere: " + out_path
 			zip.close()
 			return false
-		fa.store_buffer(zip.read_file(f))
+		var buffer := zip.read_file(f)
+		if not fa.store_buffer(buffer):
+			last_error = "Scrittura non riuscita: " + rel
+			fa.close()
+			zip.close()
+			return false
+		bytes += buffer.size()
 		fa.close()
 		written += 1
+		if report.is_valid():
+			report.call("Estrazione", written, files.size(), rel, bytes)
 	zip.close()
 	if written == 0:
 		last_error = "Archivio vuoto: " + zip_path.get_file()

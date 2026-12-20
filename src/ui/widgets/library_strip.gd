@@ -1,0 +1,318 @@
+## Cinque posizioni virtuali, indipendenti dalla dimensione della libreria.
+extends Control
+
+signal chosen(index: int)
+signal thumbnail_ready
+signal opened
+signal browsing(slot: int)
+const Job := preload("res://src/ui/logic/cover_job.gd")
+const Atlas := preload("res://assets/resonance/covers.png")
+const DETAIL_DELAY_US := 120000
+var _direction := 1
+var _detail_path := ""
+var _detail := LruCache.new(4, 4 * 1024 * 1024)
+var _wanted := {}
+var _candidate := -1
+var _candidate_info: BeatmapInfo
+var _selected: BeatmapInfo
+var _due := 0
+var labels: Array[String] = []
+var charts: Array[BeatmapInfo] = []
+var artwork := false
+var covers: Dictionary = {}
+var index := 0
+var cursor := 0.0
+var _origin := 0.0
+var _start := Vector2.ZERO
+var _held := false
+var _drag := false
+var _velocity := 0.0
+var _last := 0
+var _snap: Tween
+var _cache := LruCache.new(48 if OS.has_feature("mobile") else 96, (12 if OS.has_feature("mobile") else 24) * 1024 * 1024)
+var _queue := preload("res://src/ui/logic/latest_job.gd").new()
+var _todo: Array[String] = []
+var _rows: Array[String] = []
+
+
+func begin_rows() -> void:
+	_rows.clear()
+
+
+func thumbnail(info: BeatmapInfo) -> Texture2D:
+	var path := _cover_path(info)
+	if path == "":
+		return null
+	if _cache.has(path):
+		return _cache.get_value(path) as Texture2D
+	if _detail.has(path):
+		return _detail.get_value(path) as Texture2D
+	if not _rows.has(path):
+		_rows.append(path)
+		set_process(true)
+	return null
+
+
+func _ready() -> void:
+	clip_contents = true
+	focus_mode = Control.FOCUS_ALL
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	set_process(false)
+	focus_entered.connect(queue_redraw)
+	focus_exited.connect(queue_redraw)
+
+
+func count() -> int:
+	return charts.size() if artwork else labels.size()
+
+
+func select(i: int, selected: BeatmapInfo = null) -> void:
+	if _snap != null:
+		_snap.kill()
+	_held = false
+	_candidate = -1
+	_candidate_info = null
+	_selected = selected
+	index = clampi(i, 0, maxi(0, count() - 1))
+	cursor = index
+	queue_redraw()
+	if artwork:
+		_plan(index)
+
+
+func _info(i: int) -> BeatmapInfo:
+	if _candidate == i:
+		return _candidate_info
+	if index == i and _selected != null:
+		return _selected
+	return charts[i]
+
+
+func _cover_path(info: BeatmapInfo) -> String:
+	return covers.get(SongListLogic.set_key(info), info.background_path)
+
+
+func _plan(center: int) -> void:
+	_todo.clear()
+	_wanted.clear()
+	_detail_path = ""
+	_due = Time.get_ticks_usec() + DETAIL_DELAY_US
+	# Prima il centro e i due vicini, poi gli altri nella direzione del gesto.
+	for offset in [0, 1, -1, 2, -2, 3, 4, 5, -3, -4, -5]:
+		var pos := _position(center + int(offset) * _direction)
+		if pos < 0:
+			continue
+		var path := _cover_path(_info(pos))
+		if path.is_empty() or _wanted.has(path):
+			continue
+		_wanted[path] = true
+		if offset == 0 and not _detail.has(path):
+			_detail_path = path
+		if not _cache.has(path) and not _detail.has(path):
+			_todo.append(path)
+	set_process(_queue.active != null or not _rows.is_empty() or not _todo.is_empty() or _detail_path != "")
+
+
+func browse(slot: int, info: BeatmapInfo, from_slider: bool) -> void:
+	if from_slider:
+		if _snap != null:
+			_snap.kill()
+		_held = false
+		cursor = slot
+	if slot == _candidate and info == _candidate_info:
+		return
+	var prev := _candidate if _candidate >= 0 else index
+	_direction = 1 if slot > prev else -1
+	if not from_slider and count() > 2 and absi(slot - prev) > count() / 2:
+		_direction *= -1
+	_candidate = slot
+	_candidate_info = info
+	_plan(slot)
+	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	var job: Job = _queue.poll()
+	if job != null and (_wanted.has(job.path) or _rows.has(job.path)):
+		var texture := ImageTexture.create_from_image(job.image) if job.image != null else null
+		var target := _detail if job.edge == 512 else _cache
+		target.put(job.path, texture, job.image.get_data_size() if texture != null else 0)
+		_todo.erase(job.path)
+		if _rows.has(job.path):
+			_rows.erase(job.path)
+			thumbnail_ready.emit()
+		if _detail_path == job.path and (texture == null or job.edge == 512):
+			_detail_path = ""
+		queue_redraw()
+	if _queue.active != null:
+		return
+	if _detail_path != "" and _cache.has(_detail_path) and _cache.get_value(_detail_path) == null:
+		_detail_path = ""
+	if _detail_path != "" and Time.get_ticks_usec() >= _due and _cache.has(_detail_path):
+		_queue.submit(Job.new(_detail_path, 512))
+		_detail_path = ""
+	elif not _todo.is_empty():
+		_queue.submit(Job.new(_todo.pop_front(), 256))
+	elif not _rows.is_empty():
+		_queue.submit(Job.new(_rows.front(), 256))
+	elif _detail_path == "":
+		set_process(false)
+
+
+func _exit_tree() -> void:
+	var work := _queue.detach()
+	if work != null:
+		Library.retire_job(work)
+
+
+func _position(i: int) -> int:
+	if artwork and count() > 2:
+		return posmod(i, count())
+	return i if i >= 0 and i < count() else -1
+
+
+func _step() -> float:
+	return maxf(1, minf(size.y * 0.96, size.x * 0.52) * 0.94 if artwork else size.x * 0.38)
+
+
+func _move(value: float) -> void:
+	cursor = value
+	if artwork:
+		var slot := _position(roundi(cursor))
+		if slot >= 0 and slot != _candidate:
+			browsing.emit(slot)
+	queue_redraw()
+
+
+func _settle(target: int) -> void:
+	if count() == 0:
+		return
+	if _snap != null:
+		_snap.kill()
+	if not artwork or count() <= 2:
+		target = clampi(target, 0, count() - 1)
+	_snap = create_tween()
+	_snap.tween_method(_move, cursor, float(target), 0.16).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_snap.tween_callback(func() -> void:
+		_snap = null
+		var i := _position(target)
+		if i >= 0:
+			select(i)
+			chosen.emit(i))
+
+
+func _gui_input(event: InputEvent) -> void:
+	if count() == 0:
+		return
+	if event is InputEventKey and event.pressed:
+		if event.keycode in [KEY_LEFT, KEY_RIGHT]:
+			_settle(roundi(cursor) + (1 if event.keycode == KEY_RIGHT else -1))
+			accept_event()
+		return
+	if event is InputEventMouseButton:
+		if event.pressed and event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			_settle(roundi(cursor) + (1 if event.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1))
+		elif event.button_index == MOUSE_BUTTON_LEFT:
+			if event.pressed:
+				if _snap != null:
+					_snap.kill()
+				grab_focus()
+				_start = event.position
+				_origin = cursor
+				_held = true
+				_drag = false
+				_velocity = 0.0
+				_last = Time.get_ticks_usec()
+			elif _held:
+				_held = false
+				if _drag:
+					var v := _velocity if Time.get_ticks_usec() - _last < 90000 else 0.0
+					_settle(roundi(cursor + clampf(v * 0.14, -3, 3)))
+				else:
+					var dx: float = event.position.x - size.x * 0.5
+					if absf(dx) < _step() * (0.50 if artwork else 0.41):
+						select(roundi(cursor))
+						opened.emit()
+					else:
+						_settle(roundi(cursor) + signi(roundi(dx)))
+		accept_event()
+	elif event is InputEventMouseMotion and _held:
+		var dx: float = _start.x - event.position.x
+		if not _drag and absf(dx) < 8:
+			return
+		_drag = true
+		var now := Time.get_ticks_usec()
+		var value := _origin + dx / _step()
+		if not artwork or count() <= 2:
+			value = clampf(value, 0, count() - 1)
+		_velocity = lerpf(_velocity, (value - cursor) / maxf(0.008, (now - _last) / 1e6), 0.6)
+		_last = now
+		_move(value)
+		accept_event()
+
+
+func _draw() -> void:
+	if count() == 0:
+		return
+	var mid := size * 0.5
+	var step := _step()
+	for offset in [-2, 2, -1, 1, 0]:
+		var raw := roundi(cursor) + int(offset)
+		var i := _position(raw)
+		if i < 0:
+			continue
+		var distance := raw - cursor
+		var weight := 1.0 - minf(absf(distance), 1.0)
+		var x := mid.x + distance * step
+		if artwork:
+			var side := step * (0.82 + 0.22 * weight)
+			var rect := Rect2(Vector2(x, mid.y) - Vector2.ONE * side * 0.5, Vector2.ONE * side)
+			_draw_cover(rect, i, weight)
+		else:
+			var font := get_theme_font("font", "MoonTitle")
+			var fs := roundi(23 + weight * 7)
+			var width := step * 0.81
+			var color := Palette.MIST.lerp(Palette.LAVENDER, weight)
+			draw_string(font, Vector2(x - width * 0.5, mid.y + fs * 0.34), labels[i], HORIZONTAL_ALIGNMENT_CENTER, width, fs, color)
+			if weight > 0.1:
+				var half := minf(width, font.get_string_size(labels[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x) / 2
+				draw_line(Vector2(x-half,size.y-3),Vector2(x+half,size.y-3),Color(color,weight),3)
+	for direction in [-1, 1]:
+		if _position(roundi(cursor) + int(direction)) < 0:
+			continue
+		var p := mid + Vector2(direction * (mid.x - 32 if artwork else step * 0.46), 0)
+		var arm := float(direction) * (12 if artwork else 7)
+		var points := PackedVector2Array([p+Vector2(-arm*0.5,-absf(arm)),p+Vector2(arm*0.5,0),p+Vector2(-arm*0.5,absf(arm))])
+		draw_polyline(points, Color(Palette.NIGHT,0.5), 7, true)
+		draw_polyline(points, Palette.MOONLIGHT, 4 if artwork else 3, true)
+	if has_focus():
+		draw_rect(Rect2(Vector2.ONE*2,size-Vector2.ONE*4), Palette.LAVENDER,false,2)
+
+
+func _draw_cover(rect: Rect2, i: int, weight: float) -> void:
+	var info := _info(i)
+	var path := _cover_path(info)
+	var tex := _detail.get_value(path) as Texture2D
+	if tex == null:
+		tex = _cache.get_value(path) as Texture2D
+	var light := lerpf(0.73, 1.0, weight)
+	if tex == null:
+		if path.is_empty() or _cache.has(path):
+			_draw_placeholder(rect, info, light)
+		else:
+			draw_rect(rect, Color(Palette.NIGHT, 0.32))
+	else:
+		var side := minf(tex.get_width(), tex.get_height())
+		var source := Rect2((tex.get_size() - Vector2.ONE * side) / 2, Vector2.ONE * side)
+		draw_texture_rect_region(tex, rect, source, Color(light,light,light))
+	if weight > 0.1:
+		draw_rect(rect, Color(Palette.MOONLIGHT, weight), false, 4)
+
+
+func _draw_placeholder(rect: Rect2, info: BeatmapInfo, light: float) -> void:
+	var seed_value := SongListLogic.set_key(info).hash()
+	var hue := 0.59 + float(seed_value % 21) / 100.0
+	var tint := Color.from_hsv(hue, 0.48, 0.83 * light)
+	var cell := Atlas.get_size() * 0.5
+	var source := Rect2(Vector2(seed_value % 2, (seed_value >> 1) % 2) * cell, cell).grow(-3)
+	draw_texture_rect_region(Atlas, rect, source, Color.WHITE.lerp(tint, 0.38) * Color(light,light,light))

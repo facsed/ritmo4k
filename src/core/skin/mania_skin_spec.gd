@@ -215,3 +215,7 @@ func image(ini_key: String) -> String:
 static func default_index(c: int) -> String:
 	var distance_to_edge: int = mini(c, KEYS - 1 - c)
 	return "1" if distance_to_edge % 2 == 0 else "2"
+
+
+func light_disabled(key: String) -> bool:
+	return image(key).strip_edges().to_lower().get_basename() in ["null", "_blank"]

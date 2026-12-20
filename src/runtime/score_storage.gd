@@ -128,8 +128,9 @@ func count() -> int:
 ## del WorkerThreadPool (il thread principale spende ~0,1 ms); l'esito arriva solo nel log.
 func save(r: PlayResult) -> String:
 	ensure_loaded()
+	r.sequence = _lines.size() + 1
 	var entry: Dictionary = entry_from_result(r)
-	var id: String = _new_id(r.timestamp)
+	var id: String = _new_id()
 	entry["id"] = id
 	_append_entry(entry, _serialize(entry))
 	r.set_meta("score_id", id)
@@ -176,7 +177,7 @@ func best_scores(osu_path: String, limit: int = 10) -> Array[PlayResult]:
 	out.sort_custom(func(a: PlayResult, b: PlayResult) -> bool:
 		if a.score != b.score:
 			return a.score > b.score
-		return a.timestamp < b.timestamp)  # a parità vince chi l'ha fatto prima
+		return a.sequence < b.sequence if a.sequence != b.sequence else a.timestamp < b.timestamp)  # a parità vince chi l'ha fatto prima
 	return out.slice(0, limit)
 
 
@@ -220,15 +221,18 @@ static func entry_from_result(r: PlayResult) -> Dictionary:
 	var counts: Dictionary = {}
 	for k: Variant in r.counts:
 		counts[str(k)] = int(r.counts[k])
-	return {
+	var data := {
 		"osu_path": r.osu_path, "title": r.title, "artist": r.artist, "version": r.version,
 		"mode": int(r.mode), "mods": r.mods.duplicate(), "rate": _finite(r.rate),
+		"chart_od": _finite(r.chart_od), "chart_hp": _finite(r.chart_hp), "custom_od": r.custom_od,
 		"scoring_mode": int(r.scoring_mode), "score": r.score, "accuracy": _finite(r.accuracy),
 		"max_combo": r.max_combo, "max_possible_combo": r.max_possible_combo, "counts": counts,
 		"unstable_rate": _finite(r.unstable_rate), "mean_offset_ms": _finite(r.mean_offset_ms),
 		"grade": r.grade, "passed": r.passed, "final_hp": _finite(r.final_hp),
-		"timestamp": r.timestamp, "events": r.hit_events.size(),
+		"events": r.hit_events.size(),
 	}
+	r.add_identity(data)
+	return data
 
 
 ## JSON non sa scrivere NaN/infinito: li salviamo come 0.
@@ -276,7 +280,14 @@ static func write_replay(path: String, entry: Dictionary, events: Array[HitEvent
 		times[i] = e.time_ms
 		lanes[i] = clampi(e.lane + 1, 0, 255)
 		flags[i] = (FLAG_TAIL if e.is_tail else 0) | (FLAG_STRONG if e.is_strong else 0)
-	var json_bytes: PackedByteArray = JSON.stringify(entry).to_utf8_buffer()
+	var header := entry.duplicate()
+	var targets := {}
+	for i in n:
+		if events[i].has_meta("target_ms"):
+			targets[str(i)] = events[i].get_meta("target_ms")
+	if not targets.is_empty():
+		header["miss_targets"] = targets
+	var json_bytes: PackedByteArray = JSON.stringify(header).to_utf8_buffer()
 	var payload: PackedByteArray = REPLAY_MAGIC.to_ascii_buffer()
 	payload.append(REPLAY_VERSION)
 	payload.append_array(_u32(json_bytes.size()))
@@ -342,6 +353,10 @@ static func _decode_payload(p: PackedByteArray, with_events: bool) -> Dictionary
 	var bytes_per_event: int = 4 + 1 + 4 + 8 + 1 + 1
 	if pos + n * bytes_per_event != p.size():
 		return {}
+	var targets: Variant = parsed.get("miss_targets", {})
+	parsed.erase("miss_targets")
+	if not targets is Dictionary:
+		return {}
 	if not with_events:
 		return {"entry": parsed, "events": []}
 	var idx: PackedInt32Array = p.slice(pos, pos + n * 4).to_int32_array()
@@ -361,6 +376,8 @@ static func _decode_payload(p: PackedByteArray, with_events: bool) -> Dictionary
 		var e := HitEvent.make(idx[i], judg[i] as Judgement.Type, off[i], times[i], lanes[i] - 1,
 				(flags[i] & FLAG_TAIL) != 0)
 		e.is_strong = (flags[i] & FLAG_STRONG) != 0
+		if e.judgement == Judgement.Type.MISS and typeof(targets.get(str(i))) in [TYPE_FLOAT, TYPE_INT]:
+			e.set_meta("target_ms", float(targets[str(i)]))
 		events[i] = e
 	return {"entry": parsed, "events": events}
 
@@ -518,6 +535,8 @@ func _rebuild_from_replays() -> void:
 		entry["id"] = path.get_file().get_basename()
 		found.append(entry)
 	found.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a.get("sequence", 0)) != int(b.get("sequence", 0)):
+			return int(a.get("sequence", 0)) < int(b.get("sequence", 0))
 		return int(a.get("timestamp", 0)) < int(b.get("timestamp", 0)))
 	for entry in found:
 		_append_entry(entry, _serialize(entry))
@@ -544,7 +563,7 @@ func _migrate_legacy() -> void:
 			continue
 		var r: PlayResult = PlayResult.from_dict(d)
 		var entry: Dictionary = entry_from_result(r)
-		var id: String = _new_id(r.timestamp)
+		var id: String = _new_id()
 		entry["id"] = id
 		if not write_replay(replay_path(id), entry, r.hit_events):
 			push_error("ScoreStorage: migrazione interrotta, scores.json lasciato com'era")
@@ -593,12 +612,11 @@ func _backup_legacy() -> void:
 	DirAccess.rename_absolute(legacy_path(), bak)
 
 
-## Id unico e ordinabile: timestamp in secondi + contatore/caso, controllando i file esistenti.
-func _new_id(timestamp: int) -> String:
-	var base: int = timestamp if timestamp > 0 else int(Time.get_unix_time_from_system())
+func _new_id() -> String:
+	var base := _lines.size() + 1
 	var id: String = ""
 	for _attempt in 64:
-		id = "%d_%04x" % [base, randi() & 0xFFFF]
+		id = "s%012d_%08x" % [base, randi()]
 		if not FileAccess.file_exists(replay_path(id)):
 			return id
 	# 64 collisioni di fila sono praticamente impossibili: aggiungo i microsecondi
