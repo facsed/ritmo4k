@@ -1,0 +1,44 @@
+name: Test Ritmo4K
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  godot:
+    name: Godot 4.8 · Windows
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Scarica e verifica Godot 4.8
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'godot.zip'
+          $dir = Join-Path $env:RUNNER_TEMP 'godot'
+          $url = 'https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_win64.exe.zip'
+          Invoke-WebRequest $url -OutFile $zip -MaximumRetryCount 3
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne 'a7e86c1dcbf8a1846f5f26c3d35a2bdd222459b5fc74c52f13f4422941e38001') {
+            throw 'SHA-256 di Godot inatteso'
+          }
+          Expand-Archive $zip $dir
+          "RITMO_GODOT=$dir\Godot_v4.8-stable_win64_console.exe" >> $env:GITHUB_ENV
+
+      - name: Importazione, test unitari e smoke test
+        shell: pwsh
+        run: |
+          $env:APPDATA = (New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\ritmo-profile").FullName
+          ./scripts/run_tests.ps1 -NoGolden
