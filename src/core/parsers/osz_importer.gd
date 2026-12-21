@@ -28,12 +28,18 @@ static func import_osz(zip_path: String, songs_root: String = "user://songs", re
 		if f.get_extension().to_lower() != "osu":
 			continue
 		has_osu = true
-		# Solo le intestazioni: basta a sapere se modalità e tasti sono supportati, senza
-		# estrarre un set che la libreria scarterebbe per intero.
-		if OsuParser.parse_text(zip.read_file(f).get_string_from_utf8(), "", true) != null:
+		# Conta solo ciò che l'estrazione scriverà davvero: i percorsi sospetti vengono saltati.
+		if safe_relative_path(f) == "":
+			reason = "percorso rifiutato: " + f
+			continue
+		# Lettura completa, come farà la libreria: le sole intestazioni lascerebbero passare
+		# mappe senza oggetti validi. Il report locale evita lo stato statico condiviso
+		# con le altre letture nei thread (anteprime, scansione).
+		var parse_report: Dictionary = {}
+		if OsuParser.parse_text_report(zip.read_file(f).get_string_from_utf8(), "", false, parse_report) != null:
 			playable = true
 			break
-		reason = OsuParser.last_error
+		reason = str(parse_report.get("error", ""))
 	zip.close()
 	if not has_osu:
 		last_error = "L'archivio non contiene mappe (.osu): " + zip_path.get_file()

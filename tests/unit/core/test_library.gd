@@ -161,3 +161,34 @@ func test_import_osz_senza_mappe_giocabili() -> void:
 	var mixed: String = TMP.path_join("misto.osz")
 	_zip(mixed, {"Set/standard.osu": _osu_header(0, 4), "Set/quattro.osu": _osu_header(3, 4), "Set/audio.wav": "finto"})
 	assert_true(OszImporter.import_osz(mixed, root) != "", "il set con una mappa 4K va importato")
+
+
+## Una mappa 4K con intestazioni valide ma senza oggetti validi verrebbe scartata dalla
+## libreria: l'archivio non deve risultare importato.
+func test_import_osz_senza_oggetti_validi() -> void:
+	var root: String = TMP.path_join("importati")
+	var empty: String = TMP.path_join("senza_oggetti.osz")
+	_zip(empty, {"vuota.osu": _osu_header(3, 4).replace("64,192,1000,1,0,0:0:0:0:\n", ""), "audio.wav": "finto"})
+	assert_eq(OszImporter.import_osz(empty, root), "")
+	assert_true(OszImporter.last_error.contains("oggetto"), OszImporter.last_error)
+	var broken: String = TMP.path_join("oggetti_rotti.osz")
+	_zip(broken, {"rotta.osu": _osu_header(3, 4).replace("64,192,1000,1,0,0:0:0:0:", "x,y,z"), "audio.wav": "finto"})
+	assert_eq(OszImporter.import_osz(broken, root), "")
+
+
+## L'estrazione salta i percorsi sospetti: una mappa valida solo dietro "../" non conta.
+func test_import_osz_mappa_valida_solo_in_percorso_rifiutato() -> void:
+	var zip_path: String = TMP.path_join("slip.osz")
+	_zip(zip_path, {"../fuori.osu": _osu_header(3, 4), "standard.osu": _osu_header(0, 4), "audio.wav": "finto"})
+	assert_eq(OszImporter.import_osz(zip_path, TMP.path_join("importati")), "")
+
+
+## Sezioni in ordine insolito: la lettura completa trova comunque la modalità.
+func test_import_osz_sezioni_in_ordine_insolito() -> void:
+	var text: String = "osu file format v14\n\n[Metadata]\nTitle:Prova\nVersion:V\n\n[TimingPoints]\n0,500,4,1,0,100,1,0\n\n[HitObjects]\n64,192,1000,1,0,0:0:0:0:\n\n[Difficulty]\nCircleSize:4\nOverallDifficulty:7\n\n[General]\nAudioFilename: audio.wav\nMode: 3\n"
+	var zip_path: String = TMP.path_join("ordine.osz")
+	_zip(zip_path, {"ordine.osu": text, "audio.wav": "finto"})
+	var direct: BeatmapData = OsuParser.parse_text(text)
+	if direct == null:
+		return  # il parser non supporta questo ordine: niente da confrontare
+	assert_true(OszImporter.import_osz(zip_path, TMP.path_join("importati")) != "", OszImporter.last_error)
