@@ -188,3 +188,23 @@ func test_autoplay_tutto_ottimo() -> void:
 	for e in p.events:
 		if e.judgement == Judgement.Type.GREAT and b.hit_objects[e.object_index].is_big:
 			assert_true(e.is_strong)
+
+
+## Codex: un rullo che inizia subito dopo una nota non deve rubarle il colpo in tempo.
+## Kat a 1000, rullo da 1050 (tick ogni 125 ms, finestra ±62,5: accetta già da 987,5).
+func test_rullo_non_ruba_il_colpo_alla_nota_precedente() -> void:
+	var p := _start([[1000, 8], "256,192,1050,2,0,L|456:192,1,140"])
+	_hit(p, KL, 1000)
+	_hit(p, DL, 1050)
+	p.ruleset.update(1700)
+	assert_eq(p.events[0].object_index, 0, "il primo colpo va alla kat")
+	assert_eq(p.events[0].judgement, Judgement.Type.GREAT)
+	assert_true(_of(p, Judgement.Type.TICK_HIT).size() >= 1, "il rullo riceve il colpo successivo")
+	assert_eq(_of(p, Judgement.Type.MISS).size(), 0)
+
+
+## Lo stesso caso con l'automatico: tutte le note OTTIMO.
+func test_autoplay_nota_seguita_da_rullo() -> void:
+	var p := CoreTestHelpers.autoplay(_map([[1000, 8], "256,192,1050,2,0,L|456:192,1,140"]), CoreTestHelpers.settings())
+	assert_eq(CoreTestHelpers.count(p.events, Judgement.Type.GREAT), 1)
+	assert_eq(CoreTestHelpers.count(p.events, Judgement.Type.MISS), 0)
