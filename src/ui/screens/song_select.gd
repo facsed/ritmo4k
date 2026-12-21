@@ -891,6 +891,8 @@ func _clear_selection() -> void:
 	_loop_b = -1.0
 	_refresh_range_caption()
 	_graph.bpm_at = Callable()
+	# Senza selezione la modalità torna 4K: il totale delle mod deve seguirla come le righe.
+	_update_mods_ui()
 
 
 func _on_item_selected(info: BeatmapInfo) -> void:
