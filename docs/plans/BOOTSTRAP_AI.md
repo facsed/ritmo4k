@@ -61,7 +61,25 @@ Prima dell'intervento `.claude/settings.json` e `.claude/hooks/` non esistevano,
   - Bash e PowerShell aggirano il guard. Serve decidere se aggiungere un matcher per i comandi shell;
   - Codex e Antigravity non leggono questi hook;
   - `worktrees/release` ha una modifica senza commit di circa 6000 righe a `scripts/run_tests.ps1`, da rivedere prima di integrarla. Il gate dipende solo dalla riga `QUALITY GATE` e dal codice di uscita.
-- Prossimo passo: revisione indipendente con `/codex:adversarial-review` sui file degli hook, poi la fase 6.
+- Revisione avversariale di Codex: 12 rilievi.
+  - Corretti nel guard:
+    - prefissi `\\?\` e `\\.\`, flussi alternativi e nomi 8.3;
+    - symlink e junction seguiti fino al file reale;
+    - payload ambigui o con tipi inattesi;
+    - `.replay.json` senza nome;
+    - glob con `*` limitato alla cartella e `**` per le sottocartelle;
+    - fail-closed anche nel caricamento, con `onFailure: "block"` sul matcher.
+  - Corretti nel gate:
+    - lock con handle esclusivo;
+    - errori di git ora con exit 2;
+    - impronta sul contenuto, indipendente da stage, commit e rinomine;
+    - stato scritto in modo atomico e ricontrollato sotto lock;
+    - timeout validato;
+    - kill verificato;
+    - timeout ed errori di ambiente non memorizzati.
+  - Corretto nei test: un setup fallito interrompe la suite e ogni hook ha un timeout.
+  - Test degli hook: 77 su 77.
+- Prossimo passo: fase 6.
 
 ## Fase 6 successiva
 

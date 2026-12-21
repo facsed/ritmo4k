@@ -5,6 +5,11 @@ Set-StrictMode -Version 2
 $ErrorActionPreference = 'Stop'
 $script:Utf8 = New-Object System.Text.UTF8Encoding $false
 [Console]::OutputEncoding = $script:Utf8
+# Process.Start usa la codifica di input della console per lo stdin dei figli: con UTF-8 "con BOM"
+# il BOM finisce in testa ai dati (es. al primo percorso di git hash-object --stdin-paths).
+try { [Console]::InputEncoding = $script:Utf8 } catch { }
+# Testo inviato ai comandi nativi (es. git --stdin-paths): in PS 5.1 il predefinito è ASCII.
+$OutputEncoding = $script:Utf8
 
 # Legge stdin come byte e decodifica in UTF-8: [Console]::In in PS 5.1 usa la codepage OEM.
 function Read-HookInput {
