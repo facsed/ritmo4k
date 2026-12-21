@@ -28,6 +28,13 @@ var scroll_multiplier: float = 1.0
 func _scroll_scale() -> float:
 	return maxf(0.05, scroll_multiplier) / maxf(0.05, rate)
 
+
+## Spostamento dell'effetto rispetto al bersaglio: dove stava la nota quando è stata colpita.
+## offset_real è HitEvent.offset_ms, già diviso per il rate: per tornare ai ms di mappa della
+## posizione si rimoltiplica per il rate. scroll_scale contiene già 1/rate.
+static func effect_dx(offset_real: float, play_rate: float, velocity: float, scroll_scale: float) -> float:
+	return -offset_real * play_rate * velocity * scroll_scale
+
 var time_ms: float = 0.0
 var states: PackedByteArray = PackedByteArray()
 var preview_mode: bool = false
@@ -219,7 +226,7 @@ func on_judged(e: HitEvent) -> void:
 		big = beatmap.hit_objects[e.object_index].is_big
 		if not snap_hit_effects and e.has_offset() and e.object_index < _vel.size():
 			# dove si trovava la nota: in anticipo era ancora a destra del bersaglio
-			dx = -e.offset_ms * _vel[e.object_index] * _scroll_scale()
+			dx = effect_dx(e.offset_ms, rate, _vel[e.object_index], _scroll_scale())
 	_fx_big[i] = 1 if big else 0
 	_fx_kiai[i] = 1 if _beats.is_kiai(time_ms) else 0
 	_fx_x[i] = dx

@@ -137,3 +137,17 @@ func test_real_scroll_mania() -> void:
 			field._update_scroll(402.0)
 			assert_almost(field._y(pos) - field._line_y, reference * (2 if t == 1200.0 else 1), 0.001)
 	field.free()
+
+
+## Codex: l'effetto di un colpo fuori tempo nel Tamburo deve stare dove la nota era disegnata
+## all'istante del colpo, a ogni rate (prima il rate si applicava due volte).
+func test_tamburo_effetto_dove_era_la_nota() -> void:
+	var velocity: float = 0.4
+	for play_rate: float in [0.5, 1.0, 1.5, 2.0]:
+		var scale: float = 1.0 / play_rate  # _scroll_scale() con moltiplicatore 1
+		var note_ms: float = 1000.0
+		var hit_map_ms: float = 1040.0      # 40 ms di mappa in ritardo
+		var offset_real: float = (hit_map_ms - note_ms) / play_rate
+		# posizione disegnata della nota all'istante del colpo, relativa al bersaglio
+		var note_x: float = (note_ms - hit_map_ms) * velocity * scale
+		assert_almost(TaikoPlayfield.effect_dx(offset_real, play_rate, velocity, scale), note_x, 0.001, "rate %.1f" % play_rate)
