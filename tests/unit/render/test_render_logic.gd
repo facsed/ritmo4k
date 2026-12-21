@@ -113,3 +113,28 @@ func test_sdf_batch_buffer() -> void:
 	batch.commit()
 	assert_eq(batch.multimesh.visible_instance_count, 4)
 	batch.free()
+
+
+## Codex: con mappe molto dense le forme oltre la capacità sparivano per tutta la partita (le teste
+## delle note, disegnate per ultime). Il lotto cresce dopo il primo frame pieno.
+func test_sdf_batch_cresce_dopo_un_frame_pieno() -> void:
+	var batch := SdfBatch.new(4)
+	batch.begin()
+	for i in 10:
+		batch.add(SdfBatch.Shape.RING, Vector2.ZERO, Vector2.ONE, Color.WHITE)
+	batch.commit()
+	assert_true(batch.capacity >= 10, "capacità %d" % batch.capacity)
+	batch.begin()
+	for i in 10:
+		batch.add(SdfBatch.Shape.RING, Vector2(i, 0), Vector2.ONE, Color.WHITE)
+	batch.commit()
+	assert_eq(batch.count, 10, "il frame successivo le disegna tutte")
+	assert_eq(batch.multimesh.visible_instance_count, 10)
+	assert_almost(batch.buffer_value(9, 3), 9.0)
+	# Senza scarti la capacità non cambia: nessuna allocazione nei frame normali.
+	var before: int = batch.capacity
+	batch.begin()
+	batch.add(SdfBatch.Shape.RING, Vector2.ZERO, Vector2.ONE, Color.WHITE)
+	batch.commit()
+	assert_eq(batch.capacity, before)
+	batch.free()
