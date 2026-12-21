@@ -124,3 +124,22 @@ func test_tamburo_facile_duro_girandole() -> void:
 		if b.hit_objects[i].kind == HitObjectData.Kind.SWELL:
 			assert_true(hr.hit_objects[i].required_hits >= b.hit_objects[i].required_hits)
 			assert_true(ez.hit_objects[i].required_hits < b.hit_objects[i].required_hits)
+
+
+## Il moltiplicatore di ogni riga del pannello mod deve coincidere con quello applicato al
+## punteggio: in 4K Moderna Immortale non dimezza, in Classica e in Tamburo sì.
+func test_moltiplicatore_per_mod_segue_la_modalita_di_punteggio() -> void:
+	var modern := PlaySettings.ScoringMode.MODERN
+	var classic := PlaySettings.ScoringMode.CLASSIC
+	assert_almost(ModSystem.mod_multiplier(BeatmapData.Mode.MANIA, ModId.Id.NO_FAIL, modern), 1.0)
+	assert_almost(ModSystem.mod_multiplier(BeatmapData.Mode.MANIA, ModId.Id.NO_FAIL, classic), 0.5)
+	assert_almost(ModSystem.mod_multiplier(BeatmapData.Mode.TAIKO, ModId.Id.NO_FAIL, modern), 0.5)
+	for mode in [BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO]:
+		for scoring in [modern, classic]:
+			for d in ModSystem.definitions():
+				var s := PlaySettings.new()
+				s.scoring_mode = scoring
+				var only: Array[int] = [int(d["id"])]
+				s.mods = only
+				assert_almost(ModSystem.mod_multiplier(mode, int(d["id"]), scoring),
+						ModSystem.score_multiplier(mode, s), 0.0001, "riga e totale divergono per %s" % d["acronym"])

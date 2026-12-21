@@ -1222,6 +1222,8 @@ func _preview_settings() -> PlaySettings:
 	s.custom_rate = _custom_rate
 	_apply_difficulty(s)
 	s.keep_pitch = Settings.keep_pitch
+	# Il moltiplicatore mostrato dipende dalla modalità di punteggio scelta dall'utente.
+	s.scoring_mode = Settings.scoring_mode as PlaySettings.ScoringMode
 	return s
 
 
@@ -1274,7 +1276,6 @@ func _rebuild_mod_rows() -> void:
 	for c in _drawer.content.get_children():
 		c.queue_free()
 	var mode: int = _current_mode()
-	var key: String = "multiplier_taiko" if mode == BeatmapData.Mode.TAIKO else "multiplier_mania"
 	for d in ModSystem.definitions():
 		if not mode in (d["modes"] as Array):
 			continue
@@ -1309,7 +1310,7 @@ func _rebuild_mod_rows() -> void:
 		desc.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texts.add_child(desc)
 		line.add_child(texts)
-		var mult: float = float(d.get(key, 1.0))
+		var mult: float = ModSystem.mod_multiplier(mode as BeatmapData.Mode, id, Settings.scoring_mode as PlaySettings.ScoringMode)
 		var ml := Ui.mono("×" + UiFormat.decimal(mult, 2), 15,
 				Palette.ACCENT_GOLD if mult > 1.0 else (Palette.TEXT_MUTED if mult == 1.0 else Palette.ACCENT_DON))
 		ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER

@@ -103,15 +103,20 @@ static func changes_pitch(s: PlaySettings) -> bool:
 static func score_multiplier(mode: BeatmapData.Mode, s: PlaySettings) -> float:
 	if s == null:
 		return 1.0
-	var taiko: bool = mode == BeatmapData.Mode.TAIKO
-	var key: String = "multiplier_taiko" if taiko else "multiplier_mania"
 	var m: float = 1.0
+
 	for id in s.mods:
-		# 4K MODERN: IMMORTALE non dimezza (come ScoreV2, ManiaLegacyScoreSimulator)
-		if id == ModId.Id.NO_FAIL and not taiko and s.scoring_mode == PlaySettings.ScoringMode.MODERN:
-			continue
-		m *= float(definition(id).get(key, 1.0))
+		m *= mod_multiplier(mode, id, s.scoring_mode)
 	return m
+
+
+## Moltiplicatore di una singola mod: è quello mostrato nel pannello e usato nel punteggio.
+static func mod_multiplier(mode: BeatmapData.Mode, id: int, scoring: PlaySettings.ScoringMode) -> float:
+	var taiko: bool = mode == BeatmapData.Mode.TAIKO
+	# 4K MODERN: IMMORTALE non dimezza (come ScoreV2, ManiaLegacyScoreSimulator)
+	if id == ModId.Id.NO_FAIL and not taiko and scoring == PlaySettings.ScoringMode.MODERN:
+		return 1.0
+	return float(definition(id).get("multiplier_taiko" if taiko else "multiplier_mania", 1.0))
 
 
 ## COMPARSA: frazione dell'altezza della colonna coperta dall'alto per una certa combo (0..1).
