@@ -229,6 +229,9 @@ static func _build_sliders_and_scroll(t: Theme) -> void:
 		t.set_stylebox("grabber_highlight", type, grab_hi)
 		t.set_stylebox("grabber_pressed", type, grab_hi)
 	t.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	# Senza spazio la barra verticale tocca valori e pulsanti «+» allineati a destra.
+	t.set_constant("scrollbar_h_separation", "ScrollContainer", 12)
+	t.set_constant("scrollbar_v_separation", "ScrollContainer", 12)
 
 	t.set_stylebox("background", "ProgressBar", box(Palette.BG_CANVAS, Palette.BORDER, 1, 6, 0, 0))
 	t.set_stylebox("fill", "ProgressBar", box(Palette.ACCENT_MANIA, Color(0, 0, 0, 0), 0, 6, 0, 0))

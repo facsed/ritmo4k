@@ -243,3 +243,12 @@ func test_grado_argento_con_mod_che_nascondono() -> void:
 	assert_false(GradeStyle.is_silver("A", hidden), "solo SS e S hanno la variante argento")
 	assert_eq(GradeStyle.color("SS", hidden), GradeStyle.SILVER)
 	assert_eq(GradeStyle.mods_text(fl), "VE TO")
+
+
+## La barra di scorrimento verticale non deve toccare valori e pulsanti «+» delle colonne:
+## il tema lascia uno spazio fisso tra contenuto e barra.
+func test_tema_separa_contenuto_e_barra_di_scorrimento() -> void:
+	var theme: Theme = UiTheme.get_theme()
+	assert_true(theme.has_constant("scrollbar_h_separation", "ScrollContainer"), "spazio verso la barra verticale")
+	assert_true(theme.get_constant("scrollbar_h_separation", "ScrollContainer") >= 10)
+	assert_true(theme.get_constant("scrollbar_v_separation", "ScrollContainer") >= 10)
