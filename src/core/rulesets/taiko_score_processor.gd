@@ -126,7 +126,9 @@ func _update_score() -> void:
 		bonus_score = 0
 		return
 	var acc: float = accuracy()
-	var combo_progress: float = _combo_portion / _max_combo_portion if _max_combo_portion > 0.0 else 1.0
+	# Senza colpi normali ancora giudicati (solo tick di rulli o girandole) la combo non vale
+	# nulla: con 1,0 una mappa di soli rulli darebbe 250.000 punti senza input.
+	var combo_progress: float = _combo_portion / _max_combo_portion if _max_combo_portion > 0.0 else 0.0
 	var acc_progress: float = float(_accuracy_judged) / maxi(1, total_judgements)
 	var mult: float = ModSystem.score_multiplier(beatmap.mode, settings)
 	var raw: float = 250000.0 * combo_progress + 750000.0 * pow(acc, 3.6) * acc_progress + _bonus

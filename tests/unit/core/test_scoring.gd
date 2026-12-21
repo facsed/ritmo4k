@@ -191,3 +191,22 @@ func test_salute_tamburo() -> void:
 		h.apply(HitEvent.make(hit_idx, Judgement.Type.OK, 0, 0))
 	assert_false(h.failed, "nel Tamburo non si fallisce durante la partita")
 	assert_eq(h.passed(), h.hp >= 0.5)
+
+
+## Codex: una mappa Tamburo con soli rulli non deve dare punti senza input
+## (senza colpi normali la parte di combo valeva 1,0 per intero).
+func test_tamburo_solo_rulli_senza_input_zero_punti() -> void:
+	var text: String = "osu file format v14\n\n[General]\nMode: 1\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,1,0,100,1,0\n\n[HitObjects]\n256,192,1000,2,0,L|456:192,1,140\n"
+	var b: BeatmapData = OsuParser.parse_text(text)
+	assert_not_null(b, OsuParser.last_error)
+	for mode in [MODERN, CLASSIC]:
+		var p := CoreTestHelpers.start(b, CoreTestHelpers.settings(mode, [ModId.Id.NO_FAIL]))
+		p.ruleset.update(5000.0)
+		assert_eq(p.score.score, 0, "nessun input, modalità %d" % mode)
+		assert_eq(p.score.max_combo, 0)
+		# Un tick colpito dà solo il suo bonus.
+		var q := CoreTestHelpers.start(b, CoreTestHelpers.settings(mode, [ModId.Id.NO_FAIL]))
+		q.ruleset.update(1000.0)
+		q.ruleset.press(TaikoRuleset.Lane.DON_LEFT, 1000.0)
+		q.ruleset.update(5000.0)
+		assert_true(q.score.score > 0 and q.score.score < 10000, "solo il bonus del tick: %d" % q.score.score)
