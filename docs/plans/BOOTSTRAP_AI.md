@@ -83,6 +83,12 @@ Prima dell'intervento `.claude/settings.json` e `.claude/hooks/` non esistevano,
 
 ## Fase 6 successiva
 
+**Esito 2026-12-21**:
+- ARCHITECTURE.md è stato riscritto distinguendo stato attuale e piano, incluso il formato proposto per le fixture di replay.
+- GDD.md raccoglie in bozza il comportamento osservato, con ID stabili, 10 domande aperte e una Cut List di candidati.
+- Il colloquio con il Director resta da fare. Le domande sono nella sezione 12 di GDD.md.
+- Non ho creato fixture protette, perché serve l'autorizzazione del Director.
+
 Proponi prima il merge di docs/ARCHITECTURE.md. Distingui stato attuale e piano per core
 headless, clock DSP e input, renderer e UI. Definisci fixture replay con chart, seed, rate,
 offset, eventi temporizzati e risultati attesi per finestre, note-lock, LN e cambi BPM/SV.
