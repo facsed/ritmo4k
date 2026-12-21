@@ -271,3 +271,23 @@ func test_giudizi_indipendenti_dalla_cadenza() -> void:
 		for hz: int in [30, 60, 90, 120, 144]:
 			for stall: bool in [false, true]:
 				assert_eq(_cadence_run(rate, hz, stall), reference, "rate %.2f, %d Hz, stallo %s" % [rate, hz, stall])
+
+
+## Codex: una nota già scaduta all'istante dell'input non deve prendere il colpo destinato alla
+## successiva a seconda di quando è girato l'ultimo update. OD 5: limite in ritardo 136,5 ms.
+func _late_run(last_update: float) -> Array:
+	var p := _start([[1000, 0, -1], [1150, 0, -1]], MODERN)
+	p.ruleset.update(last_update)
+	p.ruleset.press(0, 1140.0)
+	p.ruleset.release(0, 1141.0)
+	p.ruleset.update(2000.0)
+	return [_judgements(p), p.score.combo, p.score.score]
+
+
+func test_nota_scaduta_non_ruba_il_colpo_alla_successiva() -> void:
+	var expected: Array[Judgement.Type] = [Judgement.Type.MISS, Judgement.Type.PERFECT]
+	var early := _late_run(1133.0)
+	var late := _late_run(1138.0)
+	assert_eq(early[0], expected, "update a 1133 ms")
+	assert_eq(late[0], expected, "update a 1138 ms")
+	assert_eq(early, late, "stesso esito qualunque sia la cadenza")
