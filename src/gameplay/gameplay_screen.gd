@@ -17,6 +17,7 @@ extends Control
 enum PlayState { EMPTY, PLAYING, PAUSED, COUNTDOWN, FAILED, DONE }
 
 const MapBackground := preload("res://src/gameplay/map_background.gd")
+const AutoplayDriver := preload("res://src/gameplay/autoplay_driver.gd")
 const END_DELAY_MS := 1200.0        # attesa dopo l'ultimo oggetto prima dei Risultati
 const COUNTDOWN_USEC := 2000000     # ripresa dalla pausa: 2 secondi per rimettere le dita
 const LOOP_TAIL_MS := 600.0         # pratica: margine dopo B prima di ripartire da A
@@ -28,6 +29,8 @@ var _full_map: BeatmapData          # mappa con le mod applicate
 var _map: BeatmapData               # mappa giocata (in pratica solo il tratto A–B)
 var _is_taiko: bool = false
 var _rate: float = 1.0
+## Callable creato una volta: in _process non si alloca a ogni frame.
+var _autoplay_input: Callable = _on_autoplay_input
 var _skin: SkinConfig
 
 var _ruleset: Ruleset
@@ -522,17 +525,13 @@ func _draw_frame(t: float) -> void:
 
 
 func _run_autoplay(t: float) -> void:
-	while _frame_i < _frames.size() and float(_frames[_frame_i][0]) <= t:
-		var f: Array = _frames[_frame_i]
-		_frame_i += 1
-		var lane: int = int(f[1])
-		if bool(f[2]):
-			_pressed[lane] = true
-			_ruleset.press(lane, float(f[0]))
-			_hit_feedback(lane)
-		else:
-			_pressed[lane] = false
-			_ruleset.release(lane, float(f[0]))
+	_frame_i = AutoplayDriver.run(_ruleset, _frames, _frame_i, t, _autoplay_input)
+
+
+func _on_autoplay_input(lane: int, pressed: bool) -> void:
+	_pressed[lane] = pressed
+	if pressed:
+		_hit_feedback(lane)
 
 
 func _check_end(t: float) -> void:
