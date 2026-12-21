@@ -270,7 +270,8 @@ func _on_metadata(info: BeatmapInfo) -> void:
 	_time.text = ""
 	set_process(has or _requests.active != null)
 	_title.text = info.display_title() if has else "Scegli un brano da suonare"
-	var origin := "Etterna" if has and info.osu_path.get_slice("#", 0).get_extension().to_lower() in ["sm", "ssc"] else "osu!"
+	# Modalità del brano invece della provenienza: niente nomi di altri giochi (AGENTS.md).
+	var origin: String = Ui.mode_name(info.mode, info.key_count) if has else ""
 	_artist.text = ("%s  ·  %s  ·  %s" % [info.artist, info.version, origin]) if has else "Nessun audio disponibile nella coda"
 	for b in [_prev, _play, _next]:
 		b.visible = has

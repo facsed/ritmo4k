@@ -252,3 +252,27 @@ func test_tema_separa_contenuto_e_barra_di_scorrimento() -> void:
 	assert_true(theme.has_constant("scrollbar_h_separation", "ScrollContainer"), "spazio verso la barra verticale")
 	assert_true(theme.get_constant("scrollbar_h_separation", "ScrollContainer") >= 10)
 	assert_true(theme.get_constant("scrollbar_v_separation", "ScrollContainer") >= 10)
+
+
+## AGENTS.md: niente nomi di altri giochi nei testi dell'interfaccia (il mini player mostrava
+## «osu!» ed «Etterna» come provenienza del brano). Si guardano solo le stringhe, non i commenti.
+func test_nessun_nome_di_altri_giochi_nei_testi() -> void:
+	var regex := RegEx.create_from_string("\"[^\"]*(osu!|Etterna|Quaver|StepMania 5)[^\"]*\"")
+	var stack: Array[String] = ["res://src/ui", "res://src/gameplay"]
+	var found: PackedStringArray = []
+	while not stack.is_empty():
+		var dir: String = stack.pop_back()
+		for sub in DirAccess.get_directories_at(dir):
+			stack.append(dir.path_join(sub))
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension() != "gd":
+				continue
+			var path: String = dir.path_join(file)
+			var lines: PackedStringArray = FileAccess.get_file_as_string(path).split("\n")
+			for n in lines.size():
+				var code: String = lines[n].strip_edges()
+				if code.begins_with("#"):
+					continue
+				if regex.search(code) != null:
+					found.append("%s:%d" % [path, n + 1])
+	assert_eq(found, PackedStringArray(), "testi con nomi di altri giochi")
