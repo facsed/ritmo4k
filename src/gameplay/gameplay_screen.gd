@@ -16,6 +16,7 @@ extends Control
 
 enum PlayState { EMPTY, PLAYING, PAUSED, COUNTDOWN, FAILED, DONE }
 
+const MapBackground := preload("res://src/gameplay/map_background.gd")
 const END_DELAY_MS := 1200.0        # attesa dopo l'ultimo oggetto prima dei Risultati
 const COUNTDOWN_USEC := 2000000     # ripresa dalla pausa: 2 secondi per rimettere le dita
 const LOOP_TAIL_MS := 600.0         # pratica: margine dopo B prima di ripartire da A
@@ -207,10 +208,12 @@ func _set_orientation() -> void:
 
 func _build_nodes(raw: BeatmapData) -> void:
 	# sfondo della mappa oscurato
-	var tex: Texture2D = _load_background(raw)
+	var bg := MapBackground.resolve(raw, Game.selected_info)
+	var tex: Texture2D = bg.texture
 	if tex != null:
 		_bg = TextureRect.new()
 		_bg.texture = tex
+		_bg.modulate = bg.modulate
 		_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -324,19 +327,6 @@ func _visual_mods() -> Array[int]:
 		if _settings.has_mod(id):
 			out.append(id)
 	return out
-
-
-func _load_background(b: BeatmapData) -> Texture2D:
-	var path: String = b.background_path()
-	if path == "":
-		return null
-	var real: String = AudioLoader._find_case_insensitive(path)
-	if real == "":
-		return null
-	var img := Image.load_from_file(real)
-	if img == null or img.is_empty():
-		return null
-	return ImageTexture.create_from_image(img)
 
 
 ## Posiziona i figli secondo dimensione del viewport, area sicura e layout touch.

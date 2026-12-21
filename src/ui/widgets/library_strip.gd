@@ -6,7 +6,8 @@ signal thumbnail_ready
 signal opened
 signal browsing(slot: int)
 const Job := preload("res://src/ui/logic/cover_job.gd")
-const Atlas := preload("res://assets/resonance/covers.png")
+const CoverPlaceholder := preload("res://src/ui/logic/cover_placeholder.gd")
+const Atlas := CoverPlaceholder.ATLAS
 const DETAIL_DELAY_US := 120000
 var _direction := 1
 var _detail_path := ""
@@ -336,9 +337,5 @@ func _draw_cover(rect: Rect2, i: int, weight: float) -> void:
 
 
 func _draw_placeholder(rect: Rect2, info: BeatmapInfo, light: float) -> void:
-	var seed_value := SongListLogic.set_key(info).hash()
-	var hue := 0.59 + float(seed_value % 21) / 100.0
-	var tint := Color.from_hsv(hue, 0.48, 0.83 * light)
-	var cell := Atlas.get_size() * 0.5
-	var source := Rect2(Vector2(seed_value % 2, (seed_value >> 1) % 2) * cell, cell).grow(-3)
-	draw_texture_rect_region(Atlas, rect, source, Color.WHITE.lerp(tint, 0.38) * Color(light,light,light))
+	# Stessi valori della partita: vedi CoverPlaceholder.
+	draw_texture_rect_region(Atlas, rect, CoverPlaceholder.region(info), CoverPlaceholder.tint(info, light))
