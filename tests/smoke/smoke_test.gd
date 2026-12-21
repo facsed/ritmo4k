@@ -250,6 +250,20 @@ static func wizard_layout_problems(w: CalibrationWizard) -> PackedStringArray:
 		var title := Rect2(w._title.global_position, w._title.get_combined_minimum_size())
 		if Rect2(w._mini.global_position, w._mini.size).intersects(title):
 			out.append("la striscia compatta copre il titolo")
+	# Il titolo non entra nelle colonne del 4K e il suggerimento dei tasti non copre la corsia
+	# del Tamburo (QA 2026-12: «4K» del titolo sopra la prima colonna, «Centro: F J» sul bordo).
+	var title_text := Rect2(w._title.global_position, w._title.get_combined_minimum_size())
+	if w._mania != null and w._mania.is_visible_in_tree():
+		var stage: Rect2 = w._mania.stage_bounds()
+		var stage_left: float = TouchInputRouter.viewport_safe_rect(w.get_viewport_rect().size).position.x + stage.position.x
+		if title_text.end.x + 12.0 > stage_left:  # almeno 12 px di respiro
+			out.append("il titolo (fino a %.0f px) entra nelle colonne (da %.0f px)" % [title_text.end.x, stage_left])
+	if w._hint.visible and w._hint.text != "" and w._taiko != null and w._taiko.is_visible_in_tree():
+		var hint_font: Font = w._hint.get_theme_font("font")
+		var hint_h: float = hint_font.get_height(w._hint.get_theme_font_size("font_size"))
+		var hint := Rect2(w._hint.global_position, Vector2(w._hint.size.x, hint_h))
+		if hint.intersects(Rect2(w._taiko.global_position, w._taiko.size)):
+			out.append("il suggerimento dei tasti copre la corsia del Tamburo")
 	return out
 
 

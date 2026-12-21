@@ -22,6 +22,10 @@ const ALIGN_LOOP_END_MS := 58000.0
 ## Volume minimo del metronomo (anche con la musica quasi a zero bisogna sentirlo).
 const MIN_VOLUME := 0.5
 const PANEL_MAX_W := 470.0
+## Titolo della barra in alto: dimensione piena e minima, respiro dalla prima colonna del 4K.
+const TITLE_FONT_SIZE := 28
+const TITLE_MIN_FONT_SIZE := 18
+const TITLE_MARGIN := 16.0
 ## Tamburo: altezza della corsia (frazione dell'area sicura). Il pannello sta sotto: con 0,28 a
 ## 720 px i pulsanti di passo della fase 2 finivano tagliati a metà in fondo allo scorrimento.
 const TAIKO_LANE_FRACTION := 0.24
@@ -216,7 +220,7 @@ func _build_top_bar() -> void:
 	back.custom_minimum_size = Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)
 	back.add_theme_font_size_override("font_size", 30)
 	_top.add_child(back)
-	_title = Menu.heading("", 28)
+	_title = Menu.heading("", TITLE_FONT_SIZE)
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_top.add_child(_title)
 
@@ -246,6 +250,7 @@ func _layout() -> void:
 		var panel_top: float = taiko_panel_top(below, _error_bar.visible)
 		panel_rect = Rect2(safe.position.x + 16.0, panel_top, safe.size.x - 32.0, safe.end.y - panel_top - 16.0)
 		_center.position = Vector2(safe.get_center().x - 100.0, _taiko.position.y + _taiko.size.y * 0.5 - 70.0)
+		_fit_title(_top.size.x - UiTheme.BUTTON_HEIGHT - 12.0)
 	else:
 		_mania.layout_visual(safe)
 		var stage := _mania.stage_bounds()
@@ -263,6 +268,9 @@ func _layout() -> void:
 			x = right + (space_r - w) * 0.5
 		panel_rect = Rect2(x, top_bottom, w, safe.end.y - top_bottom - 16.0)
 		_center.position = Vector2(stage_mid - 100.0, bottom * 0.30)
+		# Il titolo sta nel margine a sinistra delle colonne: su schermi stretti si rimpicciolisce
+		# invece di finire sopra la prima colonna.
+		_fit_title(left - _top.position.x - UiTheme.BUTTON_HEIGHT - 12.0 - TITLE_MARGIN)
 	_error_bar.size = Vector2(440.0, 48.0)
 	_center.size = Vector2(200.0, 140.0)
 	_panel.position = panel_rect.position
@@ -275,11 +283,24 @@ func _layout() -> void:
 	_mini.size = ms
 	_hint.visible = _mini.visible
 	_hint.text = _tap_hint()
-	_hint.position = Vector2(safe.end.x - 616.0, _mini.position.y + ms.y + 6.0)
+	var hint_y: float = _mini.position.y + ms.y + 6.0
+	if _is_taiko():
+		# Sotto la striscia c'è già la corsia: il suggerimento va sotto la corsia.
+		hint_y = _taiko.position.y + _taiko.size.y + 6.0
+	_hint.position = Vector2(safe.end.x - 616.0, hint_y)
 	_hint.size = Vector2(600.0, 24.0)
 	# Router: i tocchi sui pannelli non sono colpi. I pannelli sono registrati come Control
 	# bloccanti (_build): qui resta solo un bordo di respiro attorno al «‹», piccolo bersaglio.
 	_router.blocked_rects = [Rect2(_top.position, Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)).grow(8.0)]
+
+
+## Dimensione del titolo: la più grande, fino a TITLE_FONT_SIZE, che entra in max_w.
+func _fit_title(max_w: float) -> void:
+	var font: Font = _title.get_theme_font("font")
+	var fs: int = TITLE_FONT_SIZE
+	while fs > TITLE_MIN_FONT_SIZE and font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > max_w:
+		fs -= 1
+	_title.add_theme_font_size_override("font_size", fs)
 
 
 ## Tamburo: quota del pannello sotto la corsia (lane_bottom = fondo della corsia).
