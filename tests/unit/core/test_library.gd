@@ -142,3 +142,22 @@ func test_percorsi_sicuri() -> void:
 	assert_false(":" in OszImporter.sanitize_name("a:b?c"))
 	assert_true(OszImporter.sanitize_name("") != "")
 	assert_true(OszImporter.sanitize_name("CON").to_upper() != "CON")
+
+
+func _osu_header(mode: int, keys: int) -> String:
+	return "osu file format v14\n\n[General]\nAudioFilename: audio.wav\nMode: %d\n\n[Metadata]\nTitle:Prova\nVersion:V\n\n[Difficulty]\nCircleSize:%d\nOverallDifficulty:7\n\n[TimingPoints]\n0,500,4,1,0,100,1,0\n\n[HitObjects]\n64,192,1000,1,0,0:0:0:0:\n" % [mode, keys]
+
+
+## Un archivio con sole mappe non giocabili (osu! standard, 7K) non deve risultare importato
+## né lasciare una cartella vuota di brani nella libreria.
+func test_import_osz_senza_mappe_giocabili() -> void:
+	var zip_path: String = TMP.path_join("standard.osz")
+	_zip(zip_path, {"Set/standard.osu": _osu_header(0, 4), "Set/sette.osu": _osu_header(3, 7), "Set/audio.wav": "finto"})
+	var root: String = TMP.path_join("importati")
+	assert_eq(OszImporter.import_osz(zip_path, root), "")
+	assert_true(OszImporter.last_error.contains("4K") or OszImporter.last_error.contains("tasti"), OszImporter.last_error)
+	assert_false(DirAccess.dir_exists_absolute(root.path_join("standard")), "nessuna cartella creata")
+	# Una sola difficoltà giocabile basta per importare il set.
+	var mixed: String = TMP.path_join("misto.osz")
+	_zip(mixed, {"Set/standard.osu": _osu_header(0, 4), "Set/quattro.osu": _osu_header(3, 4), "Set/audio.wav": "finto"})
+	assert_true(OszImporter.import_osz(mixed, root) != "", "il set con una mappa 4K va importato")

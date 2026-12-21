@@ -22,13 +22,24 @@ static func import_osz(zip_path: String, songs_root: String = "user://songs", re
 		last_error = "Impossibile aprire l'archivio: " + zip_path
 		return ""
 	var has_osu: bool = false
+	var playable: bool = false
+	var reason: String = ""
 	for f in zip.get_files():
-		if f.get_extension().to_lower() == "osu":
-			has_osu = true
+		if f.get_extension().to_lower() != "osu":
+			continue
+		has_osu = true
+		# Solo le intestazioni: basta a sapere se modalità e tasti sono supportati, senza
+		# estrarre un set che la libreria scarterebbe per intero.
+		if OsuParser.parse_text(zip.read_file(f).get_string_from_utf8(), "", true) != null:
+			playable = true
 			break
+		reason = OsuParser.last_error
 	zip.close()
 	if not has_osu:
 		last_error = "L'archivio non contiene mappe (.osu): " + zip_path.get_file()
+		return ""
+	if not playable:
+		last_error = "Nessuna mappa giocabile (solo 4K e Tamburo) in %s: %s" % [zip_path.get_file(), reason]
 		return ""
 	DirAccess.make_dir_recursive_absolute(songs_root)
 	var dest: String = unique_folder(songs_root, sanitize_name(zip_path.get_file().get_basename()))
