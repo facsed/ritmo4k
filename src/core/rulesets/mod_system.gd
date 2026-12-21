@@ -56,11 +56,23 @@ static func definitions() -> Array[Dictionary]:
 	]
 
 
-static func definition(id: int) -> Dictionary:
+## Indice per id costruito una volta sola: definition() è chiamata dal punteggio a ogni giudizio
+## e ricreare l'elenco sarebbe un'allocazione per nota. Voci in sola lettura perché condivise.
+static var _by_id: Dictionary = _build_index()
+const _EMPTY: Dictionary = {}
+
+
+static func _build_index() -> Dictionary:
+	var index: Dictionary = {}
 	for d in definitions():
-		if d["id"] == id:
-			return d
-	return {}
+		d.make_read_only()
+		index[d["id"]] = d
+	index.make_read_only()
+	return index
+
+
+static func definition(id: int) -> Dictionary:
+	return _by_id.get(id, _EMPTY)
 
 
 ## True se id si può aggiungere alle mod attive (controlla l'incompatibilità in entrambi i versi).

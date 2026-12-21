@@ -143,3 +143,13 @@ func test_moltiplicatore_per_mod_segue_la_modalita_di_punteggio() -> void:
 				s.mods = only
 				assert_almost(ModSystem.mod_multiplier(mode, int(d["id"]), scoring),
 						ModSystem.score_multiplier(mode, s), 0.0001, "riga e totale divergono per %s" % d["acronym"])
+
+
+## Il punteggio MODERNO chiede il moltiplicatore a ogni giudizio: la definizione di una mod
+## deve venire da un indice già costruito, senza ricreare l'elenco (niente allocazioni per nota).
+func test_definizione_mod_senza_ricostruire_l_elenco() -> void:
+	var a: Dictionary = ModSystem.definition(ModId.Id.HIDDEN)
+	var b: Dictionary = ModSystem.definition(ModId.Id.HIDDEN)
+	assert_true(is_same(a, b), "stessa voce indicizzata")
+	assert_eq(String(a.get("acronym", "")), "NA")
+	assert_true(ModSystem.definition(9999).is_empty(), "id sconosciuto")
