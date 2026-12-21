@@ -6,3 +6,5 @@ build/
 # Chiavi di firma: MAI nel repository
 *.keystore
 *.jks
+# Worktree locali di Claude Code
+.claude/worktrees/
