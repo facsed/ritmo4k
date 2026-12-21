@@ -288,6 +288,8 @@ func _build_profile() -> void:
 	_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	box.add_child(_avatar)
+	# Senza immagine scelta il riquadro resterebbe un vuoto di 90 px in cima al pannello.
+	_avatar.visible = _avatar.texture != null
 	var picker := FileDialog.new()
 	picker.access = FileDialog.ACCESS_FILESYSTEM
 	picker.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -311,6 +313,7 @@ func _build_profile() -> void:
 		var image := Image.load_from_file(AVATAR)
 		if image != null and not image.is_empty():
 			_avatar.texture = ImageTexture.create_from_image(image)
+			_avatar.visible = true
 	_refresh_access()
 
 
@@ -349,6 +352,7 @@ func _load_photo(path: String) -> void:
 		_message.text = "Immagine illeggibile o troppo grande."
 		return
 	_avatar.texture = ImageTexture.create_from_image(image)
+	_avatar.visible = true
 	_refresh_access()
 	_message.text = "Immagine salvata sul dispositivo."
 
@@ -378,3 +382,9 @@ func _save_profile(active: bool) -> void:
 		_message.text = "Profilo attivo solo per questa sessione."
 		return
 	_profile.close_drawer()
+
+
+## Modalità foto: --azione=accesso apre il pannello del profilo ospite.
+func _on_before_photo() -> void:
+	if str(user_args().get("azione", "")) == "accesso":
+		_open_profile()
