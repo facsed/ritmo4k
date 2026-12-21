@@ -34,6 +34,7 @@ var _last_drag_usec: int = 0
 var _font: Font
 var _mono: Font
 const Covers := preload("res://src/ui/widgets/library_strip.gd")
+const CoverPlaceholder := preload("res://src/ui/logic/cover_placeholder.gd")
 var thumbnails: Covers
 var _sb_header: StyleBoxFlat
 var _sb_diff: StyleBoxFlat
@@ -348,6 +349,11 @@ func _draw_header(rect: Rect2, g: Dictionary) -> void:
 			var side := minf(texture.get_width(), texture.get_height())
 			var crop := Rect2((texture.get_size() - Vector2.ONE * side) / 2, Vector2.ONE * side)
 			draw_texture_rect_region(texture, Rect2(tx, rect.position.y + 7, 48, 48), crop)
+		else:
+			# Senza immagine (o ancora in caricamento) la stessa copertina procedurale della
+			# striscia: altrimenti resta un buco tra la freccia e il titolo.
+			draw_texture_rect_region(CoverPlaceholder.ATLAS, Rect2(tx, rect.position.y + 7, 48, 48),
+					CoverPlaceholder.region(first), CoverPlaceholder.tint(first))
 		tx += 60
 	var avail: float = bx - tx - 8.0
 	draw_string(_font, Vector2(tx, rect.position.y + 27), _fit(String(g["title"]), avail, 19, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Palette.TEXT_PRIMARY)
