@@ -314,14 +314,14 @@ static func _build_resonance(t: Theme) -> void:
 		t.set_font("font", kind, serif if primary else sans)
 		t.set_font_size("font_size", kind, 34 if primary else 24)
 		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-			var bg := Color(Palette.NIGHT, 0.72) if player else Color.TRANSPARENT
+			var bg := Color(Palette.NIGHT, 0.92) if player else Color(Palette.OCEAN, 0.69)
 			if state != "normal":
 				bg = Color(Palette.OCEAN, 0.92) if player else Color(Palette.MIST, 0.16)
 			if state.contains("pressed"):
 				bg = Color(Palette.OCEAN, 0.96)
 			if state == "focus" or primary:
 				bg = Color.TRANSPARENT
-			var border := 3 if state == "focus" else 0
-			t.set_stylebox(state, kind, box(bg, Palette.LAVENDER, border, 4, 0, 0))
+			var border := 3 if state == "focus" else (0 if primary else 1)
+			t.set_stylebox(state, kind, box(bg, Palette.LAVENDER if state != "normal" else Color("73728e"), border, 9, 0, 0))
 			var key: String = "font_color" if state == "normal" else "font_" + state + "_color"
 			t.set_color(key, kind, Palette.OCEAN if primary else Palette.MOONLIGHT)

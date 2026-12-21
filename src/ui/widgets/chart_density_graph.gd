@@ -93,6 +93,7 @@ func _move_marker() -> void:
 func _draw_marker() -> void:
 	var r := graph_rect()
 	var y := r.position.y
+	_marker.draw_line(Vector2(0,y),Vector2(0,r.end.y),Color("090d20cc"),5)
 	_marker.draw_line(Vector2(0,y),Vector2(0,r.end.y),Palette.IVORY,2)
 	_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,y-6),Vector2(6,y),Vector2(0,y+6),Vector2(-6,y)]),Palette.IVORY)
 

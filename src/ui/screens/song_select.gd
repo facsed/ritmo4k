@@ -79,6 +79,8 @@ var _title: Label
 var _subtitle: Label
 var _stats: GridContainer
 var _best_box: VBoxContainer
+var _bar: HBoxContainer
+var _rate_group: HBoxContainer
 var _mods_button: Button
 var _rate_label: Button
 var _practice_button: Button
@@ -160,21 +162,21 @@ var _expanded := false
 
 
 func _add_backdrop() -> void:
-	var sea := TextureRect.new()
-	sea.texture = preload("res://assets/resonance/sea.png")
-	sea.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sea.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	sea.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sea.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(sea)
+	var sky := HubBackdrop.new()
+	sky.home = false
+	add_child(sky)
 
 
 func _build_browser() -> void:
 	body.add_theme_constant_override("separation", 6)
 	var top := Ui.hbox(10)
 	body.add_child(top)
+	top.draw.connect(func() -> void:
+		top.draw_rect(Rect2(-160,-100,top.size.x+320,top.size.y+106),Color("101326f0")))
 	var back := Style.button("‹  Libreria", handle_back, 160, 30)
 	back.add_theme_font_override("font", Style.SERIF)
+	back.add_theme_color_override("font_color", Palette.IVORY)
+	back.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	top.add_child(back)
 	for i in 3:
 		var tab := Style.button(["Tutte", "4K", "Tamburo"][i], _on_mode_filter.bind(i), [92, 82, 130][i], 22)
@@ -188,7 +190,7 @@ func _build_browser() -> void:
 	_search.clear_button_enabled = true
 	_search.custom_minimum_size = Vector2(188, 56)
 	_search.expand_to_text_length = false
-	_search.add_theme_stylebox_override("normal", UiTheme.box(Color(Palette.NIGHT,0.2),Palette.MIST,0,0,12,4))
+	_search.add_theme_stylebox_override("normal", UiTheme.box(Color("191d32"),Color("53536a"),1,7,10,4))
 	_search.text_changed.connect(_on_search_changed)
 	top.add_child(_search)
 	_sort = Style.option(SongListLogic.SORT_LABELS, 128)
@@ -276,7 +278,7 @@ func _build_browser() -> void:
 	right.add_child(Ui.spacer(true))
 	_preview_head = Ui.hbox(14)
 	right.add_child(_preview_head)
-	_title = Style.label(51,true)
+	_title = Style.song_title(51)
 	_preview_head.add_child(Ui.expand(_title,true,false,1.3))
 	_subtitle = Style.label(24)
 	_subtitle.add_theme_color_override("font_color", Palette.MIST)
@@ -285,7 +287,7 @@ func _build_browser() -> void:
 	_close_preview = Style.button("×  Chiudi", _toggle_preview, 148, 23, true)
 	_close_preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_preview_head.add_child(_close_preview)
-	_name = Style.label(56,true)
+	_name = Style.song_title(56)
 	right.add_child(_name)
 	_artist = Style.label(22)
 	right.add_child(_artist)
@@ -296,6 +298,7 @@ func _build_browser() -> void:
 	popup.id_focused.connect(_focus_icon)
 	_difficulty.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_difficulty.add_theme_font_size_override("font_size", 39)
+	_difficulty.add_theme_stylebox_override("normal", UiTheme.box(Color("14192d99"), Color("baa9db66"), 1, 7, 10, 0))
 	_difficulty.add_theme_color_override("font_color", Palette.LAVENDER)
 	_difficulty.item_selected.connect(func(i: int) -> void:
 		if i == _variants.size() and _current != null and SongListLogic.is_etterna(_current):
@@ -361,7 +364,7 @@ func _build_candidate_panel() -> void:
 	_candidate_panel.hide()
 	_main.add_child(Ui.expand(_candidate_panel, true, true))
 	_candidate_index = Style.label(19)
-	_candidate_name = Style.label(52, true)
+	_candidate_name = Style.song_title(52)
 	_candidate_artist = Style.label(22)
 	_candidate_version = Style.label(37, true)
 	_candidate_stats = Style.label(21)
@@ -373,22 +376,26 @@ func _build_candidate_panel() -> void:
 
 func _mark_tab(active: int) -> void:
 	for i in _tabs.size():
-		var box := UiTheme.box(Color.TRANSPARENT, Palette.MOONLIGHT, 0, 0, 0, 0)
+		var box := UiTheme.box(Color("373250a6") if i == active else Color.TRANSPARENT, Palette.IVORY, 0, 0, 0, 0)
 		box.border_width_bottom = 3 if i == active else 0
 		_tabs[i].add_theme_stylebox_override("normal",box)
 		_tabs[i].add_theme_color_override("font_color", Palette.MOONLIGHT if i == active else Palette.MIST)
 
 
 func _build_bar() -> void:
-	var bar := Ui.hbox(12)
+	var bar := Ui.hbox(18)
+	_bar = bar
+	bar.draw.connect(Style.draw_footer.bind(bar))
 	body.add_child(bar)
 	_mods_button = Style.button("Mod", _open_mods, 146)
 	bar.add_child(Ui.expand(_mods_button))
-	bar.add_child(Style.button("−", _change_rate.bind(-1), 56, 27, true))
+	_rate_group = Ui.hbox(0)
+	bar.add_child(Ui.expand(_rate_group))
+	_rate_group.add_child(Style.button("−", _change_rate.bind(-1), 56, 27))
 	_rate_label = Style.button("1,00×", _set_rate.bind(1.0), 104)
 	_rate_label.tooltip_text = "Ripristina 1,00×"
-	bar.add_child(_rate_label)
-	bar.add_child(Style.button("+", _change_rate.bind(1), 56, 27, true))
+	_rate_group.add_child(Ui.expand(_rate_label))
+	_rate_group.add_child(Style.button("+", _change_rate.bind(1), 56, 27))
 	_skin_button = Style.button("Skin", _on_skin, 115)
 	bar.add_child(Ui.expand(_skin_button))
 	_practice_button = Style.button("Pratica", Callable(), 145)
@@ -399,12 +406,17 @@ func _build_bar() -> void:
 	_play_button = Style.Play.new()
 	_play_button.pressed.connect(_on_play)
 	bar.add_child(_play_button)
+	for b: Button in [_mods_button, _skin_button, _practice_button]:
+		b.draw.connect(Style.draw_separator.bind(b))
 
 
 func _build_preview(left: VBoxContainer) -> void:
 	left.alignment = BoxContainer.ALIGNMENT_CENTER
 	_preview_frame = PanelContainer.new()
-	_preview_frame.add_theme_stylebox_override("panel", UiTheme.box(Color(Palette.NIGHT,0.65), Palette.MIST, 2, 12, 4, 4))
+	var frame := UiTheme.box(Color(Palette.NIGHT,0.65), Color(Palette.LAVENDER,0.6), 1, 12, 4, 4)
+	frame.shadow_color = Color(Palette.LAVENDER,0.18)
+	frame.shadow_size = 8
+	_preview_frame.add_theme_stylebox_override("panel", frame)
 	_preview_frame.gui_input.connect(_on_preview_input)
 	_preview_frame.tooltip_text = "Tocca per mettere in pausa o riprendere"
 	_preview = ChartPreviewWidget.new()
@@ -413,7 +425,14 @@ func _build_preview(left: VBoxContainer) -> void:
 	_records = UiDrawer.new("Record locali", 540.0)
 	add_child(_records)
 	_best_box = _records.content
-	_records.closed.connect(func() -> void: _close_preview.grab_focus())
+	_records.closed.connect(_restore_records_focus)
+
+
+func _restore_records_focus() -> void:
+	for target: Control in [_close_preview, _toggle, _search]:
+		if target.is_visible_in_tree() and (not target is BaseButton or not target.disabled):
+			target.grab_focus()
+			return
 
 
 func _open_records() -> void:
@@ -432,6 +451,8 @@ func _page(page: int) -> void:
 	_main.visible = page == 0
 	_normal.visible = not _expanded
 	_preview_col.visible = _expanded
+	Style.set_footer_mode(_bar, _rate_group, _expanded)
+	_difficulty.add_theme_color_override("font_color", Color("f2dfc0") if _expanded else Palette.LAVENDER)
 	_pack_row.visible = not _expanded and page != 1
 	_pack_line.visible = _pack_row.visible
 	for node in [_preview_head, _mapper, _stats, _preview_actions]:
@@ -1389,6 +1410,11 @@ func _on_play() -> void:
 
 
 func _restore_skin_view() -> void:
+	var state := Game.library_return
+	if not state.is_empty():
+		# La card cambia il brano, non le impostazioni della sessione.
+		_mods = state.mods.duplicate()
+		_custom_rate = state.rate
 	if not _requested_path.is_empty():
 		Game.library_return = {}
 		# La richiesta del lettore prevale anche su un filtro incompatibile.
@@ -1396,7 +1422,7 @@ func _restore_skin_view() -> void:
 		if requested == null or (_filter_mode != SongListLogic.FILTER_ALL and requested.mode != _filter_mode):
 			_filter_mode = SongListLogic.FILTER_ALL
 			_mark_tab(0)
-	var state := Game.library_return
+		return
 	if state.is_empty():
 		return
 	_resume = state
@@ -1408,8 +1434,6 @@ func _restore_skin_view() -> void:
 	_list.remembered = state.difficulties.duplicate()
 	_search.text = state.query
 	_band.select(state.band)
-	_mods = state.mods.duplicate()
-	_custom_rate = state.rate
 	_practice_button.button_pressed = state.practice
 
 
@@ -1476,7 +1500,8 @@ func _leave_preview() -> void:
 	_menu_track = _current
 	if _current != null and _current.audio_path == _loaded_audio_path:
 		if _clock.is_playing() or _clock.is_paused():
-			_menu_position = _clock.time_ms()
+			# Il lettore riprende dalla posizione audio, senza offset di giudizio.
+			_menu_position = maxf(0.0, _clock.raw_time_ms())
 	_clock.stop()
 
 
@@ -1524,12 +1549,12 @@ func _input(event: InputEvent) -> void:
 				return
 			_list.move_selection(-1)
 		KEY_ENTER, KEY_KP_ENTER:
-			if typing or _grid_scroll.visible or get_viewport().gui_get_focus_owner() is BaseButton:
+			if event.is_echo() or typing or _grid_scroll.visible or get_viewport().gui_get_focus_owner() is BaseButton:
 				return
 			if not _list.visible or not _list.toggle_current():
 				_on_play()
 		KEY_SPACE:
-			if typing:
+			if event.is_echo() or typing or get_viewport().gui_get_focus_owner() is BaseButton:
 				return
 			_toggle_pause()
 		_:

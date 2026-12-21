@@ -2,7 +2,6 @@
 extends RefCounted
 
 const Style := preload("res://src/ui/widgets/library_controls.gd")
-const SEA := preload("res://assets/resonance/sea.png")
 static var _theme: Theme
 
 
@@ -11,29 +10,25 @@ static func install(screen: Control) -> void:
 		_theme = UiTheme.get_theme().duplicate() as Theme
 		_configure(_theme)
 	screen.theme = _theme
-	var sea := TextureRect.new()
-	sea.texture = SEA
-	sea.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	sea.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	sea.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sea.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	sea.modulate = Color(0.75,0.78,0.9)
-	screen.add_child(sea)
+	var sky := HubBackdrop.new()
+	sky.home = false
+	sky.modulate = Color(0.78,0.78,0.86)
+	screen.add_child(sky)
 
 
 static func _configure(t: Theme) -> void:
 	t.set_font("font","HeaderLabel",Style.SERIF)
-	t.set_font_size("font_size","HeaderLabel",27)
-	t.set_color("font_color","HeaderLabel",Palette.MOONLIGHT)
+	t.set_font_size("font_size","HeaderLabel",32)
+	t.set_color("font_color","HeaderLabel",Palette.IVORY)
 	t.set_color("font_color","MutedLabel",Palette.MIST)
 	t.set_color("font_color","SmallLabel",Palette.MIST)
-	t.set_stylebox("panel","CardPanel",UiTheme.box(Color(Palette.NIGHT,0.92), Color(Palette.MIST,0.6),1,8,16,14))
+	t.set_stylebox("panel","CardPanel",UiTheme.box(Color(Palette.NIGHT,0.72), Color(Palette.MIST,0.6),1,8,16,14))
 	for kind in ["Button","ChipButton","AccentButton","OptionButton"]:
 		var primary: bool = kind == "AccentButton"
 		var chip: bool = kind == "ChipButton"
 		for state in ["normal","hover","pressed","hover_pressed","focus","disabled"]:
 			var on: bool = state.contains("pressed")
-			var fill := Color(Palette.OCEAN,0.65) if state != "normal" else Color(Palette.NIGHT,0.36)
+			var fill := Color(Palette.OCEAN,0.65) if state != "normal" else Color(Palette.OCEAN,0.82)
 			var border := Color(Palette.MIST,0.55)
 			var ink := Palette.MOONLIGHT
 			if primary:
@@ -41,14 +36,17 @@ static func _configure(t: Theme) -> void:
 				ink = Palette.OCEAN
 			if on and chip:
 				ink = Palette.LAVENDER
-				border = ink
+				border = Palette.IVORY
+				fill = Color("413867e0")
 			if state == "disabled":
 				fill = Color(Palette.NIGHT,0.3)
 				ink = Color(Palette.MIST,0.6)
 			var box := UiTheme.box(fill,border,1,5,10,6)
 			if chip:
-				box.set_border_width_all(0)
-				box.border_width_bottom = 3 if on else 1
+				box.set_border_width_all(1)
+				if on:
+					box.shadow_color = Color("ffc78755")
+					box.shadow_size = 5
 			if state == "focus":
 				box = UiTheme.box(Color.TRANSPARENT, Palette.LAVENDER,2,5,10,6)
 			t.set_stylebox(state,kind,box)
@@ -61,7 +59,9 @@ static func heading(text: String, fs: int = 30) -> Label:
 	var label := Ui.label(text)
 	label.add_theme_font_override("font",Style.SERIF)
 	label.add_theme_font_size_override("font_size",fs)
-	label.add_theme_color_override("font_color",Palette.MOONLIGHT)
+	label.add_theme_color_override("font_color",Palette.IVORY)
+	label.add_theme_color_override("font_shadow_color", Color("110f25"))
+	label.add_theme_constant_override("shadow_outline_size", 3)
 	return label
 
 

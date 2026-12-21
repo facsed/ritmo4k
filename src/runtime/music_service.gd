@@ -58,14 +58,26 @@ var _failed := {}
 var _dirty := true
 var _results := false
 var _hub_wanted: bool = false
+var _meter_bus := StringName("RitmoMenuSpectrum_%d" % get_instance_id())
+var _meter_users := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Library.library_changed.connect(_library_changed)
+	# Solo i due deck del menu, dopo le dissolvenze. Nessun effetto su Master o SongClock.
+	AudioServer.add_bus()
+	var bus := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(bus, _meter_bus)
+	AudioServer.set_bus_send(bus, &"Master")
+	var analyzer := AudioEffectSpectrumAnalyzer.new()
+	analyzer.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_1024
+	analyzer.buffer_length = 0.15
+	AudioServer.add_bus_effect(bus, analyzer)
+	AudioServer.set_bus_effect_enabled(bus, 0, false)
 	for i in 2:
 		var p := AudioStreamPlayer.new()
-		p.bus = "Master"
+		p.bus = _meter_bus
 		p.volume_db = -80.0
 		p.finished.connect(_on_finished.bind(i))
 		add_child(p)
@@ -80,9 +92,26 @@ func _exit_tree() -> void:
 	for deck in _decks:
 		deck.stop()
 		deck.stream = null
+	var bus := AudioServer.get_bus_index(_meter_bus)
+	if bus > 0:
+		AudioServer.remove_bus(bus)
 
 
 # ------------------------------------------------------------------ API
+
+## Le card possono sovrapporsi durante una transizione tra schermate.
+func listen_spectrum(enable: bool) -> void:
+	_meter_users = maxi(0, _meter_users + (1 if enable else -1))
+	var bus := AudioServer.get_bus_index(_meter_bus)
+	if bus > 0:
+		AudioServer.set_bus_effect_enabled(bus, 0, _meter_users > 0)
+
+
+func menu_spectrum() -> AudioEffectSpectrumAnalyzerInstance:
+	var bus := AudioServer.get_bus_index(_meter_bus)
+	if bus <= 0 or _meter_users == 0:
+		return null
+	return AudioServer.get_bus_effect_instance(bus, 0) as AudioEffectSpectrumAnalyzerInstance
 
 ## L'hub vuole la musica: riprende il brano corrente o carica il più recente della cronologia.
 func enter_hub() -> void:

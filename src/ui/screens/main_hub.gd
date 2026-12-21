@@ -1,7 +1,10 @@
-## Home Resonance. Il trasporto resta di proprietà di MusicService.
+## Home Void Requiem. Il trasporto resta di proprietà di MusicService.
 class_name MainHub
 extends UiScreen
 
+static var _menu_material: ShaderMaterial
+
+var _sky: HubBackdrop
 var _library_label: Label
 var _continue_slot: VBoxContainer
 var _player_card: MusicPlayerCard
@@ -22,7 +25,8 @@ var _logout: Button
 
 
 func _add_backdrop() -> void:
-	add_child(HubBackdrop.new())
+	_sky = HubBackdrop.new()
+	add_child(_sky)
 
 
 func _build() -> void:
@@ -31,42 +35,76 @@ func _build() -> void:
 		Game.skin = SkinLoader.load_by_name(Settings.skin_name)
 	var inset := MarginContainer.new()
 	Ui.expand(inset, true, true)
-	for edge in ["left", "right", "top", "bottom"]:
-		inset.add_theme_constant_override("margin_" + edge, 12)
+	inset.add_theme_constant_override("margin_left", 16)
+	inset.add_theme_constant_override("margin_right", 20)
 	body.add_child(inset)
-	var column := Ui.vbox()
+	var column := Ui.vbox(0)
 	inset.add_child(column)
-	var content := Ui.hbox(0)
+	var content := Control.new()
 	Ui.expand(content, true, true)
 	column.add_child(content)
-	var menu := Ui.vbox(6)
-	menu.custom_minimum_size.x = 440
-	menu.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+	var menu := Control.new()
+	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(menu)
-	var title := Ui.label("Ritmo4K", "MoonTitle")
+	var title := _art(Rect2(0, 0, 460, 206))
+	title.accessibility_name = "Ritmo4K"
+	title.position = Vector2.ZERO
 	menu.add_child(title)
-	var play := _action("Gioca", "play", _on_play)
-	menu.add_child(play)
-	menu.add_child(_action("Importa", "import", func() -> void: Router.goto(Router.IMPORT)))
-	menu.add_child(_action("Skin e layout", "layers", func() -> void: _open_settings(SettingsScreen.TAB_TOUCH)))
+	_action(menu, "Gioca", Rect2(21, 206, 428, 99), _on_play)
+	_action(menu, "Importa", Rect2(26, 305, 391, 71), func() -> void: Router.goto(Router.IMPORT))
+	_action(menu, "Skin e layout", Rect2(26, 376, 380, 76), func() -> void: _open_settings(SettingsScreen.TAB_TOUCH))
+
 	_library_label = Ui.label("", "SmallLabel")
+	_library_label.position = Vector2(40, 460)
+	_library_label.custom_minimum_size = Vector2(226, 35)
+	_library_label.add_theme_font_size_override("font_size", 16)
 	_library_label.add_theme_color_override("font_color", Palette.MIST)
-	_library_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_library_label.add_theme_stylebox_override("normal", _pill(false))
+	_library_label.draw.connect(_draw_badge.bind(_library_label, false))
 	menu.add_child(_library_label)
-	var space := Control.new()
-	space.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.add_child(space)
-	var settings := _action("", "gear", func() -> void: _open_settings(SettingsScreen.TAB_OFFSET))
+	var motion := MenuButton.new()
+	motion.position = Vector2(40, 515)
+	motion.custom_minimum_size = Vector2(328, 35)
+	motion.flat = false
+	motion.text = "TEMA: VOID REQUIEM (OSCURO)"
+	motion.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	motion.add_theme_font_size_override("font_size", 16)
+	motion.add_theme_color_override("font_color", Palette.MIST)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		motion.add_theme_stylebox_override(state, _pill(state != "normal"))
+	motion.draw.connect(_draw_badge.bind(motion, true))
+	var options := motion.get_popup()
+	options.add_check_item("Animazioni", 0)
+	options.set_item_checked(0, HubBackdrop.motion)
+	options.id_pressed.connect(func(_id: int) -> void:
+		HubBackdrop.motion = not HubBackdrop.motion
+		_sky.stars.set_process(HubBackdrop.motion)
+		options.set_item_checked(0, HubBackdrop.motion)
+	)
+	menu.add_child(motion)
+
+	var actions := Ui.hbox(12)
+	content.add_child(actions)
+	_access = Ui.button("Accesso", _open_profile, "MoonPlayer", 46)
+	_access.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_access.add_theme_constant_override("h_separation", 12)
+	_access.add_theme_font_size_override("font_size", 18)
+	actions.add_child(_access)
+	var settings := Ui.button("", func() -> void: _open_settings(SettingsScreen.TAB_OFFSET), "MoonPlayer", 46)
+	settings.custom_minimum_size = Vector2(48, 46)
 	settings.tooltip_text = "Calibrazione e impostazioni"
 	settings.accessibility_name = settings.tooltip_text
-	settings.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_access = Ui.button("Accesso", _open_profile, "GhostButton")
-	_access.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	content.add_child(_access)
-	content.add_child(settings)
+	settings.draw.connect(_gear.bind(settings))
+	actions.add_child(settings)
+	actions.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	actions.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	actions.position.y = 14
 	_build_profile()
 	_continue_slot = Ui.vbox(0)
 	column.add_child(_continue_slot)
+	content.resized.connect(_fit_menu.bind(menu, content))
+	_fit_menu(menu, content)
 
 	Imports.changed.connect(_update_library_label)
 	Library.scan_started.connect(_update_library_label)
@@ -77,61 +115,105 @@ func _build() -> void:
 	_on_library_changed()
 
 
-func _action(caption: String, kind: String, callback: Callable) -> Button:
-	var b := MenuButtonArt.new()
-	b.kind = kind
-	b.theme_type_variation = "MoonPlay" if kind == "play" else "MoonAction"
-	b.custom_minimum_size = Vector2(56, 56) if kind == "gear" else Vector2(360, 68 if kind == "play" else 60)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	b.accessibility_name = caption
-	b.focus_mode = Control.FOCUS_ALL
-	b.pressed.connect(callback)
-	b.caption = caption
-	return b
+## Le coordinate dell'atlante coincidono con quelle del disegno a 1349 × 698.
+## I nodi sono pulsanti reali, separati dallo sfondo per focus, pressione e animazioni.
+const MENU_ART := preload("res://assets/resonance/reference_home.png")
 
 
-class MenuButtonArt extends Button:
-	var kind: String
-	var caption: String
+func _fit_menu(menu: Control, content: Control) -> void:
+	if content.size.y <= 0.0 or content.size.x <= 0.0:
+		return
+	var scale_x := clampf((content.size.x + 68.0) / 1349.0, 0.8, 1.2)
+	var scale_y := (content.size.y + MusicPlayerCard.HEIGHT + 32.0) / 698.0
+	menu.scale = Vector2.ONE * minf(scale_x, minf(scale_y, content.size.y / 540.0))
+	menu.position = Vector2(-32, -16 + maxf(0, (content.size.y - 582 * menu.scale.y) * 0.5))
 
-	func _draw() -> void:
-		var color := Palette.MOONLIGHT
-		var c := Vector2(28, size.y * 0.5)
-		var w := size.x
-		var h := size.y
-		if kind == "play":
-			var fill := Palette.IVORY
-			if is_pressed():
-				fill = Palette.LAVENDER
-			elif is_hovered():
-				fill = Color.WHITE
-			draw_colored_polygon(PackedVector2Array([Vector2(3,3), Vector2(w-30,3),
-				Vector2(w-3,30), Vector2(w-3,h-3), Vector2(3,h-3)]), fill)
-			color = Palette.OCEAN
-			draw_colored_polygon(PackedVector2Array([c+Vector2(-7,-13), c+Vector2(14,0), c+Vector2(-7,13)]), color)
-		elif kind == "gear":
-			draw_circle(c, 22, Color(Palette.NIGHT, 0.65), true, -1, true)
-			draw_arc(c, 11, 0, TAU, 40, color, 2, true)
-			draw_arc(c, 4, 0, TAU, 24, color, 2, true)
-			for i in 8:
-				var v := Vector2.RIGHT.rotated(i * TAU / 8)
-				draw_line(c + v * 11, c + v * 16, color, 4, true)
-			return
-		elif kind == "import":
-			draw_line(c + Vector2(0,6), c + Vector2(0,-14), color, 2, true)
-			draw_polyline(PackedVector2Array([c+Vector2(-8,-6), c+Vector2(0,-14), c+Vector2(8,-6)]), color, 2, true)
-			draw_polyline(PackedVector2Array([c+Vector2(-13,2), c+Vector2(-13,12), c+Vector2(13,12), c+Vector2(13,2)]), color, 2, true)
-		else:
-			for i in 3:
-				var p := c + Vector2(0, i * 6 - 6)
-				draw_polyline(PackedVector2Array([p+Vector2(-15,0), p+Vector2(0,8), p+Vector2(15,0)]), color, 2, true)
-			draw_polyline(PackedVector2Array([c+Vector2(-15,-6), c+Vector2(0,-14), c+Vector2(15,-6)]), color, 2, true)
-		var font := get_theme_font("font")
-		var fs := get_theme_font_size("font_size")
-		var baseline := c.y + (font.get_ascent(fs) - font.get_descent(fs)) * 0.5
-		draw_string(font, Vector2(62, baseline), caption, HORIZONTAL_ALIGNMENT_LEFT, w-70, fs, color)
-		if kind != "play":
-			draw_line(Vector2(0,h-1), Vector2(w,h-1), Color(Palette.MIST,0.42), 1)
+
+## Le coordinate logiche del ritaglio restano 460 × 452 anche per atlanti più grandi.
+func _art(rect: Rect2) -> TextureRect:
+	var texture := AtlasTexture.new()
+	texture.atlas = MENU_ART
+	var atlas_scale := Vector2(MENU_ART.get_size()) / Vector2(460, 452)
+	texture.region = Rect2(rect.position * atlas_scale, rect.size * atlas_scale)
+	texture.filter_clip = true
+	var artwork := TextureRect.new()
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.size = rect.size
+	artwork.texture = texture
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _menu_material == null:
+		_menu_material = _make_menu_material()
+	artwork.material = _menu_material
+	return artwork
+
+
+static func _make_menu_material() -> ShaderMaterial:
+	var fade := ShaderMaterial.new()
+	fade.shader = preload("res://src/ui/widgets/void_menu.gdshader")
+
+	return fade
+
+
+func _action(menu: Control, caption: String, region: Rect2, callback: Callable) -> void:
+	var button := Button.new()
+	# Il bagliore esterno non è interattivo. Evita sovrapposizioni di un pixel
+	# quando il viewport arrotonda le coordinate scalate del menu.
+	var hit := region.grow_individual(0, -3, 0, -3)
+	button.position = hit.position
+	button.custom_minimum_size = hit.size
+	button.accessibility_name = caption
+	button.focus_mode = Control.FOCUS_ALL
+	button.pressed.connect(callback)
+	var artwork := _art(Rect2(0, region.position.y, 460, region.size.y))
+	artwork.position = Vector2(-hit.position.x, region.position.y - hit.position.y)
+	button.add_child(artwork)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.draw.connect(_highlight.bind(button, artwork))
+	menu.add_child(button)
+
+
+func _highlight(button: Button, artwork: TextureRect) -> void:
+	var glow := 1.0
+	if button.is_pressed():
+		glow = 0.8
+	elif button.is_hovered() or button.has_focus():
+		glow = 1.24
+	artwork.self_modulate = Color(glow, glow, glow)
+
+
+func _pill(active: bool) -> StyleBoxFlat:
+	var box := UiTheme.box(Color("383751ed") if active else Color("252537e6"),
+			Palette.LAVENDER if active else Color("646379"), 1, 16, 0, 4)
+	box.content_margin_left = 47
+	box.content_margin_right = 14
+	box.shadow_color = Color("080712ac")
+	box.shadow_size = 6
+	return box
+
+
+func _draw_badge(node: Control, palette: bool) -> void:
+	var c := Vector2(27, node.size.y * 0.5)
+	var ink := Color("aaa5cb")
+	if palette:
+		node.draw_circle(c, 9.0, ink, true, -1, true)
+		for p in [Vector2(-4, 0), Vector2(-2, -4), Vector2(3, -4), Vector2(5, 5)]:
+			node.draw_circle(c + p, 4.0 if p.y > 0 else 1.3, Palette.OCEAN, true, -1, true)
+		var d := Vector2(node.size.x - 20, c.y)
+		node.draw_colored_polygon(PackedVector2Array([d + Vector2(-6,-4), d + Vector2(6,-4), d + Vector2(0,5)]), Palette.MIST)
+	else:
+		node.draw_rect(Rect2(c + Vector2(-10,-5), Vector2(20,12)), ink)
+		node.draw_rect(Rect2(c + Vector2(-10,-8), Vector2(9,4)), ink)
+		node.draw_line(c + Vector2(-10,-4), c + Vector2(10,-4), Palette.OCEAN, 1)
+
+
+func _gear(button: Button) -> void:
+	var c := button.size * 0.5
+	var ink := Color("c2b9e3")
+	button.draw_arc(c, 7, 0, TAU, 40, ink, 5, true)
+	for i in 8:
+		var v := Vector2.RIGHT.rotated(i * TAU / 8)
+		button.draw_line(c + v * 8, c + v * 12, ink, 5, true)
 
 
 func _on_play() -> void:
@@ -157,7 +239,8 @@ func _update_library_label() -> void:
 		_library_label.text = "Scansione della libreria…"
 		return
 	var n: int = Library.get_all().size()
-	_library_label.text = "Libreria: %d mappe" % n if n > 0 else "Libreria vuota: importa un pacchetto .osz per iniziare."
+	_library_label.text = "LIBRERIA: %d MAPPE" % n
+	_library_label.reset_size()
 
 
 func _on_library_changed() -> void:
@@ -232,7 +315,8 @@ func _build_profile() -> void:
 
 
 func _refresh_access() -> void:
-	_access.text = "Accesso · " + Game.guest.nickname.left(12) if Game.guest.active else "Accesso"
+	_access.custom_minimum_size.x = 274 if Game.guest.active else 142
+	_access.text = "Accesso: " + Game.guest.nickname.left(12) if Game.guest.active else "Accesso"
 	_access.icon = _avatar.texture if Game.guest.active else null
 	_access.add_theme_constant_override("icon_max_width", 36)
 
@@ -252,9 +336,12 @@ func _load_photo(path: String) -> void:
 	if _photo_job != null:
 		return
 	_photo_job = CoverJob.new(path)
+	var job := _photo_job
 	_photo_job.start()
 	while not _photo_job.is_done():
 		await get_tree().process_frame
+		if _photo_job != job:
+			return
 	_photo_job.collect()
 	var image := _photo_job.image
 	_photo_job = null
@@ -269,6 +356,7 @@ func _load_photo(path: String) -> void:
 func _exit_tree() -> void:
 	if _photo_job != null:
 		_photo_job.collect()
+		_photo_job = null
 
 
 func _save_profile(active: bool) -> void:

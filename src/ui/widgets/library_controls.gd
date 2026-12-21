@@ -55,11 +55,33 @@ static func button(caption: String, action: Callable, width: int, fs: int = 23, 
 	if outline:
 		b.add_theme_font_override("font", SERIF)
 		for state in ["normal", "hover", "pressed"]:
-			b.add_theme_stylebox_override(state, UiTheme.box(Color(Palette.NIGHT, 0.32 if state == "normal" else 0.8), Palette.MOONLIGHT, 2, 7, 10, 0))
+			var gold := caption in ["Anteprima chart", "Record locali"] or caption.begins_with("OD") or caption.begins_with("HP")
+			var frame := Color("e2be97") if gold else Color("787899")
+			var box := UiTheme.box(Color("25283ee8") if state == "normal" else Color("433957"),frame,2,9,10,0)
+			box.shadow_color = Color(frame,0.17)
+			box.shadow_size = 4
+			b.add_theme_stylebox_override(state, box)
+		b.add_theme_color_override("font_color", Palette.IVORY if caption == "Anteprima chart" else Palette.MOONLIGHT)
+		b.draw.connect(_inner_rim.bind(b))
 	var icons := {"Pack":"grid","Chart":"list","Mod":"mod","Skin":"layers","Pratica":"target","Anteprima chart":"keys"}
 	if icons.has(caption):
 		decorate(b,icons[caption])
 	return b
+
+
+static func _inner_rim(b: Button) -> void:
+	var rim := UiTheme.box(Color.TRANSPARENT, Color("d3c3e238"),1,5,0,0)
+	b.draw_style_box(rim,Rect2(Vector2(6,6),b.size-Vector2(12,12)))
+
+
+static func song_title(fs: int) -> Label:
+	var l := label(fs, true)
+	var font := FontVariation.new()
+	font.base_font = SERIF
+	font.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): 700}
+	l.add_theme_font_override("font", font)
+	l.add_theme_color_override("font_color", Color.WHITE)
+	return l
 
 
 static func label(fs: int, serif: bool = false) -> Label:
@@ -68,7 +90,9 @@ static func label(fs: int, serif: bool = false) -> Label:
 	l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	l.add_theme_font_override("font", SERIF if serif else SANS)
 	l.add_theme_font_size_override("font_size", fs)
-	l.add_theme_color_override("font_color", Palette.MOONLIGHT)
+	l.add_theme_color_override("font_color", Palette.IVORY if serif else Palette.MOONLIGHT)
+	l.add_theme_color_override("font_shadow_color", Color("090b1fdb"))
+	l.add_theme_constant_override("shadow_outline_size", 3 if serif else 2)
 	return l
 
 
@@ -79,27 +103,100 @@ static func option(items: Array[String], width: int) -> OptionButton:
 	b.clip_text = true
 	b.add_theme_font_override("font", SERIF)
 	b.add_theme_font_size_override("font_size", 22)
-	b.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+	b.add_theme_stylebox_override("normal", UiTheme.box(Color("1d2036e8"),Color("676580"),1,7,8,2))
 	for item in items:
 		b.add_item(item)
 	return b
 
 
+## La fascia supera i margini della safe area senza spostare i bersagli touch.
+static func draw_footer(bar: HBoxContainer) -> void:
+	bar.draw_rect(Rect2(-160,-6,bar.size.x+320,bar.size.y+120),Color("17192ef7"))
+	bar.draw_line(Vector2(-160,-6),Vector2(bar.size.x+160,-6),Color("585978"),1.4,true)
+
+
+static func draw_separator(b: Button) -> void:
+	b.draw_line(Vector2(51,11),Vector2(51,b.size.y-11),Color("817f9c99"),1.2,true)
+
+
+static func set_footer_mode(bar: HBoxContainer, rate: HBoxContainer, expanded: bool) -> void:
+	for node in bar.get_children():
+		if node is Play:
+			node.panel_mode = expanded
+			node.queue_redraw()
+		elif node is Button:
+			_footer_style(node, expanded, false)
+		elif node == rate:
+			for step: Button in rate.get_children():
+				_footer_style(step, expanded or step.get_index() != 1, true)
+
+
+static func _footer_style(b: Button, framed: bool, rate: bool) -> void:
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.add_theme_font_override("font", SANS)
+	b.add_theme_color_override("icon_normal_color", Palette.MIST)
+	if not b.has_theme_color_override("font_color"):
+		b.add_theme_color_override("font_color", Palette.MIST)
+	for state: String in ["normal","hover","pressed","hover_pressed","focus"]:
+		var focus := state == "focus"
+		var selected := state.contains("pressed")
+		var fill := Color("242740") if framed else Color.TRANSPARENT
+		if selected or state == "hover":
+			fill = Color("40385c") if selected else Color("31344f")
+		var border := Palette.IVORY if focus or selected else Color(Palette.MIST, 0.36)
+		var box := UiTheme.box(Color.TRANSPARENT if focus else fill, border, 2 if focus or framed or selected else 0, 10, 0 if rate else 12, 0)
+		if rate and framed and b.get_index() != 1:
+			var side := 0 if b.get_index() == 2 else 1
+			box.set_corner_radius(side,0)
+			box.set_corner_radius(3-side,0)
+		if rate and b.get_index() == 1:
+			box.set_corner_radius_all(0)
+			box.border_width_left = 0
+			box.border_width_right = 0
+		b.add_theme_stylebox_override(state,box)
+
+
 class Play extends Button:
+	var panel_mode: bool = false
+
 	func _ready() -> void:
 		theme_type_variation = "MoonPlay"
 		accessibility_name = "Gioca"
-		custom_minimum_size = Vector2(206, 62)
+		custom_minimum_size = Vector2(214, 62)
 		focus_mode = Control.FOCUS_ALL
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
+		var bevel := 17.0 if panel_mode else 0.0
+		var skew := 0.0 if panel_mode else 20.0
+		var points := PackedVector2Array([Vector2(4+bevel+skew,4), Vector2(w-4,4),
+			Vector2(w-4,h-4-bevel) if panel_mode else Vector2(w-4-skew,h-4),
+			Vector2(w-4-bevel,h-4) if panel_mode else Vector2(4,h-4),
+			Vector2(4,h-4) if panel_mode else Vector2(4+skew,4),
+			Vector2(4,4+bevel) if panel_mode else Vector2(4+skew,4)])
+		if not panel_mode:
+			points.resize(4)
+		var loop := points.duplicate()
+		loop.append(points[0])
 		var fill := Palette.LAVENDER if is_pressed() else (Color.WHITE if is_hovered() else Palette.IVORY)
-		draw_colored_polygon(PackedVector2Array([Vector2(3,3), Vector2(w-25,3), Vector2(w-3,25), Vector2(w-3,h-3), Vector2(3,h-3)]), Color(fill, 0.45 if disabled else 1.0))
+		if disabled:
+			fill = fill.darkened(0.42)
+		for width: int in [18,10,5]:
+			draw_polyline(loop,Color(fill,0.07),width,true)
+		draw_colored_polygon(points,fill)
+		draw_polyline(loop,Color("fff3db"),2,true)
 		var p := size * 0.5
-		draw_string(SERIF, p + Vector2(-60,11), "Gioca", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Palette.OCEAN)
-		p.x += 50
+		var trace := Color("a870353e")
+		for side: int in [-1,1]:
+			for i in 3:
+				var a := p + Vector2(side*(w*0.5-40),side*(23-i*5))
+				var bend := a + Vector2(side*11,0)
+				var end := bend + Vector2(10*side,-10*side)
+				draw_polyline(PackedVector2Array([a,bend,end]),trace,1.3,true)
+				draw_circle(a,2,trace)
+		draw_string(SERIF, p + Vector2(-60,11), "Gioca", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color("352833"))
+		p.x += 56
 		draw_colored_polygon(PackedVector2Array([p+Vector2(-6,-10),p+Vector2(10,0),p+Vector2(-6,10)]), Palette.OCEAN)
 
 
