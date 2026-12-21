@@ -123,7 +123,11 @@ func update(time_ms: float, holding: int) -> void:
 	if is_nan(_last_time):
 		_last_time = time_ms
 		return
-	var dt: float = maxf(0.0, time_ms - _last_time)
+	# Un tempo precedente (input acquisito prima dell'ultimo frame) non riporta indietro
+	# l'orologio: altrimenti lo stesso tratto si conterebbe due volte.
+	if time_ms <= _last_time:
+		return
+	var dt: float = time_ms - _last_time
 	_last_time = time_ms
 	if not _is_taiko and holding > 0 and not failed:
 		var per_ms: float = HOLD_REGEN_PER_SECOND * hp_multiplier_normal * _perfect_increase() / 1000.0

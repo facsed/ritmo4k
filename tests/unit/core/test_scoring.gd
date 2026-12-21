@@ -210,3 +210,17 @@ func test_tamburo_solo_rulli_senza_input_zero_punti() -> void:
 		q.ruleset.press(TaikoRuleset.Lane.DON_LEFT, 1000.0)
 		q.ruleset.update(5000.0)
 		assert_true(q.score.score > 0 and q.score.score < 10000, "solo il bonus del tick: %d" % q.score.score)
+
+
+## Un update con un tempo precedente (input acquisito prima dell'ultimo frame) non deve
+## riportare indietro l'orologio della salute: lo stesso tratto verrebbe contato due volte.
+func test_salute_tempo_precedente_non_conta_due_volte() -> void:
+	var b: BeatmapData = _ref(1)
+	var h: HealthProcessor = _health(b)
+	h.hp = 0.5
+	h.update(0.0, 0)
+	h.update(1000.0, 1)
+	h.update(900.0, 1)
+	h.update(1000.0, 1)
+	var per_s: float = HealthProcessor.HOLD_REGEN_PER_SECOND * h.hp_multiplier_normal * (0.0055 - b.hp_drain * 0.0005)
+	assert_almost(h.hp, 0.5 + per_s, 0.000001)

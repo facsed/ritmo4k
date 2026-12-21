@@ -31,6 +31,7 @@ var _is_taiko: bool = false
 var _rate: float = 1.0
 ## Callable creato una volta: in _process non si alloca a ogni frame.
 var _autoplay_input: Callable = _on_autoplay_input
+var _health_to_input: Callable = _advance_health
 var _skin: SkinConfig
 
 var _ruleset: Ruleset
@@ -525,7 +526,16 @@ func _draw_frame(t: float) -> void:
 
 
 func _run_autoplay(t: float) -> void:
-	_frame_i = AutoplayDriver.run(_ruleset, _frames, _frame_i, t, _autoplay_input)
+	_frame_i = AutoplayDriver.run(_ruleset, _frames, _frame_i, t, _autoplay_input, _health_to_input)
+
+
+## Salute portata all'istante dell'input con le note tenute fino ad allora: la rigenerazione
+## sulle note lunghe non dipende da quando cade il frame.
+func _advance_health(time_ms: float) -> void:
+	var holding: int = 0
+	if _ruleset is ManiaRuleset:
+		holding = (_ruleset as ManiaRuleset).holding_count()
+	_health.update(time_ms, holding)
 
 
 func _on_autoplay_input(lane: int, pressed: bool) -> void:
@@ -557,6 +567,7 @@ func _finish() -> void:
 func _on_lane_pressed(lane: int, time_ms: float) -> void:
 	if _state != PlayState.PLAYING:
 		return
+	_advance_health(time_ms)
 	_ruleset.press(lane, time_ms)
 	_hit_feedback(lane)
 
@@ -564,6 +575,7 @@ func _on_lane_pressed(lane: int, time_ms: float) -> void:
 func _on_lane_released(lane: int, time_ms: float) -> void:
 	if _state != PlayState.PLAYING:
 		return
+	_advance_health(time_ms)
 	_ruleset.release(lane, time_ms)
 
 
