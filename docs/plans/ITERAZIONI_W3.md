@@ -13,9 +13,20 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 6 | Libreria | Dopo una ricerca vuota il totale delle mod restava quello del brano precedente | Lettura del codice (Codex) | Totale aggiornato allo svuotamento (e226f56) |
 | 7 | Prestazioni | `ModSystem.definition()` ricreava 18 dizionari a ogni giudizio in punteggio Moderno | test_mods | Indice statico in sola lettura (77f6751) |
 | 8 | Calibrazione | Titolo 4K sopra la prima colonna, suggerimento dei tasti sul bordo della corsia del Tamburo | smoke del wizard, catture | Titolo adattato e suggerimento sotto la corsia (e63d34b) |
+| 9 | Libreria | Nella vista lista le righe senza immagine lasciavano un buco di 48 px | Catture lista | Copertina procedurale anche nelle righe (826c0f5) |
+| 10 | 4K | Una nota scaduta all'istante dell'input prendeva il colpo della successiva a seconda del frame | test_mania_ruleset | press() aggiorna prima al tempo dell'input (4e2c725) |
+| 11 | Tamburo | Un rullo subito dopo una nota le rubava il colpo, anche in automatico | test_taiko_ruleset | Il tick in anticipo cede a una nota giudicabile (c6b65c3) |
+| 12 | Tamburo | Una mappa di soli rulli dava 250.000 punti senza input | test_scoring | Combo a 0 senza colpi normali (156d2f3) |
+| 13 | Tamburo | Effetti fuori tempo spostati con il rate applicato due volte | test_scroll_mapper | effect_dx() (6b91a5b) |
+| 14 | Partita | Focus perso nel conto alla rovescia senza pausa; pratica che accumulava eventi | Lettura del codice | c7a5ed8, senza test unitario (autoload) |
+| 15 | Rendering | Forme oltre la capacità del lotto SDF sparite per tutta la partita | test_render_logic | Crescita dopo un frame pieno (e86a5a9) |
+| 16 | Automatico | Girandole fallite con frame lenti (3 colpi su 8) | test_autoplay_driver | AutoplayDriver aggiorna tra gli istanti (498c0d1) |
+| 17 | Salute | Rigenerazione sulle note lunghe dipendente dalla cadenza | test_scoring, test_autoplay_driver | Salute all'istante dell'input (6c7066e) |
 
 ## Rinviati al Director
 
+- Pausa durante una nota lunga: il router rilascia i tasti ma il ruleset ignora il rilascio perché lo stato è già PAUSED, quindi la nota resta tenuta e rigenera salute. Va scelto se la nota si rilascia alla pausa o alla ripresa se il tasto non è più premuto (Codex, n. 2).
+- BPM non riscalati dal rate in libreria e tooltip, mentre durata e NPS sì. Scelta di presentazione.
 - Badge e classifiche con HP personalizzato: oggi `custom_od` segnala solo l'OD. Serve una scelta sul formato salvato e sull'ambito «stesse mod».
 - Moltiplicatore Tamburo con limiti diversi in pausa (3,0) e nelle impostazioni (2,0). Limiti dell'offset visivo diversi tra calibrazione (±150) e impostazioni (±300).
 - L'illustrazione della home ritrae un personaggio con tratti molto simili a una figura di un anime esistente: capelli verdi lunghi, occhi dorati, abito gotico. AGENTS.md chiede di evitare asset riconducibili ad altre opere. Va confermata o sostituita.
