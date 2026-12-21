@@ -208,3 +208,15 @@ func test_autoplay_nota_seguita_da_rullo() -> void:
 	var p := CoreTestHelpers.autoplay(_map([[1000, 8], "256,192,1050,2,0,L|456:192,1,140"]), CoreTestHelpers.settings())
 	assert_eq(CoreTestHelpers.count(p.events, Judgement.Type.GREAT), 1)
 	assert_eq(CoreTestHelpers.count(p.events, Judgement.Type.MISS), 0)
+
+
+## Revisione di Codex: il rullo cede solo a una nota che lo precede e che riceverebbe un
+## giudizio vero. Rullo breve da 1000, kat a 1070: il colpo a 980 resta al rullo.
+func test_rullo_non_cede_a_una_nota_successiva() -> void:
+	var p := _start(["256,192,1000,2,0,L|270:192,1,14", [1070, 8]])
+	_hit(p, DL, 980)
+	_hit(p, KL, 1070)
+	p.ruleset.update(1700)
+	assert_eq(_of(p, Judgement.Type.TICK_HIT).size() >= 1, true, "il colpo in anticipo va al rullo")
+	assert_eq(_of(p, Judgement.Type.GREAT).size(), 1, "la kat resta colpibile")
+	assert_eq(_of(p, Judgement.Type.MISS).size(), 0)

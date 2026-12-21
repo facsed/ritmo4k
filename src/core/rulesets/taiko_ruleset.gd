@@ -352,10 +352,14 @@ func _swell_press(sw: int, kat: bool, t: float, lane: int) -> void:
 		_advance_swells()
 
 
-## True se la prossima nota normale accetta un colpo all'istante t.
-func _regular_judgeable(t: float) -> bool:
+## True se la prossima nota normale, non successiva all'inizio del rullo (roll_start), riceverebbe
+## all'istante t un giudizio vero (non MISS): solo allora il tick in anticipo le cede il colpo.
+func _regular_judgeable(t: float, roll_start: float) -> bool:
 	var idx: int = _next_hit()
-	return idx >= 0 and windows.judge_offset(t - beatmap.hit_objects[idx].time_ms) != Judgement.Type.NONE
+	if idx < 0 or beatmap.hit_objects[idx].time_ms > roll_start:
+		return false
+	var j: Judgement.Type = windows.judge_offset(t - beatmap.hit_objects[idx].time_ms)
+	return j != Judgement.Type.NONE and j != Judgement.Type.MISS
 
 
 ## Prova a prendere un tick di un rullo in corso. True se il colpo è stato usato.
@@ -370,7 +374,7 @@ func _roll_press(t: float, lane: int) -> bool:
 			return false
 		# Prima dell'inizio del rullo il tick in anticipo cede il colpo a una nota normale
 		# ancora giudicabile: altrimenti la nota subito prima del rullo resterebbe senza colpo.
-		if t < o.time_ms and _regular_judgeable(t):
+		if t < o.time_ms and _regular_judgeable(t, o.time_ms):
 			return false
 		var p: int = _progress[idx]
 		if p < o.ticks_ms.size() and absf(t - o.ticks_ms[p]) <= half:

@@ -438,6 +438,9 @@ func _start_play() -> void:
 ## playfield (che ricalcolerebbe tutte le posizioni) si riporta il ruleset all'inizio con
 ## on_seek() e si azzerano solo punteggio, salute ed effetti.
 func _restart_loop() -> void:
+	# Prima di tutto si rilasciano i tasti tenuti: i rilasci portano ancora il tempo di fine giro
+	# e non devono arrivare al nuovo processore della salute (lo bloccherebbero a quel tempo).
+	_router.release_all()
 	_ruleset.on_seek(_loop_a)
 	# on_seek conserva gli eventi già emessi (contratto congelato): a ogni giro si buttano,
 	# altrimenti la pratica ripetuta accumula giudizi senza limite.
@@ -454,7 +457,6 @@ func _restart_loop() -> void:
 		_taiko.reset_effects()
 	else:
 		_mania.reset_effects()
-	_router.release_all()
 	_state = PlayState.PLAYING
 	_clock.start(_loop_a, true)
 
@@ -532,6 +534,9 @@ func _run_autoplay(t: float) -> void:
 ## Salute portata all'istante dell'input con le note tenute fino ad allora: la rigenerazione
 ## sulle note lunghe non dipende da quando cade il frame.
 func _advance_health(time_ms: float) -> void:
+	# Prima si fa scadere ciò che è già oltre il limite (code delle note lunghe): altrimenti
+	# la salute pagherebbe una tenuta già finita fino a questo input.
+	_ruleset.update(time_ms)
 	var holding: int = 0
 	if _ruleset is ManiaRuleset:
 		holding = (_ruleset as ManiaRuleset).holding_count()
@@ -568,6 +573,8 @@ func _on_lane_pressed(lane: int, time_ms: float) -> void:
 	if _state != PlayState.PLAYING:
 		return
 	_advance_health(time_ms)
+	if _state != PlayState.PLAYING:
+		return  # l'aggiornamento ha appena fatto fallire la partita (Morte improvvisa)
 	_ruleset.press(lane, time_ms)
 	_hit_feedback(lane)
 
