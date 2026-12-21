@@ -435,6 +435,9 @@ func _start_play() -> void:
 ## on_seek() e si azzerano solo punteggio, salute ed effetti.
 func _restart_loop() -> void:
 	_ruleset.on_seek(_loop_a)
+	# on_seek conserva gli eventi già emessi (contratto congelato): a ogni giro si buttano,
+	# altrimenti la pratica ripetuta accumula giudizi senza limite.
+	_ruleset.events.clear()
 	var judgeable: int = _ruleset.judgeable_count()
 	_score = ScoreProcessor.create(_map, _settings, judgeable)
 	_health = HealthProcessor.create(_map, _settings, judgeable)
@@ -618,7 +621,9 @@ func handle_back() -> bool:
 func _notification(what: int) -> void:
 	# app in secondo piano o finestra che perde il focus: pausa automatica
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		if _state == PlayState.PLAYING and _photo_path == "":
+		if (_state == PlayState.PLAYING or _state == PlayState.COUNTDOWN) and _photo_path == "":
+			# Anche durante il conto alla rovescia: altrimenti al rientro la scadenza è già
+			# passata e la partita riparte subito, senza conto.
 			_pause()
 
 
