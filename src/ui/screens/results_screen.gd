@@ -198,13 +198,20 @@ func _build_right(row: HBoxContainer) -> void:
 		var tails: String = "" if _result.mode == BeatmapData.Mode.TAIKO else "○ Coda   "
 		col.add_child(Ui.label(tails + "│ Miss" + (" (tempo di giudizio storico)" if legacy else ""), "SmallLabel"))
 
+	# Punteggio storico senza replay: niente eventi da cui ricalcolare, ma l'indice conserva UR
+	# e scarto medio della partita. Mostrarli è meglio di uno zero che sembra un risultato.
+	var ur: float = float(_press_stats["ur"])
+	var shown_mean: float = mean_ms
+	if historical != null and events.is_empty():
+		ur = _result.unstable_rate
+		shown_mean = _result.mean_offset_ms
 	var stats := Ui.hbox(18)
 	col.add_child(stats)
 	stats.add_child(Ui.label("Unstable Rate", "MutedLabel"))
-	stats.add_child(Ui.mono(UiFormat.decimal(float(_press_stats["ur"]), 1), 20, Palette.LAVENDER))
+	stats.add_child(Ui.mono(UiFormat.decimal(ur, 1), 20, Palette.LAVENDER))
 	stats.add_child(Ui.label("Scarto medio", "MutedLabel"))
-	stats.add_child(Ui.mono(UiFormat.signed_ms(mean_ms), 20,
-			Palette.ACCENT_GOLD if absf(mean_ms) >= 3.0 else Palette.TEXT_PRIMARY))
+	stats.add_child(Ui.mono(UiFormat.signed_ms(shown_mean), 20,
+			Palette.ACCENT_GOLD if absf(shown_mean) >= 3.0 else Palette.TEXT_PRIMARY))
 	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta (in ms di brano: scarto × rate)."
 	_apply_button.disabled = _result.osu_path == "" or absf(mean_ms) < 0.5 or int(_press_stats["count"]) == 0
 

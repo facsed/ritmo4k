@@ -708,10 +708,16 @@ func _on_speed_step(delta: int) -> void:
 	if _is_taiko:
 		_taiko.scroll_multiplier = clampf(snappedf(_taiko.scroll_multiplier + 0.1 * delta, 0.1), 0.5, 3.0)
 		Settings.set_value("taiko_scroll_multiplier", _taiko.scroll_multiplier)
+		_settings.taiko_scroll_multiplier = _taiko.scroll_multiplier
 	else:
 		_mania.scroll_speed = clampf(_mania.scroll_speed + delta, 1.0, 40.0)
 		_settings.scroll_speed = _mania.scroll_speed
 		Settings.set_value("scroll_speed", _mania.scroll_speed)
+	# Anche le impostazioni condivise della partita: Riprova (dalla pausa o dai Risultati)
+	# riparte da Game.play_settings e altrimenti tornerebbe alla velocità di prima.
+	if Game.play_settings != null:
+		Game.play_settings.scroll_speed = _settings.scroll_speed
+		Game.play_settings.taiko_scroll_multiplier = _settings.taiko_scroll_multiplier
 	_update_pause_values()
 
 
