@@ -24,6 +24,8 @@ var _selected: BeatmapInfo
 var _due := 0
 var labels: Array[String] = []
 var charts: Array[BeatmapInfo] = []
+## Slot → difficoltà da mostrare, cioè l'ultima scelta in quel brano. Senza, vale la prima del set.
+var resolve: Callable
 var artwork := false
 var covers: Dictionary = {}
 var index := 0
@@ -101,7 +103,7 @@ func _info(i: int) -> BeatmapInfo:
 		return _candidate_info
 	if index == i and _selected != null:
 		return _selected
-	return charts[i]
+	return resolve.call(i) as BeatmapInfo if resolve.is_valid() else charts[i]
 
 
 func _cover_path(info: BeatmapInfo) -> String:

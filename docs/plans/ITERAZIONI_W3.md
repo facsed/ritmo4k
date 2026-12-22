@@ -62,6 +62,7 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 55 | Giudizi | Richiesta del Director | test_colori_dei_giudizi | MAX bianco, 300 giallo in partita e nei risultati |
 | 56 | Libreria | Un set usava una sola copertina per tutte le difficoltà | _phase_covers: sfondi diversi, file mancante | Ogni difficoltà mostra il proprio sfondo, con dissolvenza |
 | 57 | Nitidezza | Copertine da 512 px ingrandite, icone rasterizzate a 1×, bordi a scaletta | Foto a 1920 × 1080; golden invariato | Copertine alla grandezza reale (fino a 1600 px), icone vettoriali, MSAA 2D (4× PC, 2× mobile), mipmap |
+| 58 | Libreria | Scorrendo, un brano tornava allo sfondo della prima difficoltà | _phase_covers: scorrimento e scelta di un altro brano | Ogni brano tiene lo sfondo dell'ultima difficoltà scelta |
 
 ## Rinviati al Director
 

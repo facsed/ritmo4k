@@ -661,6 +661,7 @@ func _sync_browser() -> void:
 	var i: int = _view.slot_of[_view.index[_current.osu_path]] if _current != null else 0
 	_art.covers = _view.artwork
 	_art.charts = _view.slots
+	_art.resolve = func(slot: int) -> BeatmapInfo: return _view.preferred(slot, _list.remembered)
 	_art.select(i, _current)
 	_chart_counter.text = _counter_text(i if n else -1)
 	_update_song_header()

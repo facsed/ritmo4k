@@ -271,6 +271,23 @@ func _phase_covers() -> void:
 			_fail("copertina a bassa risoluzione: %s" % tex.get_size())
 		if strip.get("_leaving") != null:
 			_fail("la copertina precedente resta sotto la nuova")
+	# Scorrendo via, il brano tiene lo sfondo della difficoltà scelta e non torna al primo del set.
+	var other := BeatmapInfo.new()
+	other.folder_path = root.path_join("altro")
+	other.osu_path = other.folder_path.path_join("a.osu")
+	var both: Array[Dictionary] = [
+		{"key": SongListLogic.set_key(charts[0]), "infos": charts},
+		{"key": SongListLogic.set_key(other), "infos": [other] as Array[BeatmapInfo]}]
+	var layout := preload("res://src/ui/logic/song_catalog.gd").Layout.new(both, false)
+	var memory := {SongListLogic.set_key(charts[1]): charts[1].osu_path}
+	strip.set("charts", layout.slots)
+	strip.set("resolve", func(slot: int) -> BeatmapInfo: return layout.preferred(slot, memory))
+	strip.call("select", 0, charts[1])
+	strip.call("browse", 1, other, true)
+	for moment in ["durante lo scorrimento", "dopo la scelta di un altro brano"]:
+		if strip.call("_info", 0) != charts[1]:
+			_fail("sfondo perso " + moment)
+		strip.call("select", 1, other)
 	strip.queue_free()
 	await get_tree().process_frame
 	for i in 2:
