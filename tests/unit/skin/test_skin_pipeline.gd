@@ -329,3 +329,33 @@ func test_misure_tempi() -> void:
 	assert_true(s.textures.size() > 40)
 	_check_no_overlap(s.manifest, 2)
 	_restore()
+
+
+func _osk(path: String, files: Dictionary) -> void:
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var z := ZIPPacker.new()
+	assert_eq(z.open(path), OK)
+	for name: String in files:
+		z.start_file(name)
+		z.write_file((files[name] as String).to_utf8_buffer())
+		z.close_file()
+	z.close()
+
+
+## Codex: reimportare una skin con lo stesso nome estraeva sopra la cartella vecchia. Con
+## skin.ini prima alla radice e poi in una sottocartella, restava scelta la configurazione vecchia.
+func test_reimport_con_lo_stesso_nome_sostituisce_la_skin() -> void:
+	var root: String = F.ROOT.path_join("installate_due")
+	F.remove_dir(root)
+	var first: String = F.ROOT.path_join("a/Blu.osk")
+	var second: String = F.ROOT.path_join("b/Blu.osk")
+	_osk(first, {"skin.ini": "[General]\nName: Vecchia\n", "vecchia.txt": "x"})
+	_osk(second, {"Blu Nuova/skin.ini": "[General]\nName: Nuova\n"})
+	var job: SkinJob = SkinLoader.import_osk_async(first, root)
+	job.wait()
+	var job2: SkinJob = SkinLoader.import_osk_async(second, root)
+	job2.wait()
+	assert_eq(job2.folder.get_file(), "Blu Nuova", "configurazione della skin nuova")
+	assert_false(FileAccess.file_exists(root.path_join("Blu/vecchia.txt")), "niente file della skin vecchia")
+	assert_false(DirAccess.dir_exists_absolute(root.path_join("Blu.import")), "niente cartella temporanea")
+	_restore()

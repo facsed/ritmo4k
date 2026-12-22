@@ -94,6 +94,26 @@ class _TimeQuery:
 		slots[i].value = FileAccess.get_modified_time(paths[i])
 
 
+## Suffisso della cartella temporanea di un'importazione (non è una skin installata).
+const STAGING_SUFFIX := ".import"
+
+
+## Installa un .osk in dest sostituendo la skin con lo stesso nome. Si estrae in una cartella
+## temporanea e si sostituisce quella installata solo se l'archivio è leggibile: estraendo sopra
+## la skin vecchia i suoi file (e un suo skin.ini alla radice) resterebbero mescolati ai nuovi.
+static func install_osk(zip_path: String, dest: String, progress: Callable = Callable()) -> bool:
+	var staging: String = dest + STAGING_SUFFIX
+	SkinCache.remove_dir(staging)
+	if not extract_osk(zip_path, staging, progress):
+		SkinCache.remove_dir(staging)
+		return false
+	SkinCache.remove_dir(dest)
+	if DirAccess.rename_absolute(staging, dest) != OK:
+		SkinCache.remove_dir(staging)
+		return false
+	return true
+
+
 ## Estrae un archivio .osk (zip) in dest. progress(done, total) viene chiamato dopo ogni file
 ## (dal thread che esegue l'estrazione). Percorsi pericolosi ("..", assoluti) vengono saltati.
 ## Restituisce true se l'archivio è stato aperto ed è stato estratto almeno un file.

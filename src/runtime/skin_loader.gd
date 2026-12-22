@@ -104,7 +104,11 @@ static func load_skin_dir(folder: String) -> SkinConfig:
 static func list_skins() -> PackedStringArray:
 	if not DirAccess.dir_exists_absolute(SKINS_ROOT):
 		return PackedStringArray()
-	return DirAccess.get_directories_at(SKINS_ROOT)
+	var out := PackedStringArray()
+	for d in DirAccess.get_directories_at(SKINS_ROOT):
+		if not d.ends_with(SkinFiles.STAGING_SUFFIX):  # importazione in corso
+			out.append(d)
+	return out
 
 
 ## Importa un .osk, restituisce il nome della skin ("" se fallisce). Sincrono: estrae soltanto
@@ -119,7 +123,7 @@ static func import_osk_to(path: String, root: String) -> String:
 	var name: String = OszImporter.sanitize_name(path.get_file().get_basename())
 	if name == "":
 		return ""
-	return name if SkinFiles.extract_osk(path, root.path_join(name)) else ""
+	return name if SkinFiles.install_osk(path, root.path_join(name)) else ""
 
 
 ## Importa un .osk in background: estrazione, compilazione in atlas e cache.
