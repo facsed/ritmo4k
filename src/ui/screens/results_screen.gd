@@ -30,6 +30,8 @@ class GradeBadge extends Control:
 var historical: PlayResult
 var _result: PlayResult
 var _apply_button: Button
+var _row: BoxContainer
+var _split: Control
 ## Scarto medio / UR dei soli tocchi (CalibrationMath.press_offset_stats).
 var _press_stats: Dictionary = {"mean": 0.0, "ur": 0.0, "count": 0}
 ## Eventi della partita (per "Applica lo scarto medio").
@@ -72,12 +74,29 @@ func _build() -> void:
 	head.add_child(Ui.badge(Ui.mode_name(_result.mode), Ui.mode_color(_result.mode)))
 
 	body.add_child(Menu.divider())
-	var row := Ui.hbox(int(UiTheme.GAP) + 4)
+	# Due colonne affiancate; su uno schermo verticale (telefono in verticale) si impilano:
+	# affiancate lasciavano il voto a metà altezza e un grafico alto come lo schermo.
+	var row := BoxContainer.new()
+	row.add_theme_constant_override("separation", int(UiTheme.GAP) + 4)
 	Ui.expand(row, true, true)
 	body.add_child(row)
 	_build_left(row)
-	row.add_child(Menu.vertical_line())
+	_split = Menu.vertical_line()
+	row.add_child(_split)
 	_build_right(row)
+	_row = row
+	_fit_orientation()
+	if not resized.is_connected(_fit_orientation):
+		resized.connect(_fit_orientation)
+
+
+## Colonne impilate quando lo schermo è più alto che largo.
+func _fit_orientation() -> void:
+	if _row == null:
+		return
+	var stacked: bool = size.y > size.x
+	_row.vertical = stacked
+	_split.custom_minimum_size = Vector2(0, 1) if stacked else Vector2(1, 0)
 
 
 func _build_empty() -> void:
@@ -93,7 +112,7 @@ func _build_empty() -> void:
 	box.add_child(b)
 
 
-func _column(row: HBoxContainer, weight: float, action: Control) -> VBoxContainer:
+func _column(row: BoxContainer, weight: float, action: Control) -> VBoxContainer:
 	var section := Ui.vbox(8)
 	Ui.expand(section, true, true, weight)
 	row.add_child(section)
@@ -109,7 +128,7 @@ func _column(row: HBoxContainer, weight: float, action: Control) -> VBoxContaine
 	return col
 
 
-func _build_left(row: HBoxContainer) -> void:
+func _build_left(row: BoxContainer) -> void:
 	var buttons := Ui.hbox(10)
 	var col := _column(row, 0.75, buttons)
 	var badge := GradeBadge.new()
@@ -168,7 +187,7 @@ func _stat(grid: GridContainer, name: String, value: String) -> void:
 	grid.add_child(Ui.mono(value, 22))
 
 
-func _build_right(row: HBoxContainer) -> void:
+func _build_right(row: BoxContainer) -> void:
 	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset, "", 64)
 	var col := _column(row, 1.0, _apply_button)
 	col.add_child(Menu.heading("Giudizi", 26))
