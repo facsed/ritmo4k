@@ -1,5 +1,6 @@
 #!/bin/sh
-# Ritmo4K · livello che non si aggira della protezione dei file (vale per ogni agente e persona).
+# Ritmo4K · protezione dei file al momento del commit (vale per ogni agente e persona).
+# Limite noto: git commit --no-verify la salta. Non usarlo (AGENTS.md).
 # Blocca un commit che aggiunge, cambia, rinomina o cancella: .env e .env.*, file audio,
 # tests/fixtures/**/*.replay.json, immagini golden in tests/unit/render/golden/.
 # Attivazione (una volta per checkout): git config core.hooksPath .githooks

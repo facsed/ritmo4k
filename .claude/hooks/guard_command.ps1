@@ -1,7 +1,7 @@
 ﻿# PreToolUse per Bash e PowerShell: secondo livello, EURISTICO, della protezione dei file.
 # Blocca (exit 2) un comando che nomina un file protetto (.env e .env.*, audio, replay delle
 # fixture, immagini golden) insieme a un'operazione che scrive, sposta o cancella. Non può
-# capire ogni comando: il livello che non si aggira è l'hook git pre-commit in .githooks/,
+# capire ogni comando: il secondo controllo è l'hook git pre-commit in .githooks/,
 # che vale anche per Codex, Antigravity e le persone. Sblocco: RITMO_ALLOW_PROTECTED non vuota
 # (impostata dal Director prima di avviare Claude Code).
 # Un errore interno NON blocca (exit 1, solo avviso): un difetto dell'euristica non deve
