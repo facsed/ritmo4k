@@ -1011,7 +1011,7 @@ func _fill_stats() -> void:
 func _fill_best(info: BeatmapInfo) -> void:
 	for c in _best_box.get_children():
 		c.queue_free()
-	var best := Game.best_scores(info.osu_path, 2147483647)
+	var best := Game.best_scores(info.osu_path, 2147483647, int(info.mode))
 	if best.is_empty():
 		_best_box.add_child(Ui.label("Nessun punteggio: sii il primo!", "MutedLabel"))
 		return

@@ -300,3 +300,20 @@ func test_guest_clock_history_and_anonymous_rebuild() -> void:
 	assert_eq(fresh.events_for(scores[1]).size(), 7)
 	assert_eq(fresh.events_for(scores[0])[3].get_meta("target_ms"), 900.0)
 	assert_eq(fresh.count(), 3)
+
+
+## Codex: un .osu sostituito da una mappa Tamburo allo stesso percorso mostrava i record 4K.
+## Con la modalità richiesta restano solo i punteggi di quella modalità.
+func test_record_filtrati_per_modalita() -> void:
+	var s := ScoreStorage.new(_root)
+	var mania: PlayResult = _result("res://songs/z/m.osu", 800000, 10, 2000)
+	mania.mode = BeatmapData.Mode.MANIA
+	var taiko: PlayResult = _result("res://songs/z/m.osu", 600000, 10, 2001)
+	taiko.mode = BeatmapData.Mode.TAIKO
+	s.save(mania)
+	s.save(taiko)
+	assert_eq(s.best_scores("res://songs/z/m.osu").size(), 2, "senza modalità: tutti")
+	var only_taiko: Array[PlayResult] = s.best_scores("res://songs/z/m.osu", 10, BeatmapData.Mode.TAIKO)
+	assert_eq(only_taiko.size(), 1)
+	assert_eq(only_taiko[0].score, 600000)
+	assert_eq(s.best_scores("res://songs/z/m.osu", 10, BeatmapData.Mode.MANIA)[0].score, 800000)

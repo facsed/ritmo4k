@@ -166,14 +166,19 @@ func _write_files(id: String, entry: Dictionary, events: Array[HitEvent], lines:
 
 ## Migliori risultati di una mappa, dal più alto. Leggono solo l'indice: hit_events è VUOTO,
 ## gli eventi si caricano con load_events(r) (il PlayResult ha il meta "score_id").
-func best_scores(osu_path: String, limit: int = 10) -> Array[PlayResult]:
+## mode >= 0: solo i risultati di quella modalità (lo stesso percorso può passare da 4K a Tamburo
+## se il file viene sostituito: i record dell'altra modalità non vanno mostrati né riprodotti).
+func best_scores(osu_path: String, limit: int = 10, mode: int = -1) -> Array[PlayResult]:
 	ensure_loaded()
 	var out: Array[PlayResult] = []
 	var positions: PackedInt32Array = _by_path.get(_path_key(osu_path), PackedInt32Array())
 	for pos in positions:
 		var d: Dictionary = _entry_at(pos)
-		if not d.is_empty():
-			out.append(result_from_entry(d))
+		if d.is_empty():
+			continue
+		var r: PlayResult = result_from_entry(d)
+		if mode < 0 or int(r.mode) == mode:
+			out.append(r)
 	out.sort_custom(func(a: PlayResult, b: PlayResult) -> bool:
 		if a.score != b.score:
 			return a.score > b.score

@@ -770,7 +770,7 @@ func _on_practice_changed(what: String, delta: float) -> void:
 func _start_leaderboard_load() -> void:
 	if _board == null:
 		return
-	var results: Array[PlayResult] = Game.best_scores(_full_map.osu_path, 50)
+	var results: Array[PlayResult] = Game.best_scores(_full_map.osu_path, 50, int(_full_map.mode))
 	if results.is_empty():
 		return  # nessun record: niente classifica
 	Game.scores.wait_writes()  # l'ultima partita salvata deve essere su disco
