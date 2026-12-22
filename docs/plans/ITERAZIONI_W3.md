@@ -22,13 +22,27 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 15 | Rendering | Forme oltre la capacità del lotto SDF sparite per tutta la partita | test_render_logic | Crescita dopo un frame pieno (e86a5a9) |
 | 16 | Automatico | Girandole fallite con frame lenti (3 colpi su 8) | test_autoplay_driver | AutoplayDriver aggiorna tra gli istanti (498c0d1) |
 | 17 | Salute | Rigenerazione sulle note lunghe dipendente dalla cadenza | test_scoring, test_autoplay_driver | Salute all'istante dell'input (6c7066e) |
+| 18 | Player | La card mostrava «osu!» o «Etterna» come origine del brano | test_nessun_nome_di_altri_giochi_nei_testi | Modalità del brano (f25077b) |
+| 19 | Home | Pannello Accesso con un riquadro vuoto senza avatar | Catture `--azione=accesso` | Riquadro nascosto senza immagine (d6523fd) |
+| 20 | 4K | Con Nascosto la copertura tagliava a metà i recettori | Catture Nascosto | Copertura fino al bordo superiore dei recettori (c7d688c) |
+| 21 | Partita | Partita fallita: Riprova ed Esci con lo stesso peso e senza fuoco | Catture del fallimento 4K e Tamburo | Riprova principale, foto anche a partita fallita (fa542a3) |
+| 22 | Import | Reimportare la cartella di un pack installato ne svuotava i file (Codex) | test_sm_pack_import | Lettura prima della scrittura, file già al loro posto saltati (0d2ce21) |
+| 23 | Import | Righe vuote e minuscole nel registro delle attività | test_import_progress, cattura | ImportProgress.log_line() (de8c014) |
+| 24 | Risultati | Legenda «Coda» nel Tamburo | Cattura `--modo=tamburo` | Voce solo in 4K (5712d55) |
+| 25 | Libreria | Dopo una riscansione la partita usava la mappa vecchia dalla cache (Codex) | test_library_incremental | Cache LRU ripulita alla pubblicazione (88e97a6) |
+| 26 | Calibrazione | Offset visivo oltre ±150 ridotto e risalvato senza toccarlo (Codex) | test_calibration_flow | Limite solo sulle modifiche (5c046e4) |
+| 27 | Record | Punteggi 4K mostrati su una mappa Tamburo con lo stesso percorso (Codex) | test_score_storage | best_scores() per modalità (15f87ce) |
+| 28 | Partita | Riprova dai Risultati perdeva la velocità cambiata in pausa; storici senza replay con UR 0 (Codex) | Lettura del codice | 336c99e, senza test unitario (autoload) |
+| 29 | Tasti | Con layout diversi un tasto attivava la corsia di un altro (Codex) | test_key_lane_map | Prima il codice fisico (19fab2f) |
+| 30 | Musica | Brano rimosso ancora nella card e in riproduzione (Codex) | astra_probe: 2 errori prima, 0 dopo | Riconciliazione all'ingresso nell'hub (b99d58c) |
+| 31 | Skin | Reimport con lo stesso nome mescolava skin vecchia e nuova (Codex) | test_skin_pipeline | Estrazione in cartella temporanea (d3e8d46) |
 
 ## Rinviati al Director
 
 - Pausa durante una nota lunga: il router rilascia i tasti ma il ruleset ignora il rilascio perché lo stato è già PAUSED, quindi la nota resta tenuta e rigenera salute. Va scelto se la nota si rilascia alla pausa o alla ripresa se il tasto non è più premuto (Codex, n. 2).
 - BPM non riscalati dal rate in libreria e tooltip, mentre durata e NPS sì. Scelta di presentazione.
 - Badge e classifiche con HP personalizzato: oggi `custom_od` segnala solo l'OD. Serve una scelta sul formato salvato e sull'ambito «stesse mod».
-- Moltiplicatore Tamburo con limiti diversi in pausa (3,0) e nelle impostazioni (2,0). Limiti dell'offset visivo diversi tra calibrazione (±150) e impostazioni (±300).
+- Moltiplicatore Tamburo con limiti diversi in pausa (3,0) e nelle impostazioni (2,0). Limiti dell'offset visivo diversi tra calibrazione (±150) e impostazioni (±300). Effetto osservato (Codex): un 2,5× scelto in pausa appare 2,0× nelle impostazioni e un «−» salva 1,95×. La calibrazione ora conserva l'offset visivo non toccato (riga 26), ma l'escursione comune resta da decidere.
 - L'illustrazione della home ritrae un personaggio con tratti molto simili a una figura di un anime esistente: capelli verdi lunghi, occhi dorati, abito gotico. AGENTS.md chiede di evitare asset riconducibili ad altre opere. Va confermata o sostituita.
 
 ## Sonde smoke fuori dal gate
