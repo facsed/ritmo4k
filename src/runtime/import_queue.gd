@@ -186,7 +186,9 @@ func _read_report() -> void:
 
 func _progress(phase: String, n: int, total: int) -> void:
 	if _phase != phase:
-		_log(ImportProgress.phase_label(phase))
+		var line: String = ImportProgress.log_line(phase)
+		if not line.is_empty():
+			_log(line)
 	if _phase != phase or _done != n or _total != total:
 		_last = Time.get_ticks_msec()
 	_phase = phase

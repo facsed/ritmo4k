@@ -31,3 +31,11 @@ func test_avanzamento_della_coda() -> void:
 	assert_almost(ImportProgress.overall(0, 0, 0.0), 1.0, 0.0001, "coda vuota = completa")
 	assert_almost(ImportProgress.overall(2, 4, 3.0), 0.75, 0.0001, "frazione limitata a 1")
 	assert_eq(ImportProgress.phase_label("decodifica"), "decodifica delle immagini")
+
+
+## Riga del registro per una fase: niente righe vuote (fasi senza nome) e iniziale maiuscola
+## come le altre righe («Verifica archivio», «File 1 · …»).
+func test_riga_di_registro_della_fase() -> void:
+	assert_eq(ImportProgress.log_line(""), "")
+	assert_eq(ImportProgress.log_line("estrazione"), "Estrazione dei file")
+	assert_eq(ImportProgress.log_line("Verifica archivio"), "Verifica archivio")
