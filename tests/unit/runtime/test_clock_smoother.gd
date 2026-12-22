@@ -183,7 +183,13 @@ func test_reset_permette_di_tornare_indietro() -> void:
 
 
 func test_latenza_pitch_shift() -> void:
-	# Il ritardo misurato è l'intera finestra (2048 campioni a 48 kHz), non finestra − passo.
-	assert_almost(SongClock.pitch_shift_latency_s(48000.0), 2048.0 / 48000.0, 0.00001)
-	var fx := AudioServer.get_bus_effect(SongClock.ensure_pitch_bus(), 0) as AudioEffectPitchShift
-	assert_eq(fx.fft_size, AudioEffectPitchShift.FFT_SIZE_2048, "FFT e latenza dichiarata coincidono")
+	# Il ritardo misurato è l'intera finestra, non finestra − passo.
+	assert_almost(SongClock.pitch_shift_latency_s(48000.0, 1.5), 2048.0 / 48000.0, 0.00001)
+	assert_almost(SongClock.pitch_shift_latency_s(48000.0, 0.75), 4096.0 / 48000.0, 0.00001)
+	# L'effetto usa davvero la finestra dichiarata alla compensazione, anche tornando indietro.
+	var clock := SongClock.new()
+	for rate: float in [1.5, 0.75, 1.25]:
+		clock.set_rate(rate, true)
+		var fx := AudioServer.get_bus_effect(AudioServer.get_bus_index(SongClock.PITCH_BUS), 0) as AudioEffectPitchShift
+		assert_eq(256 << int(fx.fft_size), SongClock.pitch_fft_samples(rate), "finestra a %.2f×" % rate)
+	clock.free()
