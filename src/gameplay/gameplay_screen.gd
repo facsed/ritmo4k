@@ -860,9 +860,14 @@ func _debug_capture(t: float) -> void:
 	if _pause_ms > -INF and t >= _pause_ms and _state == PlayState.PLAYING:
 		_pause_ms = -INF
 		_pause()
-	if _photo_path == "" or _photo_taken or t < _photo_ms:
+	if _photo_path == "" or _photo_taken:
 		return
-	if _photo_ms == -INF and _state != PlayState.PAUSED:
+	# Dopo un fallimento l'orologio è fermo: la foto si scatta subito, altrimenti si aspetterebbe
+	# per sempre un tempo che non arriva.
+	var stopped: bool = _state == PlayState.FAILED
+	if t < _photo_ms and not stopped:
+		return
+	if _photo_ms == -INF and _state != PlayState.PAUSED and not stopped:
 		return
 	_photo_taken = true
 	await RenderingServer.frame_post_draw
