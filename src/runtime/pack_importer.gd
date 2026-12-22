@@ -187,6 +187,15 @@ static func _import_zip(zip_path: String, songs_root: String, progress: Callable
 	return _finish(plan, songs_root, done, result, report, bytes)
 
 
+## True se i due percorsi indicano lo stesso file (su Windows senza distinguere le maiuscole).
+static func _same_file(a: String, b: String) -> bool:
+	var pa: String = ProjectSettings.globalize_path(a).replace("\\", "/").simplify_path()
+	var pb: String = ProjectSettings.globalize_path(b).replace("\\", "/").simplify_path()
+	if OS.has_feature("windows"):
+		return pa.to_lower() == pb.to_lower()
+	return pa == pb
+
+
 static func _import_folder(folder: String, songs_root: String, progress: Callable, result: Dictionary, report: Callable) -> Dictionary:
 	var entries: PackedStringArray = list_files_recursive(folder)
 	var plan: Dictionary = plan_layout(entries, folder.trim_suffix("/").trim_suffix("\\").get_file())
@@ -200,11 +209,19 @@ static func _import_folder(folder: String, songs_root: String, progress: Callabl
 	for entry: String in map:
 		var dest: String = songs_root.path_join(map[entry])
 		DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
+		var source: String = folder.path_join(entry)
+		# Prima si legge, poi si apre in scrittura: aprire con WRITE svuota il file, e se
+		# sorgente e destinazione coincidono (pack già installato trascinato di nuovo) lo si
+		# perderebbe. In quel caso il file è già al suo posto.
+		var buffer := FileAccess.get_file_as_bytes(source)
+		if _same_file(source, dest):
+			done += 1
+			bytes += buffer.size()
+			continue
 		var f := FileAccess.open(dest, FileAccess.WRITE)
 		if f == null:
 			result["error"] = "Impossibile scrivere: " + dest
 			return result
-		var buffer := FileAccess.get_file_as_bytes(folder.path_join(entry))
 		if not f.store_buffer(buffer):
 			f.close()
 			result["error"] = "Scrittura non riuscita: " + entry

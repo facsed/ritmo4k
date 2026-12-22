@@ -189,3 +189,16 @@ func test_load_full_di_un_chart() -> void:
 	assert_eq(b.osu_path, infos[0].osu_path)
 	assert_eq(b.pack_name, "P")
 	lib.free()
+
+
+## Codex: trascinare nell'import la cartella di un pack già installato apriva in scrittura
+## (svuotandoli) gli stessi file da leggere. Il pack deve restare intatto.
+func test_reimport_del_pack_installato_non_lo_svuota() -> void:
+	var root: String = TMP.path_join("songs")
+	var installed: String = root.path_join("Pack Cartella")
+	_write(installed.path_join("Brano/b.ssc"), CHART_SSC % "b.ogg")
+	_write(installed.path_join("Brano/b.ogg"), "audio finto")
+	var before: String = FileAccess.get_file_as_string(installed.path_join("Brano/b.ssc"))
+	PackImporter.import_path(installed, root)
+	assert_eq(FileAccess.get_file_as_string(installed.path_join("Brano/b.ssc")), before, "chart intatta")
+	assert_eq(FileAccess.get_file_as_string(installed.path_join("Brano/b.ogg")), "audio finto", "audio intatto")
