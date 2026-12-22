@@ -183,5 +183,7 @@ func test_reset_permette_di_tornare_indietro() -> void:
 
 
 func test_latenza_pitch_shift() -> void:
-	# FFT 1024 con oversampling 4: 768 campioni → 16 ms a 48 kHz
-	assert_almost(SongClock.pitch_shift_latency_s(48000.0), 0.016, 0.00001)
+	# Il ritardo misurato è l'intera finestra (2048 campioni a 48 kHz), non finestra − passo.
+	assert_almost(SongClock.pitch_shift_latency_s(48000.0), 2048.0 / 48000.0, 0.00001)
+	var fx := AudioServer.get_bus_effect(SongClock.ensure_pitch_bus(), 0) as AudioEffectPitchShift
+	assert_eq(fx.fft_size, AudioEffectPitchShift.FFT_SIZE_2048, "FFT e latenza dichiarata coincidono")

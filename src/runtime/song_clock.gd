@@ -41,10 +41,12 @@ var diagnostics: ClockDiagnostics = null
 
 ## Nome del bus creato da codice per "Mantieni intonazione" (AudioEffectPitchShift).
 const PITCH_BUS := "MusicaPitch"
-## FFT 1024: compromesso tra qualità del timbro e ritardo (docs/SPEC.md).
-const PITCH_FFT := AudioEffectPitchShift.FFT_SIZE_1024
-const PITCH_FFT_SAMPLES := 1024
-const PITCH_OVERSAMPLING := 4
+## FFT 2048 con sovracampionamento 16, scelta misurando un accordo più colpi secchi: a 1,5× gli
+## artefatti scendono da −15 dB (vecchia 1024 × 4, suono metallico e bassi confusi) a −64 dB.
+## 4096 è più pulita a rate bassi ma allarga gli attacchi del doppio: peggio per un gioco di ritmo.
+const PITCH_FFT := AudioEffectPitchShift.FFT_SIZE_2048
+const PITCH_FFT_SAMPLES := 2048
+const PITCH_OVERSAMPLING := 16
 ## Dopo play() i primi campioni sono poco affidabili (il mixer non ha ancora girato): si ignorano.
 const SETTLE_USEC := 40_000
 ## Controllo del dispositivo audio ogni 0,5 s; cambio di latenza significativo oltre 10 ms.
@@ -239,10 +241,10 @@ func filter_resync_count() -> int:
 	return _smoother.resync_count
 
 
-## Latenza aggiunta dal pitch shift (secondi reali): FFT − passo (campioni) / mix rate.
+## Latenza aggiunta dal pitch shift (secondi reali): un'intera finestra FFT. Misurata sul baricentro
+## dei colpi: 21,3 ms con 1024 campioni e 42,7 con 2048 a 48 kHz, a ogni rate e sovracampionamento.
 static func pitch_shift_latency_s(mix_rate: float) -> float:
-	var step: int = PITCH_FFT_SAMPLES / PITCH_OVERSAMPLING
-	return float(PITCH_FFT_SAMPLES - step) / maxf(1.0, mix_rate)
+	return float(PITCH_FFT_SAMPLES) / maxf(1.0, mix_rate)
 
 
 func _process(_delta: float) -> void:
