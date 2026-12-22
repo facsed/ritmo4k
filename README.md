@@ -1,6 +1,6 @@
 # Ritmo4K
 
-Gioco ritmico sviluppato in GDScript con Godot 4.8. Scegli tra **4K**, con quattro colonne di note, e **Tamburo**, con colpi al centro e al bordo. Puoi iniziare dai brani inclusi o importare la tua libreria.
+Gioco ritmico 4K sviluppato in GDScript con Godot 4.8: quattro colonne di note, da tastiera o touch. Puoi iniziare dai brani inclusi o importare la tua libreria.
 
 [Scarica ASTRA B per Windows x64](https://github.com/facsed/ritmo4k/releases/download/v0.8.0/Ritmo4K-ASTRA-B-Windows-x64.zip) · [Note della versione](https://github.com/facsed/ritmo4k/releases/tag/v0.8.0) · [Test automatici](https://github.com/facsed/ritmo4k/actions/workflows/tests.yml)
 
@@ -12,10 +12,9 @@ Gioco ritmico sviluppato in GDScript con Godot 4.8. Scegli tra **4K**, con quatt
 2. Avvia `Ritmo4K.exe` lasciando `Ritmo4K.pck` nella stessa cartella. Il motore è incluso.
 3. Premi **Gioca**, scegli il brano e seleziona la difficoltà sopra **Anteprima chart**. Premi di nuovo **Gioca** per iniziare.
 
-| Modalità | Comandi predefiniti |
+| Azione | Comandi predefiniti |
 | --- | --- |
-| 4K | D, F, J, K da sinistra a destra |
-| Tamburo | D e K per il bordo, F e J per il centro |
+| Colonne | D, F, J, K da sinistra a destra |
 | Pausa | Esc |
 
 In **Impostazioni** puoi cambiare i tasti, calibrare audio e immagini e regolare le zone di tocco senza spostare la skin. Il pacchetto v0.8.0 è per Windows x64. Il touch è stato provato con input simulati su PC.
@@ -24,7 +23,7 @@ In **Impostazioni** puoi cambiare i tasti, calibrare audio e immagini e regolare
 
 ![Selezione del brano con copertine, difficoltà e grafico della densità](docs/screenshots/library.png)
 
-- **Importa** mappe 4K e Tamburo in formato `.osu` o `.osz`, pack StepMania ed Etterna con file `.sm` o `.ssc` e skin `.osk`.
+- **Importa** mappe 4K in formato `.osu` o `.osz`, pack StepMania ed Etterna con file `.sm` o `.ssc` e skin `.osk`.
 - **Esplora** i pack e i brani con due caroselli indipendenti. Nella lista, premi la freccia accanto al titolo per aprire le difficoltà. Tornando dalla Home ritrovi la selezione.
 - **Allenati** con un segmento in loop, modifica il rate e personalizza la difficoltà. I tentativi in pratica e autoplay non entrano nello storico.
 - **Rivedi i risultati** da Record locali. Puoi giocare senza accesso oppure attivare Guest per associare nickname e ora ai nuovi risultati sul dispositivo.

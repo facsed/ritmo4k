@@ -18,7 +18,7 @@ $env:RITMO_QA_ROOT = 'D:\Ritmo4K-QA'
 | home | Cambio brano simulato, clic su Gioca iniettato nel viewport, ritorno da Skin, filtri e parametri | Altri passaggi usano metodi interni |
 | library | Gruppi, miniature, trascinamento, progetto di lista da 20.000 chart | Corpus sintetico |
 | settings-write e settings-read | Persistenza audio, touch, skin e tasti tra processi | Profilo di prova |
-| ln-* | Rapporti geometrici delle quattro colonne, scala uniforme e proporzioni Tamburo | Due widget di anteprima, uno con preview_mode disattivato |
+| ln-* | Rapporti geometrici delle quattro colonne e scala uniforme | Due widget di anteprima, uno con preview_mode disattivato |
 
 Per un bug manuale annotare commit, dispositivo, modalità, skin, rate, chart, istante e sequenza minima. Separare comportamento atteso e osservato. Non allegare file privati a segnalazioni pubbliche.
 

@@ -1,6 +1,6 @@
 # Ritmo4K · istruzioni condivise
 
-Sviluppa il gioco ritmico 4K a colonne e Tamburo a corsia orizzontale per PC e mobile.
+Sviluppa il gioco ritmico 4K a colonne per PC e mobile.
 Usa Godot 4.8 stable e GDScript tipizzato. Preserva i formati .osu, .osz, .osk e il parser StepMania.
 Lascia al Director meccaniche, numeri, bilanciamento, priorità e approvazione dei piani.
 Segnala le decisioni aperte. Distingui sempre comportamento osservato e design approvato.
@@ -64,7 +64,7 @@ Distingui input sintetico, confronto visivo e misurazione su dispositivo. Riport
 - Condividi il renderer tra gameplay e anteprima. Separa layout visivo e zone di input. Evita eccezioni per nome della skin.
 - Evita letture di immagini in _draw e allocazioni per nota. Usa pool o _draw senza instantiate o queue_free per note ed effetti durante la partita.
 - Tipizza variabili, parametri e ritorni. Usa := solo con tipo evidente dal costruttore. Scrivi classi e metodi in inglese, UI e commenti in italiano. Spiega il perché.
-- Usa grafica e suoni procedurali originali. Evita nomi, loghi, testi e asset di altri giochi nella UI. Usa 4K, Tamburo, centro, bordo e mod in italiano.
+- Usa grafica e suoni procedurali originali. Evita nomi, loghi, testi e asset di altri giochi nella UI. Usa 4K e mod in italiano.
 - Chiedi all'orchestratore prima di scaricare addon o asset. Escludi skin private, audio utente, dati personali di prova, chiavi e build dai commit.
 - Scrivi test TestCase in tests/unit/**/test_*.gd o regressioni smoke. Usa timestamp sintetici in ms e seed fisso per RANDOM. Evita attese reali.
 - Non alterare golden replay, immagini di riferimento, fixture protette, audio master o .env per far passare i test.

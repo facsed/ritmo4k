@@ -1,5 +1,7 @@
 # Contratti, perimetri e punti di integrazione
 
+> **2026-12-22**: il Tamburo è stato rimosso. I riferimenti a `Taiko*`, zone DRUM, `is_kat`, `is_big` e alla modalità nei parametri descrivono versioni precedenti e non sono più in vigore. Firme attuali: `TouchInputRouter.setup(clock, lanes)`, `CalibrationFlow.new(profile, audio, visual)`, `CalibrationChart.make_beatmap(duration_ms, …)`, `ModSystem.score_multiplier(s)`.
+
 Documento dell'Orchestrator. Le firme pubbliche elencate qui sono **congelate**: puoi
 cambiare l'implementazione, non la firma. Se una firma va cambiata, scrivilo nel rapporto.
 

@@ -11,7 +11,7 @@ I percorsi sono relativi a `src/` salvo diversa indicazione. Gli autoload sono d
 | Selezione | ui/logic/song_catalog.gd → SongListLogic.set_key → SongListView e LibraryStrip → ui/screens/song_select.gd. Il percorso completo identifica una difficoltà |
 | Home | MainHub → MusicPlayerCard → MusicService. Game.library_request indica apertura esplicita, Game.library_return lo stato da ripristinare |
 | Partita | Game.select → gameplay/gameplay_screen.gd → ModSystem, SongClock, TouchInputRouter, ruleset e ScoreProcessor |
-| Skin | SkinLoader → SkinBuildPipeline e cache → ManiaPlayfield o TaikoPlayfield. ChartPreviewWidget riusa i campi. TouchLayout alimenta router ed editor |
+| Skin | SkinLoader → SkinBuildPipeline e cache → ManiaPlayfield. ChartPreviewWidget riusa il campo. TouchLayout alimenta router ed editor |
 | Storico | Game.save_result → GuestProfile.stamp → ScoreStorage. Game.best_scores legge l'indice, Game.load_events il singolo replay su richiesta |
 
 Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI e gameplay presentano i dati. Per modificare un contratto controllare anche [CONTRATTI.md](CONTRATTI.md).
@@ -72,19 +72,13 @@ Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI
 
 **Stato attuale**
 
-- Le finestre sono semilarghezze in ms di mappa, con confronto inclusivo:
-  - **4K**: scalate per il rate, quindi costanti in tempo reale;
-  - **Tamburo**: non scalate, quindi si restringono in tempo reale a rate alto. **Decisione aperta**: comportamento voluto o da allineare al 4K.
+- Le finestre sono semilarghezze in ms di mappa, con confronto inclusivo, scalate per il rate e quindi costanti in tempo reale.
 - Note-lock 4K: l'input va alla nota pendente più vecchia della colonna, ma una nota smette di accettare input quando inizia la successiva. Colpire una nota manda in MISS le precedenti.
 - Note lunghe:
   - in modalità Moderna testa e coda hanno giudizi separati, con finestra della coda × 1,5;
   - in modalità Classica il giudizio è unico, combinato dagli errori di testa e coda;
   - il re-grab è consentito finché la coda è giudicabile.
 - I dettagli numerici sono raccolti in [GDD.md](GDD.md).
-- Tamburo:
-  - i colpi in coda vengono ordinati per tempo in `update()`;
-  - le note grandi richiedono un secondo colpo entro 30 ms;
-  - la girandola richiede colori alternati.
 
 ## Timeline e renderer
 
@@ -92,7 +86,6 @@ Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI
 
 - ScrollMapper (gameplay/scroll_mapper.gd):
   - 4K: integra lo SV a tratti; un punto rosso riporta lo SV a 1; Velocità costante ignora lo SV;
-  - Tamburo: velocità per oggetto calcolata in anticipo.
 - ManiaPlayfield calcola in anticipo le posizioni di teste, code e stanghette. A ogni frame:
   - la posizione è `p(t) = position_at(tempo_visivo)`;
   - la y dipende solo dal tempo;
@@ -100,7 +93,7 @@ Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI
 - Il delta dei frame serve solo agli effetti: particelle, rampa del kiai e classifica.
 - Unico accumulo in virgola mobile: le stanghette sommano `t += passo` all'interno di ogni sezione rossa.
 - Il disegno avviene in `_draw` su quattro livelli. Le forme procedurali passano da un batch SDF (MultiMesh, una draw call). Le particelle usano un pool fisso. `warm_up()` precompila gli shader.
-- ChartPreviewWidget istanzia gli stessi campi in `preview_mode`, con PreviewAutoplayController deterministico.
+- ChartPreviewWidget istanzia lo stesso campo in `preview_mode`, con PreviewAutoplayController deterministico.
 - Pipeline delle skin: `.osk` → SkinSpec → SkinResolver → decodifica parallela (taglio Percy delle LN) → AtlasPacker → pagine in cache in `user://skin_cache`. Il caricamento sulla GPU avviene sul thread principale.
 
 **Piano**
@@ -137,7 +130,7 @@ Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI
 |---|---|
 | `id`, `descrizione` | ID stabile (es. `RP-4K-LN-001`) e scopo in italiano |
 | `chart` | percorso `res://` della mappa sintetica oppure testo `.osu` incluso |
-| `ruleset` | `mania` o `taiko`, `scoring_mode`, OD, HP |
+| `ruleset` | `scoring_mode`, OD, HP |
 | `seed` | seed di RandomNumberGenerator per Caso |
 | `rate`, `mods` | rate effettivo e ID delle mod |
 | `offset_ms` | offset di giudizio già applicato (ms di mappa) |
@@ -150,6 +143,5 @@ Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI
   - note-lock con due note ravvicinate;
   - LN con rilascio anticipato, re-grab e tenuta oltre la coda;
   - cambi di BPM e SV con posizioni attese;
-  - rate 0,75 e 1,5;
-  - Tamburo con nota grande e girandola.
+  - rate 0,75 e 1,5.
 - Il runner userà tests/unit/core/core_helpers.gd (`start`, `run_frames`), che già alimenta i ruleset con input temporizzati. test_giudizi_indipendenti_dalla_cadenza fa da modello.
