@@ -5,7 +5,8 @@ vec4 art_color;
 	vec2 pixel = TEXTURE_PIXEL_SIZE;
 	vec2 footprint = fwidth(art_uv) / pixel;
 	if (min(footprint.x, footprint.y) >= 0.99) {
-		art_color = texture(TEXTURE, art_uv);
+		// Mezzo livello in meno: con le mipmap i tratti del disegno restano incisi.
+		art_color = texture(TEXTURE, art_uv, -0.5);
 	} else {
 		vec2 p = art_uv / pixel - 0.5;
 		vec2 f = fract(p);

@@ -9,10 +9,15 @@ const Job := preload("res://src/ui/logic/cover_job.gd")
 const CoverPlaceholder := preload("res://src/ui/logic/cover_placeholder.gd")
 const Atlas := CoverPlaceholder.ATLAS
 const DETAIL_DELAY_US := 120000
+## Lato lungo delle miniature. La copertina al centro si carica alla grandezza che occupa davvero.
+const THUMB := 512
+const DETAIL_MAX := 1600
+const BLEND_SEC := 0.22
 var _direction := 1
 var _detail_path := ""
-var _detail := LruCache.new(4, 4 * 1024 * 1024)
+var _detail := LruCache.new(4, 24 * 1024 * 1024)
 var _wanted := {}
+var _halo := StyleBoxFlat.new()
 var _candidate := -1
 var _candidate_info: BeatmapInfo
 var _selected: BeatmapInfo
@@ -30,7 +35,11 @@ var _drag := false
 var _velocity := 0.0
 var _last := 0
 var _snap: Tween
-var _cache := LruCache.new(48 if OS.has_feature("mobile") else 96, (12 if OS.has_feature("mobile") else 24) * 1024 * 1024)
+var _cache := LruCache.new(48 if OS.has_feature("mobile") else 96, (24 if OS.has_feature("mobile") else 48) * 1024 * 1024)
+## Copertina che sta uscendo quando cambia la difficoltà dello stesso brano.
+var _leaving: Texture2D
+var _blend: float = 1.0
+var _blend_tween: Tween
 var _queue := preload("res://src/ui/logic/latest_job.gd").new()
 var _todo: Array[String] = []
 var _rows: Array[String] = []
@@ -55,7 +64,10 @@ func thumbnail(info: BeatmapInfo) -> Texture2D:
 
 
 func _ready() -> void:
+	_halo.draw_center = false
+	_halo.shadow_size = 18
 	clip_contents = true
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	focus_mode = Control.FOCUS_ALL
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	set_process(false)
@@ -71,10 +83,13 @@ func select(i: int, selected: BeatmapInfo = null) -> void:
 	if _snap != null:
 		_snap.kill()
 	_held = false
+	var before: BeatmapInfo = _info(index) if artwork and index >= 0 and index < count() and _candidate < 0 else null
 	_candidate = -1
 	_candidate_info = null
 	_selected = selected
+	var same_slot: bool = index == i
 	index = clampi(i, 0, maxi(0, count() - 1))
+	_change_cover(before if same_slot else null)
 	cursor = index
 	queue_redraw()
 	if artwork:
@@ -90,7 +105,57 @@ func _info(i: int) -> BeatmapInfo:
 
 
 func _cover_path(info: BeatmapInfo) -> String:
-	return covers.get(SongListLogic.set_key(info), info.background_path)
+	# Nei set in cui ogni difficoltà è un brano a sé, ognuna ha il proprio sfondo: vale quello.
+	# La copertina comune serve alle mappe senza immagine o con il file mancante.
+	var own: String = info.background_path
+	if own != "" and not (_cache.has(own) and _cache.get_value(own) == null):
+		return own
+	return covers.get(SongListLogic.set_key(info), own)
+
+
+func _texture_of(path: String) -> Texture2D:
+	var tex := _detail.get_value(path) as Texture2D
+	return tex if tex != null else _cache.get_value(path) as Texture2D
+
+
+## Stesso brano, altra difficoltà: la copertina vecchia resta finché la nuova è pronta, poi sfuma.
+func _change_cover(before: BeatmapInfo) -> void:
+	if _blend_tween != null:
+		_blend_tween.kill()
+	_blend_tween = null
+	_leaving = null
+	_blend = 1.0
+	if not artwork or before == null or _selected == null or SongListLogic.set_key(before) != SongListLogic.set_key(_selected):
+		return
+	var path := _cover_path(_selected)
+	if path.is_empty() or path == _cover_path(before):
+		return
+	_leaving = _texture_of(_cover_path(before))
+	_blend = 0.0 if _leaving != null else 1.0
+	_reveal(path)
+
+
+func _reveal(path: String) -> void:
+	if _leaving == null or _blend_tween != null or _selected == null or _cover_path(_selected) != path:
+		return
+	if _texture_of(path) == null:
+		if _cache.has(path):  # nessuna immagine: niente da sfumare
+			_leaving = null
+		return
+	_blend_tween = create_tween()
+	_blend_tween.tween_method(func(v: float) -> void:
+		_blend = v
+		queue_redraw(), 0.0, 1.0, BLEND_SEC)
+	_blend_tween.tween_callback(func() -> void:
+		_leaving = null
+		_blend_tween = null)
+
+
+## Lato lungo utile per la copertina al centro: pixel veri dello schermo, contando che di
+## un'immagine 16:9 si vede solo il quadrato centrale.
+func _detail_edge() -> int:
+	var pixels: float = _step() * 1.04 * get_global_transform_with_canvas().get_scale().x * get_viewport().get_final_transform().get_scale().x
+	return clampi(ceili(pixels * 16.0 / 9.0 / 128.0) * 128, THUMB + 128, DETAIL_MAX)
 
 
 func _plan(center: int) -> void:
@@ -136,26 +201,30 @@ func _process(_delta: float) -> void:
 	var job: Job = _queue.poll()
 	if job != null and (_wanted.has(job.path) or _rows.has(job.path)):
 		var texture := ImageTexture.create_from_image(job.image) if job.image != null else null
-		var target := _detail if job.edge == 512 else _cache
+		var target := _detail if job.edge > THUMB else _cache
 		target.put(job.path, texture, job.image.get_data_size() if texture != null else 0)
 		_todo.erase(job.path)
 		if _rows.has(job.path):
 			_rows.erase(job.path)
 			thumbnail_ready.emit()
-		if _detail_path == job.path and (texture == null or job.edge == 512):
+		if _detail_path == job.path and (texture == null or job.edge > THUMB):
 			_detail_path = ""
+		if texture == null and job.edge <= THUMB:
+			_plan(_candidate if _candidate >= 0 else index)  # subentra la copertina del set
+		if _selected != null:
+			_reveal(_cover_path(_selected))  # può essere subentrata la copertina del set
 		queue_redraw()
 	if _queue.active != null:
 		return
 	if _detail_path != "" and _cache.has(_detail_path) and _cache.get_value(_detail_path) == null:
 		_detail_path = ""
 	if _detail_path != "" and Time.get_ticks_usec() >= _due and (_cache.has(_detail_path) or _todo.is_empty()):
-		_queue.submit(Job.new(_detail_path, 512))
+		_queue.submit(Job.new(_detail_path, _detail_edge()))
 		_detail_path = ""
 	elif not _todo.is_empty():
-		_queue.submit(Job.new(_todo.pop_front(), 256))
+		_queue.submit(Job.new(_todo.pop_front(), THUMB))
 	elif not _rows.is_empty():
-		_queue.submit(Job.new(_rows.front(), 256))
+		_queue.submit(Job.new(_rows.front(), THUMB))
 	elif _detail_path == "":
 		set_process(false)
 
@@ -317,23 +386,30 @@ func _draw() -> void:
 func _draw_cover(rect: Rect2, i: int, weight: float) -> void:
 	var info := _info(i)
 	var path := _cover_path(info)
-	var tex := _detail.get_value(path) as Texture2D
-	if tex == null:
-		tex = _cache.get_value(path) as Texture2D
+	var tex := _texture_of(path)
+	var leaving: Texture2D = _leaving if i == index and _candidate < 0 else null
 	var light := lerpf(0.73, 1.0, weight)
+	if leaving != null:
+		_draw_square(leaving, rect, Color(light, light, light))
 	if tex == null:
-		if path.is_empty() or _cache.has(path):
+		if leaving != null:
+			pass
+		elif path.is_empty() or _cache.has(path):
 			_draw_placeholder(rect, info, light)
 		else:
 			draw_rect(rect, Color(Palette.NIGHT, 0.32))
 	else:
-		var side := minf(tex.get_width(), tex.get_height())
-		var source := Rect2((tex.get_size() - Vector2.ONE * side) / 2, Vector2.ONE * side)
-		draw_texture_rect_region(tex, rect, source, Color(light,light,light))
+		_draw_square(tex, rect, Color(light, light, light, _blend if leaving != null else 1.0))
 	if weight > 0.1:
-		draw_rect(rect.grow(5), Color(Palette.LAVENDER, weight * 0.09), false, 8)
-		draw_rect(rect.grow(2), Color(Palette.LAVENDER, weight * 0.15), false, 3)
+		# Alone sfumato attorno alla copertina: un solo stile riusato, niente cornici a gradini.
+		_halo.shadow_color = Color(Palette.LAVENDER, weight * 0.22)
+		draw_style_box(_halo, rect)
 		draw_rect(rect, Color(Palette.IVORY, 0.82 * weight), false, 2)
+
+
+func _draw_square(tex: Texture2D, rect: Rect2, tone: Color) -> void:
+	var side := minf(tex.get_width(), tex.get_height())
+	draw_texture_rect_region(tex, rect, Rect2((tex.get_size() - Vector2.ONE * side) / 2, Vector2.ONE * side), tone)
 
 
 func _draw_placeholder(rect: Rect2, info: BeatmapInfo, light: float) -> void:

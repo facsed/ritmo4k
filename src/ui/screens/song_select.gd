@@ -289,6 +289,7 @@ func _build_browser() -> void:
 	popup.about_to_popup.connect(_prepare_icons)
 	popup.popup_hide.connect(_clear_icons)
 	popup.id_focused.connect(_focus_icon)
+	popup.add_theme_constant_override("icon_max_width", 44)
 	_difficulty.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_difficulty.add_theme_font_size_override("font_size", 39)
 	_difficulty.add_theme_stylebox_override("normal", UiTheme.box(Palette.tint("14192d99"), Palette.tint("baa9db66"), 1, 7, 10, 0))
@@ -638,7 +639,7 @@ func _poll_icons() -> void:
 	while _icons.active == null and not _icon_paths.is_empty():
 		var path: String = _icon_paths.back()
 		if not _icon_cache.has(path):
-			_icons.submit(CoverJob.new(path, 44))
+			_icons.submit(CoverJob.new(path, 128))
 			return
 		_icon_paths.pop_back()
 		var texture := _icon_cache.get_value(path) as Texture2D

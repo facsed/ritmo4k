@@ -105,3 +105,8 @@ func test_temi() -> void:
 				assert_true(_contrast(t.menu[ink], t.menu[ground]) >= 4.5, "%s: %s su %s" % [t.title, ink, ground])
 	assert_eq(HubTheme.by_id("cremisi").title, "Eclissi Cremisi")
 	assert_eq(HubTheme.by_id("inesistente").id, HubTheme.AMETISTA, "profilo con un tema sconosciuto")
+
+
+func test_colori_dei_giudizi() -> void:
+	assert_eq(Palette.judgement_color(Judgement.Type.PERFECT), Color.WHITE)
+	assert_eq(Palette.judgement_color(Judgement.Type.GREAT), Palette.ACCENT_GOLD)

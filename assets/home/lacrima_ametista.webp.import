@@ -2,29 +2,29 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://buy5v74kqufmp"
-path="res://.godot/imported/eclissi_cremisi.png-1998dd99d1afb48474a0a3c728564aaa.ctex"
+uid="uid://cdy8sgnkrathg"
+path="res://.godot/imported/lacrima_ametista.webp-9bc9a244e53552da234b3c56f15cf5b4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/home/eclissi_cremisi.png"
-dest_files=["res://.godot/imported/eclissi_cremisi.png-1998dd99d1afb48474a0a3c728564aaa.ctex"]
+source_file="res://assets/home/lacrima_ametista.webp"
+dest_files=["res://.godot/imported/lacrima_ametista.webp-9bc9a244e53552da234b3c56f15cf5b4.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5

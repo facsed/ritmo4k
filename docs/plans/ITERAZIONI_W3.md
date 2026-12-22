@@ -58,6 +58,10 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 51 | Home | Giunture visibili nelle zone ricostruite delle tavole | Confronto a 1920×1080 e 2400×1080 | Fuse con il disegno attorno |
 | 52 | Temi | Solo la home seguiva il tema | Richiesta del Director; test_temi (contrasto), test_attivazione, portrait_probe | Libreria, impostazioni, importazione, calibrazione, risultati, pausa e pratica nelle tinte del tema |
 | 53 | Verticale | Testi piccoli nei menu e pannello della calibrazione fuori dallo schermo | portrait_probe su 3 finestre per 2 temi | Larghezza logica ridotta, colonne impilate, pannello della calibrazione sopra i recettori |
+| 54 | Home | Sagome visibili attorno ai comandi, ombra del lettore tagliata a rettangolo, barra sopra il pallino | Foto ingrandite; controllo nello smoke | Tavole pulite del Director raddoppiate a 2626 × 1472, aloni larghi e tenui, pallino sopra la barra |
+| 55 | Giudizi | Richiesta del Director | test_colori_dei_giudizi | MAX bianco, 300 giallo in partita e nei risultati |
+| 56 | Libreria | Un set usava una sola copertina per tutte le difficoltà | _phase_covers: sfondi diversi, file mancante | Ogni difficoltà mostra il proprio sfondo, con dissolvenza |
+| 57 | Nitidezza | Copertine da 512 px ingrandite, icone rasterizzate a 1×, bordi a scaletta | Foto a 1920 × 1080; golden invariato | Copertine alla grandezza reale (fino a 1600 px), icone vettoriali, MSAA 2D (4× PC, 2× mobile), mipmap |
 
 ## Rinviati al Director
 

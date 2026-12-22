@@ -88,11 +88,8 @@ static func nav_icon(i: int) -> Texture2D:
 	]
 	if i == 4:
 		return Style.icon("layers")
-	var image := Image.new()
-	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24"><path d="%s" stroke="#f8f6ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>' % paths[i]
-	if image.load_svg_from_string(svg) == OK:
-		return ImageTexture.create_from_image(image)
-	return null
+	return UiTheme.svg('<path d="%s" stroke="#f8f6ff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>' % paths[i],
+			Vector2i(32, 32), 1.0, Vector2i(24, 24))
 
 
 class Launch extends Button:

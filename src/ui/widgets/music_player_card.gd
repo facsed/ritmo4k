@@ -44,7 +44,7 @@ var _tick: float = 0.0
 ## Copertine già caricate (al massimo 5: sono immagini ridotte a 256 px).
 const CoverJob := preload("res://src/ui/logic/cover_job.gd")
 const Latest := preload("res://src/ui/logic/latest_job.gd")
-var _covers := LruCache.new(5, 2 * 1024 * 1024)
+var _covers := LruCache.new(5, 6 * 1024 * 1024)
 var _requests := Latest.new()
 
 
@@ -57,7 +57,7 @@ func _ready() -> void:
 		_edges[i] = 32.0 + 300.0 * (pow(1.0 + (upper - 32.0) / 300.0, float(i) / BANDS) - 1.0)
 	custom_minimum_size = Vector2(0, HEIGHT)
 	focus_mode = Control.FOCUS_ALL
-	clip_contents = true
+	# Niente clip_contents: taglierebbe l'ombra del pannello a un rettangolo con gli angoli vivi.
 	pressed.connect(func() -> void:
 		if _info != null:
 			open_requested.emit(_info.osu_path)
@@ -79,6 +79,7 @@ func _ready() -> void:
 	_cover.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cover.clip_contents = true
+	_cover.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	row.add_child(_cover)
 	_cover.draw.connect(_draw_disc)
 
@@ -103,6 +104,8 @@ func _ready() -> void:
 	_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_track)
 	_track.add_child(_progress)
+	# La barra è figlia della traccia: senza questo coprirebbe il pallino disegnato dalla traccia.
+	_progress.show_behind_parent = true
 	_track.draw.connect(_draw_spectrum)
 	_progress.value_changed.connect(func(_value: float) -> void: _track.queue_redraw())
 	_progress.anchor_right = 1
@@ -400,7 +403,7 @@ func _request_cover(path: String) -> Texture2D:
 		return null
 	if _covers.has(path):
 		return _covers.get_value(path) as Texture2D
-	_requests.submit(CoverJob.new(path))
+	_requests.submit(CoverJob.new(path, 512))
 	return null
 
 

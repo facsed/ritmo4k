@@ -19,15 +19,16 @@ static func bold() -> Font:
 
 static func panel(t: HubTheme, state: String, radius: float, unit: float, primary: bool = false) -> StyleBoxFlat:
 	var active: bool = state in ["hover", "pressed", "hover_pressed", "focus"]
-	var fill := Color(t.primary, 0.80) if primary else Color(t.panel, 0.86)
+	var fill := Color(t.primary, 0.74) if primary else Color(t.panel, 0.80)
 	if active:
 		fill = Color(fill.lerp(t.glow, 0.10 if state == "pressed" else 0.18), 0.92)
 	var edge: Color = t.glow if active else (t.ink_soft if primary else t.line)
-	var box := UiTheme.box(fill, Color(edge, 0.95 if active or primary else 0.75),
+	var box := UiTheme.box(fill, Color(edge, 0.9 if active or primary else 0.45),
 			maxi(1, roundi((2.0 if primary or state == "focus" else 1.4) * unit)), roundi(radius * unit), 0, 0)
 	box.anti_aliasing_size = 0.8
-	box.shadow_color = Color(t.glow, 0.30) if primary or active else Color(t.night, 0.55)
-	box.shadow_size = roundi((9.0 if primary else 5.0) * unit)
+	# Alone largo e tenue: il riquadro si scioglie nel disegno invece di ritagliarlo.
+	box.shadow_color = Color(t.glow, 0.16) if primary or active else Color(t.night, 0.30)
+	box.shadow_size = roundi((20.0 if primary else 14.0) * unit)
 	return box
 
 
@@ -56,10 +57,7 @@ static func style_popup(popup: PopupMenu, t: HubTheme, unit: float) -> void:
 
 ## Icona vettoriale 16 × 16 unità nel colore dato, nitida a ogni grandezza.
 static func _svg(shapes: String, ink: Color, unit: float, box := Vector2i(16, 16)) -> Texture2D:
-	var image := Image.new()
-	var source: String = '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">%s</svg>' % [box.x, box.y, shapes]
-	image.load_svg_from_string(source.replace("#fff", "#" + ink.to_html(false)), unit)
-	return ImageTexture.create_from_image(image)
+	return UiTheme.svg(shapes.replace("#fff", "#" + ink.to_html(false)), box, unit)
 
 
 ## Freccia delle tendine nelle tinte del tema.

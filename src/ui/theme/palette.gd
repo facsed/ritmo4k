@@ -20,8 +20,8 @@ const BORDER_WIDTH := 1
 ## Colori dei giudizi (HUD, barra degli errori, grafici dei risultati).
 static func judgement_color(j: Judgement.Type) -> Color:
 	match j:
-		Judgement.Type.PERFECT: return ACCENT_GOLD
-		Judgement.Type.GREAT: return ACCENT_MANIA
+		Judgement.Type.PERFECT: return Color.WHITE
+		Judgement.Type.GREAT: return ACCENT_GOLD
 		Judgement.Type.GOOD: return Color("#4ADE80")
 		Judgement.Type.OK: return Color("#60A5FA")
 		Judgement.Type.MEH: return TEXT_MUTED

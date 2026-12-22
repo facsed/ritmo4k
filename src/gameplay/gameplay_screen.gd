@@ -214,6 +214,7 @@ func _build_nodes(raw: BeatmapData) -> void:
 		_bg = TextureRect.new()
 		_bg.texture = tex
 		_bg.modulate = bg.modulate
+		_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

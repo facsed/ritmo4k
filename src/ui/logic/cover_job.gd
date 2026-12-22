@@ -5,6 +5,8 @@ const CACHE_DIR := "user://resonance_thumbs"
 # Indirizzamento diretto. 512 slot da 256 KiB al massimo, comprese le firme.
 const SLOTS := 512
 const MAX_ENTRY := 256 * 1024
+## Oltre questo lato la copertina non passa dal disco: pesa troppo e si legge comunque in fretta.
+const MAX_DISK_EDGE := 512
 const MAX_SOURCE := 32 * 1024 * 1024
 const MAX_PIXELS := 24_000_000
 static var _disk := Mutex.new()
@@ -18,7 +20,7 @@ var disk_hit := false
 
 func _init(source: String, side: int = 256) -> void:
 	path = source
-	edge = clampi(side, 1, 512)
+	edge = clampi(side, 1, 2048)
 
 
 func start() -> void:
@@ -44,13 +46,17 @@ func _run() -> void:
 		return
 	var key := ("%s|%d|%d|%d" % [real, FileAccess.get_modified_time(real), file.get_length(), edge]).sha256_text()
 	var slot := CACHE_DIR.path_join("%d.bin" % (key.hash() % SLOTS))
-	_disk.lock()
-	var cached := _read(slot, key)
-	_disk.unlock()
+	var on_disk := edge <= MAX_DISK_EDGE
+	var cached := PackedByteArray()
+	if on_disk:
+		_disk.lock()
+		cached = _read(slot, key)
+		_disk.unlock()
 	if not cached.is_empty():
 		image = Image.new()
 		if image.load_webp_from_buffer(cached) == OK and maxi(image.get_width(), image.get_height()) <= edge:
 			disk_hit = true
+			image.generate_mipmaps()
 			return
 		image = null
 	if real.get_extension().to_lower() == "png" and file.get_length() >= 24:
@@ -67,8 +73,9 @@ func _run() -> void:
 		return
 	var ratio := float(edge) / maxi(image.get_width(), image.get_height())
 	if ratio < 1.0:
-		image.resize(maxi(1, roundi(image.get_width() * ratio)), maxi(1, roundi(image.get_height() * ratio)), Image.INTERPOLATE_BILINEAR)
-	var data := image.save_webp_to_buffer(true, 0.88)
+		image.resize(maxi(1, roundi(image.get_width() * ratio)), maxi(1, roundi(image.get_height() * ratio)), Image.INTERPOLATE_LANCZOS)
+	var data := image.save_webp_to_buffer(true, 0.92) if on_disk else PackedByteArray()
+	image.generate_mipmaps()
 	if data.is_empty() or data.size() + 64 > MAX_ENTRY:
 		return
 	_disk.lock()

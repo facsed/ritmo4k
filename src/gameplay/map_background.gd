@@ -26,4 +26,5 @@ static func load_image(b: BeatmapData) -> Texture2D:
 	var img := Image.load_from_file(real)
 	if img == null or img.is_empty():
 		return null
+	img.generate_mipmaps()  # gli sfondi più grandi dello schermo si riducono senza sfarfallio
 	return ImageTexture.create_from_image(img)

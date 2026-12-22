@@ -28,6 +28,7 @@ func _ready() -> void:
 	var card: MusicPlayerCard = hub._player_card
 	card._title.text = "Un titolo lunghissimo che non finisce mai, con versione estesa e sottotitolo (Extended Mix)"
 	card._time.text = "1:23:45 / 1:59:59"
+	card.set_process(false)  # la musica in corso riscriverebbe il testo di prova
 	var first: Array[Rect2] = []
 	# Avanti e indietro tra i formati: al ritorno ogni comando deve stare dov'era.
 	for size: Vector2i in [Vector2i(1280, 720), Vector2i(1280, 2844), Vector2i(1600, 720), Vector2i(1280, 1422), Vector2i(1280, 960), Vector2i(1280, 720)]:

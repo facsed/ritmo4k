@@ -24,10 +24,8 @@ static func icon(key: String) -> Texture2D:
 		_icons.clear()
 	if not _icons.has(key):
 		var fill := "#" + Palette.LAVENDER.to_html(false) if key == "diamond" else ("white" if key == "grid" else "none")
-		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24"><path d="%s" stroke="#f8f6ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="%s"/></svg>' % [PATHS[key],fill]
-		var img := Image.new()
-		if img.load_svg_from_string(svg) == OK:
-			_icons[key] = ImageTexture.create_from_image(img)
+		_icons[key] = UiTheme.svg('<path d="%s" stroke="#f8f6ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="%s"/>' % [PATHS[key], fill],
+				Vector2i(26, 26), 1.0, Vector2i(24, 24))
 	return _icons.get(key)
 
 
@@ -62,8 +60,8 @@ static func button(caption: String, action: Callable, width: int, fs: int = 23, 
 			var gold := caption in ["Anteprima chart", "Record locali"] or caption.begins_with("OD") or caption.begins_with("HP")
 			var frame := Palette.IVORY.darkened(0.12) if gold else Palette.tint("787899")
 			var box := UiTheme.box(Palette.tint("25283ee8") if state == "normal" else Palette.tint("433957"),frame,2,9,10,0)
-			box.shadow_color = Color(frame,0.17)
-			box.shadow_size = 4
+			box.shadow_color = Color(frame, 0.10)
+			box.shadow_size = 9
 			b.add_theme_stylebox_override(state, box)
 		b.add_theme_color_override("font_color", Palette.IVORY if caption == "Anteprima chart" else Palette.MOONLIGHT)
 		b.draw.connect(_inner_rim.bind(b))
@@ -186,8 +184,9 @@ class Play extends Button:
 		var fill := Palette.LAVENDER if is_pressed() else (Color.WHITE if is_hovered() else Palette.IVORY)
 		if disabled:
 			fill = fill.darkened(0.42)
-		for width: int in [18,10,5]:
-			draw_polyline(loop,Color(fill,0.07),width,true)
+		# Molti passi tenui: l'alone sfuma senza lasciare una seconda sagoma attorno al pulsante.
+		for width in range(24, 2, -2):
+			draw_polyline(loop, Color(fill, 0.016), width, true)
 		draw_colored_polygon(points,fill)
 		draw_polyline(loop,Palette.IVORY.lightened(0.4),2,true)
 		var p := size * 0.5

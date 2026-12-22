@@ -42,7 +42,7 @@ static func all() -> Array[HubTheme]:
 		var a := HubTheme.new()
 		a.id = AMETISTA
 		a.title = "Lacrima d'Ametista"
-		a.art_path = "res://assets/home/lacrima_ametista.png"
+		a.art_path = "res://assets/home/lacrima_ametista.webp"
 		a.night = Color("#0a0a1c")
 		a.panel = Color("#1c1c2c")
 		a.primary = Color("#565872")
@@ -61,7 +61,7 @@ static func all() -> Array[HubTheme]:
 		var c := HubTheme.new()
 		c.id = CREMISI
 		c.title = "Eclissi Cremisi"
-		c.art_path = "res://assets/home/eclissi_cremisi.png"
+		c.art_path = "res://assets/home/eclissi_cremisi.webp"
 		c.night = Color("#120709")
 		c.panel = Color("#231a1c")
 		c.primary = Color("#665457")

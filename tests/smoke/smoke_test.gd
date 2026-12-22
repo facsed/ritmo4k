@@ -70,6 +70,7 @@ func _ready() -> void:
 	await _phase_wizard()
 	await _phase_practice()
 	await _phase_home()
+	await _phase_covers()
 	await _phase_flow()
 	if saved_cfg.is_empty():
 		DirAccess.remove_absolute(Settings.PATH)
@@ -217,6 +218,9 @@ func _phase_home() -> void:
 						_fail("home %s %s: %s sopra %s" % [win, t.id, key, other])
 			if (hub.get("_player_card") as MusicPlayerCard).size.y > (hub.get("_composition") as HomeComposition).player.size.y + 0.5:
 				_fail("home %s: il lettore cresce oltre lo spazio previsto" % win)
+			var bar := hub.get("_player_card").get("_progress") as Control
+			if not bar.show_behind_parent:
+				_fail("home: la barra del lettore copre il pallino")
 			var sheet := hub.get("_profile") as UiDrawer
 			if sheet.panel_width > vp.size.x:
 				_fail("home %s: pannello di accesso più largo dello schermo" % win)
@@ -227,6 +231,52 @@ func _phase_home() -> void:
 			await get_tree().process_frame
 	Settings.hub_theme = saved
 	print("  OK      temi e formati")
+
+
+## Set in cui ogni difficoltà ha il proprio sfondo: la copertina al centro segue la difficoltà.
+func _phase_covers() -> void:
+	print("- copertine per difficoltà")
+	var root := "user://smoke_covers"
+	DirAccess.make_dir_recursive_absolute(root)
+	var charts: Array[BeatmapInfo] = []
+	for i in 3:
+		var info := BeatmapInfo.new()
+		info.folder_path = root
+		info.osu_path = root.path_join("%d.osu" % i)
+		info.version = "Brano %d" % i
+		if i < 2:
+			info.background_path = root.path_join("sfondo_%d.png" % i)
+			var image := Image.create_empty(1920, 1080, false, Image.FORMAT_RGB8)
+			image.fill([Color.RED, Color.BLUE][i])
+			image.save_png(info.background_path)
+		charts.append(info)
+	charts[2].background_path = root.path_join("assente.png")
+	var strip: Control = (load("res://src/ui/widgets/library_strip.gd") as GDScript).new()
+	strip.set("artwork", true)
+	strip.size = Vector2(700, 420)
+	add_child(strip)
+	strip.set("covers", {SongListLogic.set_key(charts[0]): charts[0].background_path})
+	strip.set("charts", [charts[0]] as Array[BeatmapInfo])
+	# La terza ha il file mancante: vale la copertina del set.
+	for step: Array in [[0, 0], [1, 1], [0, 0], [2, 0]]:
+		strip.call("select", 0, charts[step[0]])
+		var wanted: String = charts[step[1]].background_path
+		var limit: int = Time.get_ticks_msec() + 8000
+		while Time.get_ticks_msec() < limit and (strip.call("_cover_path", charts[step[0]]) != wanted or strip.get("_detail").get_value(wanted) == null or strip.get("_leaving") != null):
+			await get_tree().process_frame
+		var tex: Texture2D = strip.get("_detail").get_value(wanted)
+		if strip.call("_cover_path", charts[step[0]]) != wanted or tex == null:
+			_fail("copertina di %s: attesa %s" % [charts[step[0]].version, wanted.get_file()])
+		elif tex.get_width() < 640:
+			_fail("copertina a bassa risoluzione: %s" % tex.get_size())
+		if strip.get("_leaving") != null:
+			_fail("la copertina precedente resta sotto la nuova")
+	strip.queue_free()
+	await get_tree().process_frame
+	for i in 2:
+		DirAccess.remove_absolute(charts[i].background_path)
+	DirAccess.remove_absolute(root)
+	print("  OK      sfondo per difficoltà")
 
 
 # ------------------------------------------------------------------ fase 2

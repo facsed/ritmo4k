@@ -258,54 +258,35 @@ static func _build_popups(t: Theme) -> void:
 
 # ------------------------------------------------------------------ icone procedurali
 
+## Icona vettoriale: il motore la ridisegna alla densità dello schermo, quindi resta nitida anche
+## in 4K. `scale` ne decide solo l'ingombro.
+static func svg(shapes: String, box_size: Vector2i, scale: float = 1.0, view := Vector2i.ZERO) -> Texture2D:
+	var seen: Vector2i = view if view != Vector2i.ZERO else box_size
+	return DPITexture.create_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">%s</svg>' % [
+			box_size.x, box_size.y, seen.x, seen.y, shapes], scale)
+
+
+static func _paint(c: Color) -> String:
+	return 'fill="#%s" fill-opacity="%.3f"' % [c.to_html(false), c.a]
+
+
 ## Cerchio pieno con anello (manopola degli slider).
 static func _circle_icon(diameter: int, fill: Color, ring: Color) -> Texture2D:
-	var img := Image.create(diameter, diameter, false, Image.FORMAT_RGBA8)
-	var r: float = diameter * 0.5
-	for y in diameter:
-		for x in diameter:
-			var d: float = Vector2(x + 0.5 - r, y + 0.5 - r).length()
-			# Bordo morbido di 1 px (antialiasing fatto a mano).
-			var a: float = clampf(r - d, 0.0, 1.0)
-			var c: Color = ring if d > r - 4.0 else fill
-			img.set_pixel(x, y, Color(c, a))
-	return ImageTexture.create_from_image(img)
+	var c: float = diameter * 0.5
+	return svg('<circle cx="%.1f" cy="%.1f" r="%.1f" %s/><circle cx="%.1f" cy="%.1f" r="%.1f" %s/>' % [
+			c, c, c, _paint(ring), c, c, c - 4.0, _paint(fill)], Vector2i(diameter, diameter))
 
 
 ## Triangolo verso il basso (freccia dei menu a tendina).
 static func _triangle_icon(s: int, c: Color) -> Texture2D:
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		for x in s:
-			var row: float = float(y) / s
-			var half: float = (1.0 - row) * s * 0.5
-			var inside: bool = absf(x + 0.5 - s * 0.5) <= half and row > 0.2 and row < 0.85
-			img.set_pixel(x, y, c if inside else Color(0, 0, 0, 0))
-	return ImageTexture.create_from_image(img)
+	return svg('<path d="M%.2f %.2fH%.2fL%.2f %.2fz" %s/>' % [s * 0.1, s * 0.25, s * 0.9, s * 0.5, s * 0.85, _paint(c)], Vector2i(s, s))
 
 
-## Interruttore on/off (CheckButton) disegnato a pixel.
+## Interruttore on/off (CheckButton).
 static func _switch_icon(on: bool) -> Texture2D:
-	var w: int = 52
-	var h: int = 30
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var track: Color = Color(Palette.LAVENDER, 0.85) if on else Palette.VEIL_LINE
-	var knob_x: float = w - h * 0.5 if on else h * 0.5
-	for y in h:
-		for x in w:
-			var p := Vector2(x + 0.5, y + 0.5)
-			# Pista: rettangolo con estremi semicircolari.
-			var cx: float = clampf(p.x, h * 0.5, w - h * 0.5)
-			var dt: float = p.distance_to(Vector2(cx, h * 0.5))
-			var a: float = clampf(h * 0.5 - dt, 0.0, 1.0)
-			var c := Color(track, a)
-			var dk: float = p.distance_to(Vector2(knob_x, h * 0.5))
-			# Manopola: si mescola sopra la pista in base a quanto il pixel è coperto.
-			var cover: float = clampf(h * 0.5 - 3.0 - dk, 0.0, 1.0)
-			if cover > 0.0:
-				c = c.lerp(Palette.TEXT_PRIMARY, cover)
-			img.set_pixel(x, y, c)
-	return ImageTexture.create_from_image(img)
+	return svg('<rect width="52" height="30" rx="15" %s/><circle cx="%d" cy="15" r="12" %s/>' % [
+			_paint(track), 37 if on else 15, _paint(Palette.TEXT_PRIMARY)], Vector2i(52, 30))
 
 static func _build_resonance(t: Theme) -> void:
 	var serif: Font = preload("res://assets/fonts/SourceSerif4.ttf")
