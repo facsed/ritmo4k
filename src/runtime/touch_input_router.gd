@@ -179,7 +179,7 @@ func handle_event(event: InputEvent) -> bool:
 		var k := event as InputEventKey
 		if k.echo:
 			return false
-		var lane: int = int(_key_lanes.get(int(k.keycode), _key_lanes.get(int(k.physical_keycode), -1)))
+		var lane: int = KeyLaneMap.lane_for(_key_lanes, int(k.keycode), int(k.physical_keycode))
 		if lane < 0:
 			return false
 		_emit(_tracker.key_down(lane) if k.pressed else _tracker.key_up(lane), _now())
