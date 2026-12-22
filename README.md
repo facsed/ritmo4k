@@ -2,7 +2,7 @@
 
 Gioco ritmico 4K sviluppato in GDScript con Godot 4.8: quattro colonne di note, da tastiera o touch. Puoi iniziare dai brani inclusi o importare la tua libreria.
 
-[Scarica ASTRA B per Windows x64](https://github.com/facsed/ritmo4k/releases/download/v0.8.0/Ritmo4K-ASTRA-B-Windows-x64.zip) · [Note della versione](https://github.com/facsed/ritmo4k/releases/tag/v0.8.0) · [Test automatici](https://github.com/facsed/ritmo4k/actions/workflows/tests.yml)
+[Scarica l'ultima versione per Windows x64](https://github.com/facsed/ritmo4k/releases/latest) · [Novità](CHANGELOG.md) · [Test automatici](https://github.com/facsed/ritmo4k/actions/workflows/tests.yml)
 
 ![Home di Ritmo4K con il lettore musicale](docs/screenshots/home.png)
 
@@ -17,7 +17,7 @@ Gioco ritmico 4K sviluppato in GDScript con Godot 4.8: quattro colonne di note, 
 | Colonne | D, F, J, K da sinistra a destra |
 | Pausa | Esc |
 
-In **Impostazioni** puoi cambiare i tasti, calibrare audio e immagini e regolare le zone di tocco senza spostare la skin. Il pacchetto v0.8.0 è per Windows x64. Il touch è stato provato con input simulati su PC.
+In **Impostazioni** puoi cambiare i tasti, calibrare audio e immagini e regolare le quattro zone di tocco. Il pacchetto è per Windows x64. Il touch è stato provato con input simulati su PC.
 
 ## Libreria e pratica
 

@@ -1,6 +1,19 @@
 # Cronologia
 
-## In sviluppo · FOUNDATION
+## 0.9.0 · Eclissi Cremisi
+
+- **Home nuova.** Tema Eclissi Cremisi con illustrazione animata: segue il mouse, reagisce ai bassi e si può fermare con «Animazioni». I colori valgono in tutti i menu.
+- **Touch a quattro zone.** Lo schermo intero è diviso in quattro colonne, con confini modificabili in Impostazioni → Layout touch.
+- **Schermo verticale.** Home, libreria, impostazioni, importazione, calibrazione e risultati si adattano alle finestre strette.
+- **Libreria.** Ogni difficoltà mostra il proprio sfondo e il brano lo mantiene mentre scorri. Il BPM segue il rate scelto.
+- **Grafica più nitida.** Copertine alla grandezza reale, icone vettoriali e bordi smussati.
+- **Giudizi.** MAX è bianco e 300 è giallo.
+- **Audio.** Suono più pulito con «Mantieni l'intonazione» e ritardo compensato per intero. Volumi regolabili dell'1% alla volta.
+- **Risultati.** L'HP personalizzato ha un badge e una classifica separata.
+- **Correzioni.** Note scadute che prendevano il colpo successivo, salute dipendente dai fotogrammi, note lunghe tenute in pausa, MISS fantasma in pratica, reimportazione di pack e skin.
+- **Rimosso il Tamburo.** Il gioco è solo 4K. Le mappe Tamburo vengono rifiutate con un messaggio; i vecchi punteggi restano sul disco ma non si vedono.
+
+Strumenti:
 
 - Organizzazione del lavoro e manuale operativo per gli agenti.
 - Sessioni QA isolate, report dei playtest e controlli sulla geometria LN.
