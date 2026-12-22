@@ -3,10 +3,12 @@ extends RefCounted
 
 const Style := preload("res://src/ui/widgets/library_controls.gd")
 static var _theme: Theme
+static var _revision: int = 0
 
 
 static func install(screen: Control) -> void:
-	if _theme == null:
+	if _theme == null or _revision != Palette.revision:
+		_revision = Palette.revision
 		_theme = UiTheme.get_theme().duplicate() as Theme
 		_configure(_theme)
 	screen.theme = _theme
@@ -37,7 +39,7 @@ static func _configure(t: Theme) -> void:
 			if on and chip:
 				ink = Palette.LAVENDER
 				border = Palette.IVORY
-				fill = Color("413867e0")
+				fill = Palette.tint("413867e0")
 			if state == "disabled":
 				fill = Color(Palette.NIGHT,0.3)
 				ink = Color(Palette.MIST,0.6)
@@ -45,7 +47,7 @@ static func _configure(t: Theme) -> void:
 			if chip:
 				box.set_border_width_all(1)
 				if on:
-					box.shadow_color = Color("ffc78755")
+					box.shadow_color = Color(Palette.IVORY, 0.33)
 					box.shadow_size = 5
 			if state == "focus":
 				box = UiTheme.box(Color.TRANSPARENT, Palette.LAVENDER,2,5,10,6)
@@ -60,7 +62,7 @@ static func heading(text: String, fs: int = 30) -> Label:
 	label.add_theme_font_override("font",Style.SERIF)
 	label.add_theme_font_size_override("font_size",fs)
 	label.add_theme_color_override("font_color",Palette.IVORY)
-	label.add_theme_color_override("font_shadow_color", Color("110f25"))
+	label.add_theme_color_override("font_shadow_color", Palette.tint("110f25"))
 	label.add_theme_constant_override("shadow_outline_size", 3)
 	return label
 

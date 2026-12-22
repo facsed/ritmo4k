@@ -82,5 +82,5 @@ func _draw() -> void:
 		var f: Font = UiTheme.default_font()
 		var fs: int = UiTheme.FONT_SIZE_SMALL
 		var ty: float = y0 + bar_h + 22.0
-		draw_string(f, Vector2(0, ty), "in anticipo", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Palette.TEXT_MUTED)
-		draw_string(f, Vector2(0, ty), "in ritardo", HORIZONTAL_ALIGNMENT_RIGHT, size.x, fs, Palette.TEXT_MUTED)
+		draw_string(f, Vector2(0, ty), "in anticipo", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Palette.MUTED)
+		draw_string(f, Vector2(0, ty), "in ritardo", HORIZONTAL_ALIGNMENT_RIGHT, size.x, fs, Palette.MUTED)

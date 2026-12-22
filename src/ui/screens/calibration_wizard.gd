@@ -431,7 +431,7 @@ func _finish_listen() -> void:
 	_use_big_panel(true)
 	_header(1, "Stima dell'offset audio")
 	var value := Ui.mono(UiFormat.signed_ms(e.offset_ms, 0) if e.sample_count > 0 else "—", 44,
-			Palette.ACCENT_GOLD if e.is_reliable else Palette.TEXT_MUTED)
+			Palette.ACCENT_GOLD if e.is_reliable else Palette.MUTED)
 	_panel_col.add_child(value)
 	if e.sample_count > 0:
 		var ci: String = "±%d ms" % maxi(1, roundi(e.ci95_half_ms)) if is_finite(e.ci95_half_ms) else "± ?"

@@ -124,6 +124,8 @@ func _on_theme_menu(id: int) -> void:
 	if chosen == _current_theme():
 		return
 	Settings.set_value("hub_theme", chosen.id)
+	HubTheme.activate(chosen.id)
+	theme = UiTheme.get_theme()
 	_sky.apply_theme(chosen)
 	_layout()
 	# Dissolvenza breve: la tavola nuova emerge dal buio invece di scattare.
@@ -249,7 +251,7 @@ func handle_back() -> bool:
 		get_tree().quit()
 	else:
 		_quit_armed_until = now + 2000
-		UiToast.show_on(self, "Premi di nuovo Indietro per uscire", Palette.TEXT_MUTED)
+		UiToast.show_on(self, "Premi di nuovo Indietro per uscire", Palette.MUTED)
 	return true
 
 

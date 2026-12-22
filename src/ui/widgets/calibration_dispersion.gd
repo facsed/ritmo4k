@@ -34,13 +34,13 @@ func _draw() -> void:
 	draw_line(Vector2(_x(-RANGE_MS), y), Vector2(_x(RANGE_MS), y), Palette.VEIL_LINE, 2.0)
 	for ms in [-150, -100, -50, 0, 50, 100, 150]:
 		var x: float = _x(float(ms))
-		draw_line(Vector2(x, y - 5.0), Vector2(x, y + 5.0), Palette.TEXT_MUTED, 1.0)
-		draw_string(f, Vector2(x - 30.0, y + 22.0), ("%+d" % ms) if ms != 0 else "0", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Palette.TEXT_MUTED)
+		draw_line(Vector2(x, y - 5.0), Vector2(x, y + 5.0), Palette.MUTED, 1.0)
+		draw_string(f, Vector2(x - 30.0, y + 22.0), ("%+d" % ms) if ms != 0 else "0", HORIZONTAL_ALIGNMENT_CENTER, 60, 12, Palette.MUTED)
 	var inl: PackedFloat64Array = estimate.inliers if estimate != null else PackedFloat64Array()
 	for i in deltas.size():
 		var d: float = deltas[i]
 		var is_in: bool = inl.has(d)
-		var col: Color = Palette.LAVENDER if is_in else Color(Palette.TEXT_MUTED, 0.6)
+		var col: Color = Palette.LAVENDER if is_in else Color(Palette.MUTED, 0.6)
 		# Puntini sfalsati in verticale per non sovrapporsi.
 		draw_circle(Vector2(_x(d), y - 10.0 - float(i % 3) * 7.0), 4.0, col)
 	if estimate != null and estimate.sample_count > 0:

@@ -421,7 +421,7 @@ class TransportButton extends Button:
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
 		var s: float = 13.0 * unit
-		var col: Color = ink if not disabled else Palette.TEXT_MUTED
+		var col: Color = ink if not disabled else Palette.MUTED
 		match icon_kind:
 			Icon.PLAY:
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.7, -s), c + Vector2(s, 0), c + Vector2(-s * 0.7, s)]), col)

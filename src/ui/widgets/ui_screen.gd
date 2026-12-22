@@ -18,15 +18,16 @@ var _photo_path: String = ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Prova di un tema da riga di comando: cambia solo la memoria, non il profilo.
+	if user_args().has("tema"):
+		Settings.hub_theme = str(user_args()["tema"])
+	HubTheme.activate(Settings.hub_theme)
 	theme = UiTheme.get_theme()
 	var bg := ColorRect.new()
 	bg.color = Palette.NIGHT
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
-	# Prova di un tema da riga di comando: cambia solo la memoria, non il profilo.
-	if user_args().has("tema"):
-		Settings.hub_theme = str(user_args()["tema"])
 	_add_backdrop()
 	safe = UiSafeArea.new()
 	add_child(safe)

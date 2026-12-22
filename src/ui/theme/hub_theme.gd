@@ -7,6 +7,8 @@ const AMETISTA := "ametista"
 const CREMISI := "cremisi"
 
 static var _all: Array[HubTheme] = []
+## Palette parte già con i colori del primo tema.
+static var _active: String = AMETISTA
 
 var id: String = ""
 var title: String = ""
@@ -28,6 +30,9 @@ var glow: Color
 ## Fondale delle altre schermate: tinta delle zone medie e del nucleo chiaro.
 var sky_mid: Color
 var sky_core: Color
+## Colori dei menu (nomi delle variabili di Palette) e tonalità per Palette.tint.
+var menu: Dictionary = {}
+var hue: float = -1.0
 ## Particelle: true = braci che salgono, false = stelle che scintillano sul posto.
 var embers: bool = false
 
@@ -48,7 +53,10 @@ static func all() -> Array[HubTheme]:
 		a.title_bottom = Color("#a9a7d2")
 		a.glow = Color("#c5bcff")
 		a.sky_mid = Color(0.20, 0.28, 0.46)
-		a.sky_core = Color(0.52, 0.43, 0.36)
+		a.sky_core = Color(0.47, 0.38, 0.62)
+		a.menu = {"NIGHT": "#0D1023", "OCEAN": "#242740", "IVORY": "#E9E3FF", "LAVENDER": "#D6B2FA",
+				"MOONLIGHT": "#FCF8FF", "MIST": "#C6C9E9", "MUTED": "#9BA3C0",
+				"VEIL_CARD": "#171A30", "VEIL_RAISED": "#20233D", "VEIL_LINE": "#46486A"}
 		_all.append(a)
 		var c := HubTheme.new()
 		c.id = CREMISI
@@ -66,8 +74,38 @@ static func all() -> Array[HubTheme]:
 		c.sky_mid = Color(0.42, 0.17, 0.19)
 		c.sky_core = Color(0.56, 0.36, 0.33)
 		c.embers = true
+		c.hue = 0.985
+		c.menu = {"NIGHT": "#14090B", "OCEAN": "#3A2327", "IVORY": "#F7DED8", "LAVENDER": "#FFA79B",
+				"MOONLIGHT": "#FFF8F6", "MIST": "#E0C6C3", "MUTED": "#BC9F9D",
+				"VEIL_CARD": "#221215", "VEIL_RAISED": "#301B1F", "VEIL_LINE": "#6B484B"}
 		_all.append(c)
 	return _all
+
+
+## Porta i colori del tema in Palette; gli stili condivisi si ricostruiscono da soli (Palette.revision). Vero se è cambiato qualcosa.
+static func activate(theme_id: String) -> bool:
+	var t: HubTheme = by_id(theme_id)
+	if t.id == _active:
+		return false
+	_active = t.id
+	var m: Dictionary = t.menu
+	Palette.NIGHT = Color(str(m["NIGHT"]))
+	Palette.OCEAN = Color(str(m["OCEAN"]))
+	Palette.IVORY = Color(str(m["IVORY"]))
+	Palette.LAVENDER = Color(str(m["LAVENDER"]))
+	Palette.MOONLIGHT = Color(str(m["MOONLIGHT"]))
+	Palette.MIST = Color(str(m["MIST"]))
+	Palette.MUTED = Color(str(m["MUTED"]))
+	Palette.VEIL_CARD = Color(str(m["VEIL_CARD"]))
+	Palette.VEIL_RAISED = Color(str(m["VEIL_RAISED"]))
+	Palette.VEIL_LINE = Color(str(m["VEIL_LINE"]))
+	Palette.HUE = t.hue
+	Palette.revision += 1
+	# Avvisi e finestre sospese prendono lo stile dalla radice.
+	var tree := Engine.get_main_loop() as SceneTree
+	if tree != null and tree.root.theme != null:
+		tree.root.theme = UiTheme.get_theme()
+	return true
 
 
 ## Tema con quell'id, o il primo se il profilo ne contiene uno sconosciuto.

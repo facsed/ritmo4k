@@ -72,7 +72,7 @@ func _build() -> void:
 	var rcol := Ui.vbox(12)
 	row.add_child(Ui.expand(rcol,true,true,0.9))
 	var activity := PanelContainer.new()
-	activity.add_theme_stylebox_override("panel",UiTheme.box(Color("101329bf"),Color.TRANSPARENT,0,10,14,12))
+	activity.add_theme_stylebox_override("panel",UiTheme.box(Palette.tint("101329bf"),Color.TRANSPARENT,0,10,14,12))
 	rcol.add_child(activity)
 	var summary_column := Ui.vbox(10)
 	activity.add_child(summary_column)

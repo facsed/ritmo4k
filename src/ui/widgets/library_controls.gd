@@ -15,11 +15,15 @@ const PATHS := {
 	"diamond": "M12 2l10 10 -10 10 -10 -10z"
 }
 static var _icons: Dictionary = {}
+static var _revision: int = 0
 
 
 static func icon(key: String) -> Texture2D:
+	if _revision != Palette.revision:
+		_revision = Palette.revision
+		_icons.clear()
 	if not _icons.has(key):
-		var fill := "#e6b9fa" if key == "diamond" else ("white" if key == "grid" else "none")
+		var fill := "#" + Palette.LAVENDER.to_html(false) if key == "diamond" else ("white" if key == "grid" else "none")
 		var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24"><path d="%s" stroke="#f8f6ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="%s"/></svg>' % [PATHS[key],fill]
 		var img := Image.new()
 		if img.load_svg_from_string(svg) == OK:
@@ -56,8 +60,8 @@ static func button(caption: String, action: Callable, width: int, fs: int = 23, 
 		b.add_theme_font_override("font", SERIF)
 		for state in ["normal", "hover", "pressed"]:
 			var gold := caption in ["Anteprima chart", "Record locali"] or caption.begins_with("OD") or caption.begins_with("HP")
-			var frame := Color("e2be97") if gold else Color("787899")
-			var box := UiTheme.box(Color("25283ee8") if state == "normal" else Color("433957"),frame,2,9,10,0)
+			var frame := Palette.IVORY.darkened(0.12) if gold else Palette.tint("787899")
+			var box := UiTheme.box(Palette.tint("25283ee8") if state == "normal" else Palette.tint("433957"),frame,2,9,10,0)
 			box.shadow_color = Color(frame,0.17)
 			box.shadow_size = 4
 			b.add_theme_stylebox_override(state, box)
@@ -70,7 +74,7 @@ static func button(caption: String, action: Callable, width: int, fs: int = 23, 
 
 
 static func _inner_rim(b: Button) -> void:
-	var rim := UiTheme.box(Color.TRANSPARENT, Color("d3c3e238"),1,5,0,0)
+	var rim := UiTheme.box(Color.TRANSPARENT, Palette.tint("d3c3e238"),1,5,0,0)
 	b.draw_style_box(rim,Rect2(Vector2(6,6),b.size-Vector2(12,12)))
 
 
@@ -91,7 +95,7 @@ static func label(fs: int, serif: bool = false) -> Label:
 	l.add_theme_font_override("font", SERIF if serif else SANS)
 	l.add_theme_font_size_override("font_size", fs)
 	l.add_theme_color_override("font_color", Palette.IVORY if serif else Palette.MOONLIGHT)
-	l.add_theme_color_override("font_shadow_color", Color("090b1fdb"))
+	l.add_theme_color_override("font_shadow_color", Palette.tint("090b1fdb"))
 	l.add_theme_constant_override("shadow_outline_size", 3 if serif else 2)
 	return l
 
@@ -103,7 +107,7 @@ static func option(items: Array[String], width: int) -> OptionButton:
 	b.clip_text = true
 	b.add_theme_font_override("font", SERIF)
 	b.add_theme_font_size_override("font_size", 22)
-	b.add_theme_stylebox_override("normal", UiTheme.box(Color("1d2036e8"),Color("676580"),1,7,8,2))
+	b.add_theme_stylebox_override("normal", UiTheme.box(Palette.tint("1d2036e8"),Palette.tint("676580"),1,7,8,2))
 	for item in items:
 		b.add_item(item)
 	return b
@@ -111,12 +115,12 @@ static func option(items: Array[String], width: int) -> OptionButton:
 
 ## La fascia supera i margini della safe area senza spostare i bersagli touch.
 static func draw_footer(bar: HBoxContainer) -> void:
-	bar.draw_rect(Rect2(-160,-6,bar.size.x+320,bar.size.y+120),Color("17192ef7"))
-	bar.draw_line(Vector2(-160,-6),Vector2(bar.size.x+160,-6),Color("585978"),1.4,true)
+	bar.draw_rect(Rect2(-160,-6,bar.size.x+320,bar.size.y+120),Palette.tint("17192ef7"))
+	bar.draw_line(Vector2(-160,-6),Vector2(bar.size.x+160,-6),Palette.tint("585978"),1.4,true)
 
 
 static func draw_separator(b: Button) -> void:
-	b.draw_line(Vector2(51,11),Vector2(51,b.size.y-11),Color("817f9c99"),1.2,true)
+	b.draw_line(Vector2(51,11),Vector2(51,b.size.y-11),Palette.tint("817f9c99"),1.2,true)
 
 
 static func set_footer_mode(bar: HBoxContainer, rate: HBoxContainer, expanded: bool) -> void:
@@ -140,9 +144,9 @@ static func _footer_style(b: Button, framed: bool, rate: bool) -> void:
 	for state: String in ["normal","hover","pressed","hover_pressed","focus"]:
 		var focus := state == "focus"
 		var selected := state.contains("pressed")
-		var fill := Color("242740") if framed else Color.TRANSPARENT
+		var fill := Palette.OCEAN if framed else Color.TRANSPARENT
 		if selected or state == "hover":
-			fill = Color("40385c") if selected else Color("31344f")
+			fill = Palette.tint("40385c") if selected else Palette.tint("31344f")
 		var border := Palette.IVORY if focus or selected else Color(Palette.MIST, 0.36)
 		var box := UiTheme.box(Color.TRANSPARENT if focus else fill, border, 2 if focus or framed or selected else 0, 10, 0 if rate else 12, 0)
 		if rate and framed and b.get_index() != 1:
@@ -185,9 +189,9 @@ class Play extends Button:
 		for width: int in [18,10,5]:
 			draw_polyline(loop,Color(fill,0.07),width,true)
 		draw_colored_polygon(points,fill)
-		draw_polyline(loop,Color("fff3db"),2,true)
+		draw_polyline(loop,Palette.IVORY.lightened(0.4),2,true)
 		var p := size * 0.5
-		var trace := Color("a870353e")
+		var trace := Color(Palette.OCEAN, 0.22)
 		for side: int in [-1,1]:
 			for i in 3:
 				var a := p + Vector2(side*(w*0.5-40),side*(23-i*5))
@@ -195,7 +199,7 @@ class Play extends Button:
 				var end := bend + Vector2(10*side,-10*side)
 				draw_polyline(PackedVector2Array([a,bend,end]),trace,1.3,true)
 				draw_circle(a,2,trace)
-		draw_string(SERIF, p + Vector2(-60,11), "Gioca", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color("352833"))
+		draw_string(SERIF, p + Vector2(-60,11), "Gioca", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Palette.OCEAN)
 		p.x += 56
 		draw_colored_polygon(PackedVector2Array([p+Vector2(-6,-10),p+Vector2(10,0),p+Vector2(-6,10)]), Palette.OCEAN)
 

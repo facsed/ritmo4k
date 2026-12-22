@@ -333,7 +333,7 @@ func _draw_cover(rect: Rect2, i: int, weight: float) -> void:
 	if weight > 0.1:
 		draw_rect(rect.grow(5), Color(Palette.LAVENDER, weight * 0.09), false, 8)
 		draw_rect(rect.grow(2), Color(Palette.LAVENDER, weight * 0.15), false, 3)
-		draw_rect(rect, Color(Color("e6deff"), 0.82 * weight), false, 2)
+		draw_rect(rect, Color(Palette.IVORY, 0.82 * weight), false, 2)
 
 
 func _draw_placeholder(rect: Rect2, info: BeatmapInfo, light: float) -> void:
