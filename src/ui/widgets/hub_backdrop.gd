@@ -5,9 +5,8 @@ class_name HubBackdrop
 extends Control
 
 const SKY := preload("res://assets/resonance/void_sky.png")
-const SCENE := preload("res://src/ui/widgets/hub_scene.gdshader")
 const LAYERED := preload("res://src/ui/widgets/hub_layers.gdshader")
-## Nome nello shader → file nella cartella del tema.
+## Nome nello shader → file nella cartella dei livelli.
 const LAYERS: Dictionary = {"details": "dettagli", "hair": "capelli", "body": "corpo", "hands": "mani", "lids": "palpebre"}
 const BLINK_SEC := 0.22
 const GALAXY := preload("res://src/ui/widgets/void_galaxy.gdshader")
@@ -33,7 +32,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-	_scene.shader = SCENE if home else GALAXY
+	_scene.shader = LAYERED if home else GALAXY
 	material = _scene
 	add_child(stars)
 	if not home:
@@ -41,19 +40,16 @@ func _ready() -> void:
 	stars.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stars.rich = home
 	set_motion(Settings.hub_motion)
-	apply_theme(HubTheme.by_id(Settings.hub_theme))
+	_apply_theme(HubTheme.current())
 
 
-func apply_theme(t: HubTheme) -> void:
+func _apply_theme(t: HubTheme) -> void:
 	stars.tint = t.glow
-	stars.embers = t.embers
 	stars.queue_redraw()
 	if home:
-		# Caricata solo quella in uso: due tavole insieme occuperebbero il doppio della memoria.
-		_art = load(t.art_path) as Texture2D
-		_scene.shader = SCENE if t.layers == "" else LAYERED
+		_art = load(HubTheme.LAYERS + "fondo.webp") as Texture2D
 		for key: String in LAYERS:
-			_scene.set_shader_parameter(key, null if t.layers == "" else load(t.layers + str(LAYERS[key]) + ".webp"))
+			_scene.set_shader_parameter(key, load(HubTheme.LAYERS + str(LAYERS[key]) + ".webp"))
 		_scene.set_shader_parameter("night", _rgb(t.night))
 		_scene.set_shader_parameter("glow", _rgb(t.glow))
 	else:
@@ -158,13 +154,12 @@ func _draw() -> void:
 	draw_texture_rect_region(_art, Rect2(Vector2.ZERO, size), Rect2(origin, crop))
 
 
-## Particelle: stelle o braci su più piani, frammenti che galleggiano, stelle cadenti.
+## Particelle: braci su più piani e frammenti che galleggiano.
 class Stardust extends Control:
 	const PLAIN := 36
 	var time: float = 0.0
 	var elapsed: float = 0.0
 	var tint: Color = Palette.LAVENDER
-	var embers: bool = false
 	## Versione piena per la home; nelle altre schermate poche luci lente a 24 Hz.
 	var rich: bool = false
 	var look := Vector2.ZERO
@@ -182,10 +177,7 @@ class Stardust extends Control:
 	func _draw() -> void:
 		if size.x <= 1.0 or size.y <= 1.0:
 			return
-		if embers:
-			_draw_embers()
-		else:
-			_draw_stars()
+		_draw_embers()
 		if rich:
 			_draw_shards()
 
@@ -197,38 +189,6 @@ class Stardust extends Control:
 	## I piani vicini seguono di più lo sguardo.
 	func _shift(depth: float) -> Vector2:
 		return -look * size.y * (0.006 + 0.040 * depth)
-
-	func _draw_stars() -> void:
-		var unit: float = size.y / 720.0
-		for i in _count(110):
-			var phase := i * 2.4
-			var depth: float = fposmod(i * 0.731, 1.0)
-			var light := pow(0.5 + 0.5 * sin(time * (1.2 + depth) + phase), 3.0)
-			var drift: float = time * (0.0015 + 0.0075 * depth * depth) if rich else 0.0
-			var p := size * Vector2(fposmod(i * 0.618 - drift, 1.0), fposmod(i * 0.391 - drift * 0.6, 1.0)) + _shift(depth)
-			p.y += 6.0 * sin(time * 0.42 + phase)
-			var ink := Color(tint.lerp(Color.WHITE, 0.6), minf(1.0, light * 0.85 + beat * 0.25))
-			var r: float = (1.0 + 1.5 * depth) * unit if rich else 1.6
-			draw_circle(p, r, ink)
-			if i % 3 == 0:
-				for axis in [Vector2.RIGHT, Vector2.UP]:
-					var ray: Vector2 = axis * (light + beat * 0.5) * (5.0 + 7.0 * depth) * (unit if rich else 1.0)
-					draw_line(p - ray, p + ray, ink, 1.0, true)
-		_comet(8.0 if not rich else 6.5, 0.0, Vector2(0.42, 0.0))
-		if rich:
-			_comet(9.0, 4.3, Vector2(1.02, 0.02))
-			_comet(11.0, 7.1, Vector2(0.24, -0.02))
-
-	func _comet(period: float, delay: float, from: Vector2) -> void:
-		var t := fposmod(time + delay, period)
-		if t >= 1.0:
-			return
-		var unit: float = size.y / 720.0 if rich else 1.0
-		var step := Vector2(9, -5.28) * unit if rich else Vector2(6, -3.52)
-		var head := size * from + Vector2(-430, 252) * t * unit
-		for i in 16:
-			var a := head + step * i
-			draw_line(a, a + step, Color(tint.lerp(Color.WHITE, 0.4), sin(t * PI) * (16 - i) / 17.0), (2.4 - i * 0.12) * unit, true)
 
 	## Braci: salgono ondeggiando, si accendono a metà strada e si spengono in alto.
 	func _draw_embers() -> void:

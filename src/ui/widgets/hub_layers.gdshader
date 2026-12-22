@@ -1,7 +1,25 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-#include "res://src/ui/widgets/hub_common.gdshaderinc"
+// Tavola della home. Il rettangolo copre tutto lo schermo; `origin` ed `extent` dicono dove cade
+// la tavola (in frazioni dello schermo, da HomeComposition).
+uniform vec2 origin = vec2(0.0);
+uniform vec2 extent = vec2(1.0);
+uniform vec2 fade = vec2(0.85, 1.05);
+uniform float shade_x = 0.3;
+uniform vec3 night = vec3(0.04);
+
+// Movimento: tutto a zero quando le animazioni sono spente. Il tempo arriva da HubBackdrop.
+uniform float motion : hint_range(0.0, 1.0) = 0.0;
+uniform float clock = 0.0;
+uniform vec2 look = vec2(0.0);  // mouse o inclinazione del telefono, da -1 a 1
+uniform float beat = 0.0;       // colpo dei bassi, da 0 a 1
+uniform vec3 glow = vec3(0.7, 0.6, 1.0);
+
+// Zona morbida attorno a un punto della tavola: 1 al centro, 0 sul bordo.
+float zone(vec2 p, vec2 centre, vec2 radius) {
+	return smoothstep(1.0, 0.0, length((p - centre) / radius));
+}
 
 // Tavola a livelli: ogni parte si muove per conto suo e si ricompone qui, in un solo passaggio.
 // Le misure sono in punti della tavola, 1344 x 756; TEXTURE è il fondo.
@@ -153,6 +171,15 @@ void fragment() {
 	float band = ((p.x / BOARD.x) + (p.y / BOARD.y) * 0.35 - fract(clock / 9.0) * 2.6 + 0.4) / 0.09;
 	rgb += rgb * glow * motion * 0.22 * (1.0 - 0.75 * dot(rgb, vec3(0.30, 0.59, 0.11))) * exp(-band * band);
 
-	#include "res://src/ui/widgets/hub_finish.gdshaderinc"
+	// Chiusura: lati, velatura dietro il menu, buio in basso, bordi sui bassi.
+	rgb = mix(rgb, night, 0.92 * smoothstep(-0.03, 0.09, outside));
+	// Velatura dietro il menu: i testi restano leggibili su ciocche e nebulose chiare.
+	if (shade_x > 0.0) {
+		rgb = mix(rgb, night, 0.42 * (1.0 - smoothstep(shade_x * 0.72, shade_x * 1.12, UV.x)));
+	}
+	rgb = mix(rgb, night, smoothstep(fade.x, fade.y, UV.y));
+	// Il colpo dei bassi illumina i bordi dello schermo.
+	vec2 edge = abs(UV - 0.5) * 2.0;
+	rgb += glow * motion * beat * 0.12 * smoothstep(0.55, 1.0, max(edge.x, edge.y));
 	COLOR = vec4(rgb, COLOR.a);
 }

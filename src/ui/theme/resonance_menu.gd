@@ -3,12 +3,10 @@ extends RefCounted
 
 const Style := preload("res://src/ui/widgets/library_controls.gd")
 static var _theme: Theme
-static var _revision: int = 0
 
 
 static func install(screen: Control) -> void:
-	if _theme == null or _revision != Palette.revision:
-		_revision = Palette.revision
+	if _theme == null:
 		_theme = UiTheme.get_theme().duplicate() as Theme
 		_configure(_theme)
 	screen.theme = _theme

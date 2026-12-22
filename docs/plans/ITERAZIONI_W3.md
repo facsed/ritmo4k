@@ -66,6 +66,7 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 59 | Impostazioni | Volumi solo a passi di 5 | home_probe: 100 passi da 0 a 100 % | Passi di 1 %; tenendo premuto − o + il valore corre |
 | 60 | Home | Poco movimento | home_probe: fermo da spento, area di tocco invariata | Tavola animata, profondità con mouse o inclinazione, luci sui bassi, particelle su più piani, entrata dei comandi. Si spegne con «Animazioni» |
 | 61 | Home cremisi | La tavola unica limitava i movimenti | home_probe: livelli caricati e battito di ciglia; test: file presenti | Sei livelli forniti dal Director; testa, mani, capelli, catena, cristallo, fiore e palpebre si muovono separati |
+| 62 | Home | Tema viola non più voluto | Richiesta del Director; gate e sonde | Resta solo Eclissi Cremisi; via scelta del tema, impostazione e shader della tavola unica. La pillola accende e spegne le animazioni |
 
 ## Rinviati al Director
 

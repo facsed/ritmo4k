@@ -1,5 +1,5 @@
-## Sonda dei menu in verticale e dei temi: apre ogni schermata dal Router vero con la finestra
-## dritta e controlla che niente esca dai lati e che i colori siano quelli del tema.
+## Sonda dei menu in verticale: apre ogni schermata dal Router vero con la finestra
+## dritta e controlla che niente esca dai lati.
 ## Fuori dalla suite (serve una finestra): avviare portrait_probe.tscn; stampa il numero di errori.
 extends Node
 
@@ -20,19 +20,16 @@ func _ready() -> void:
 	var window: Window = get_window()
 	for win: Vector2i in [Vector2i(540, 960), Vector2i(540, 1170), Vector2i(720, 960)]:
 		window.size = win
-		for theme_id: String in [HubTheme.AMETISTA, HubTheme.CREMISI]:
-			Settings.hub_theme = theme_id
-			for path: String in [Router.HUB, Router.SONG_SELECT, Router.SETTINGS, Router.IMPORT, Router.CALIBRATION, Router.RESULTS]:
-				Router.goto(path)
-				await get_tree().create_timer(0.7).timeout
-				var screen := get_tree().current_scene as UiScreen
-				check(screen != null, "%s non aperta" % path)
-				if screen == null:
-					continue
-				var where: String = "%s %s %s" % [path.get_file(), win, theme_id]
-				check(window.content_scale_size.x == screen.portrait_width(), "larghezza logica %s: %s" % [window.content_scale_size, where])
-				check(Palette.NIGHT == Color(str(HubTheme.by_id(theme_id).menu["NIGHT"])), "colori: " + where)
-				_inside(screen, where)
+		for path: String in [Router.HUB, Router.SONG_SELECT, Router.SETTINGS, Router.IMPORT, Router.CALIBRATION, Router.RESULTS]:
+			Router.goto(path)
+			await get_tree().create_timer(0.7).timeout
+			var screen := get_tree().current_scene as UiScreen
+			check(screen != null, "%s non aperta" % path)
+			if screen == null:
+				continue
+			var where: String = "%s %s" % [path.get_file(), win]
+			check(window.content_scale_size.x == screen.portrait_width(), "larghezza logica %s: %s" % [window.content_scale_size, where])
+			_inside(screen, where)
 	window.size = Vector2i(1280, 720)
 	await get_tree().create_timer(0.3).timeout
 	check(window.content_scale_size == UiScreen.BASE, "orizzontale: base %s" % window.content_scale_size)

@@ -1,8 +1,6 @@
-## Home a temi (HubTheme): illustrazione, menu e lettore. Il trasporto resta di proprietà di MusicService.
+## Home: illustrazione a livelli, menu e lettore. Il trasporto resta di proprietà di MusicService.
 class_name MainHub
 extends UiScreen
-
-const MOTION_ITEM := 100
 
 var _sky: HubBackdrop
 var _stage: Control
@@ -12,7 +10,7 @@ var _play: HubControls.Action
 var _import: HubControls.Action
 var _skin: HubControls.Action
 var _library_label: HubControls.Pill
-var _theme_pill: HubControls.Pill
+var _motion_pill: HubControls.Pill
 var _settings: Button
 var _player_card: MusicPlayerCard
 var _quit_armed_until: int = 0
@@ -58,7 +56,11 @@ func _build() -> void:
 	_skin = _action("Skin e layout", HubControls.Action.Glyph.SKIN, func() -> void: _open_settings(SettingsScreen.TAB_TOUCH))
 	_library_label = HubControls.Pill.new(HubControls.Pill.Glyph.FOLDER)
 	_stage.add_child(_library_label)
-	_build_theme_menu()
+	_motion_pill = HubControls.Pill.new(HubControls.Pill.Glyph.MOTION)
+	_motion_pill.tooltip_text = "Accende o spegne i movimenti della home"
+	_motion_pill.pressed.connect(_toggle_motion)
+	_stage.add_child(_motion_pill)
+	_sync_motion_pill()
 	_access = Button.new()
 	_access.pressed.connect(_open_profile)
 	_access.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -90,7 +92,7 @@ func _build() -> void:
 
 func _prepare_motion() -> void:
 	_movers = [[_title, Vector2(-70, 0), 0.0, 5.0], [_play, Vector2(-90, 0), 0.06, 7.0], [_import, Vector2(-90, 0), 0.12, 7.0],
-			[_skin, Vector2(-90, 0), 0.18, 7.0], [_library_label, Vector2(-70, 0), 0.24, 6.0], [_theme_pill, Vector2(-70, 0), 0.30, 6.0],
+			[_skin, Vector2(-90, 0), 0.18, 7.0], [_library_label, Vector2(-70, 0), 0.24, 6.0], [_motion_pill, Vector2(-70, 0), 0.30, 6.0],
 			[_access, Vector2(0, -60), 0.16, 4.0], [_settings, Vector2(0, -60), 0.22, 4.0], [_player_card, Vector2(0, 90), 0.20, 3.0]]
 	for entry in _movers:
 		var item: Control = entry[0]
@@ -138,60 +140,28 @@ func _action(caption: String, glyph: int, callback: Callable, primary: bool = fa
 	return button
 
 
-func _current_theme() -> HubTheme:
-	return HubTheme.by_id(Settings.hub_theme)
+func _toggle_motion() -> void:
+	Settings.set_value("hub_motion", not Settings.hub_motion)
+	_set_motion(Settings.hub_motion)
+	_sync_motion_pill()
 
 
-func _build_theme_menu() -> void:
-	_theme_pill = HubControls.Pill.new(HubControls.Pill.Glyph.PALETTE)
-	_theme_pill.tooltip_text = "Scegli il tema della home"
-	_stage.add_child(_theme_pill)
-	var options: PopupMenu = _theme_pill.get_popup()
-	for i in HubTheme.all().size():
-		options.add_radio_check_item(HubTheme.all()[i].title, i)
-	options.add_separator()
-	options.add_check_item("Animazioni", MOTION_ITEM)
-	options.id_pressed.connect(_on_theme_menu)
-	_theme_pill.about_to_popup.connect(_sync_theme_menu)
-
-
-func _sync_theme_menu() -> void:
-	var options: PopupMenu = _theme_pill.get_popup()
-	for i in HubTheme.all().size():
-		options.set_item_checked(options.get_item_index(i), HubTheme.all()[i] == _current_theme())
-	options.set_item_checked(options.get_item_index(MOTION_ITEM), Settings.hub_motion)
-	HubControls.style_popup(options, _current_theme(), maxf(1.0, _composition.unit))
-
-
-func _on_theme_menu(id: int) -> void:
-	if id == MOTION_ITEM:
-		Settings.set_value("hub_motion", not Settings.hub_motion)
-		_set_motion(Settings.hub_motion)
-		return
-	var chosen: HubTheme = HubTheme.all()[id]
-	if chosen == _current_theme():
-		return
-	Settings.set_value("hub_theme", chosen.id)
-	HubTheme.activate(chosen.id)
-	theme = UiTheme.get_theme()
-	_sky.apply_theme(chosen)
-	_layout()
-	# Dissolvenza breve: la tavola nuova emerge dal buio invece di scattare.
-	_sky.modulate.a = 0.15
-	create_tween().tween_property(_sky, "modulate:a", 1.0, 0.35)
+func _sync_motion_pill() -> void:
+	_motion_pill.active = Settings.hub_motion
+	_motion_pill.text = "ANIMAZIONI: " + ("ATTIVE" if Settings.hub_motion else "SPENTE")
+	_motion_pill.fit()
 
 
 func _layout() -> void:
 	if _stage.size.x <= 0.0 or _stage.size.y <= 0.0:
 		return
 	_composition = HomeComposition.compute(_stage.size, UiSafeArea.safe_insets(_stage.size))
-	var t: HubTheme = _current_theme()
+	var t: HubTheme = HubTheme.current()
 	var u: float = _composition.unit
 	var at: Vector2 = _composition.menu.position
 	_sky.compose(_composition)
 	_title.apply(t, u)
 	_title.position = at
-	_theme_pill.text = "TEMA: " + t.title.to_upper()
 	# In verticale il menu è centrato: pulsanti tutti larghi uguale.
 	var narrow: float = HomeComposition.MENU.x if _composition.portrait else 346.0
 	for entry: Array in [[_play, 146, HomeComposition.MENU.x, 69], [_import, 232, narrow, 56], [_skin, 305, narrow, 56]]:
@@ -199,7 +169,7 @@ func _layout() -> void:
 		button.apply(t, u)
 		button.position = at + Vector2(0, entry[1]) * u
 		button.size = Vector2(entry[2], entry[3]) * u
-	for entry: Array in [[_library_label, 379], [_theme_pill, 433]]:
+	for entry: Array in [[_library_label, 379], [_motion_pill, 433]]:
 		var pill: HubControls.Pill = entry[0]
 		pill.apply(t, u)
 		pill.position = at + Vector2(0, entry[1]) * u
@@ -212,7 +182,7 @@ func _layout() -> void:
 
 ## Accesso e impostazioni in alto a destra.
 func _layout_corner() -> void:
-	var t: HubTheme = _current_theme()
+	var t: HubTheme = HubTheme.current()
 	var insets: Vector4 = UiSafeArea.safe_insets(_stage.size)
 	var u: float = _composition.player_unit
 	for button: Button in [_access, _settings]:
@@ -238,7 +208,7 @@ func _layout_corner() -> void:
 
 
 func _draw_gear() -> void:
-	var ink: Color = _current_theme().ink_soft
+	var ink: Color = HubTheme.current().ink_soft
 	var u: float = _settings.size.y / 48.0
 	var c: Vector2 = _settings.size * 0.5
 	_settings.draw_arc(c, 7.0 * u, 0, TAU, 40, ink, 5.0 * u, true)
@@ -407,14 +377,12 @@ func _save_profile(active: bool) -> void:
 	_profile.close_drawer()
 
 
-## Modalità foto: --azione=accesso apre il profilo ospite, =temi il menu dei temi, =ospite mostra
+## Modalità foto: --azione=accesso apre il profilo ospite, =coda il menu del lettore, =ospite mostra
 ## la home con un nome (solo in memoria).
 func _on_before_photo() -> void:
 	match str(user_args().get("azione", "")):
 		"accesso":
 			_open_profile()
-		"temi":
-			_theme_pill.show_popup()
 		"coda":
 			_player_card._mode.show_popup()
 		"ospite":

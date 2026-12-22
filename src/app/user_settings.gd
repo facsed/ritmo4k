@@ -81,8 +81,7 @@ var skin_name: String = ""                 ## "" = skin integrata
 var ln_visual_cut_ms: float = 0.0
 
 # --- Interfaccia ---
-var hub_theme: String = "ametista"         ## tema della home (id in HubTheme)
-var hub_motion: bool = true                ## stelle, braci e spettro animati nei menu
+var hub_motion: bool = true                ## tavola, braci e spettro animati nei menu
 var language: String = "it"
 var last_played_osu: String = ""
 var song_sort: String = "title"            ## "title" | "bpm" | "duration" | "nps"

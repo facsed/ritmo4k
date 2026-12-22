@@ -15,13 +15,9 @@ const PATHS := {
 	"diamond": "M12 2l10 10 -10 10 -10 -10z"
 }
 static var _icons: Dictionary = {}
-static var _revision: int = 0
 
 
 static func icon(key: String) -> Texture2D:
-	if _revision != Palette.revision:
-		_revision = Palette.revision
-		_icons.clear()
 	if not _icons.has(key):
 		var fill := "#" + Palette.LAVENDER.to_html(false) if key == "diamond" else ("white" if key == "grid" else "none")
 		_icons[key] = UiTheme.svg('<path d="%s" stroke="#f8f6ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" fill="%s"/>' % [PATHS[key], fill],

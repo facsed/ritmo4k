@@ -70,44 +70,22 @@ func test_dimensione_nulla() -> void:
 	assert_false(HomeComposition.compute(Vector2.ZERO).player.has_area())
 
 
-## Cambiare tema aggiorna i colori e butta gli stili costruiti con quelli vecchi.
-func test_attivazione() -> void:
-	HubTheme.activate(HubTheme.AMETISTA)
-	var before: Theme = UiTheme.get_theme()
-	assert_false(HubTheme.activate("inesistente"), "già sul primo tema")
-	assert_true(HubTheme.activate(HubTheme.CREMISI))
-	assert_true(UiTheme.get_theme() != before, "tema dei controlli non ricostruito")
-	assert_true(Palette.LAVENDER.r > Palette.LAVENDER.b, "accento caldo")
-	assert_true(Palette.tint("25283e").r > Palette.tint("25283e").b, "sfumature calde")
-	assert_true(HubTheme.activate(HubTheme.AMETISTA))
-	assert_eq(Palette.NIGHT, Color("#0D1023"))
-	assert_eq(Palette.tint("25283e"), Color("25283e"))
 
 
-static func _contrast(a: String, b: String) -> float:
-	var la: float = Color(a).srgb_to_linear().get_luminance()
-	var lb: float = Color(b).srgb_to_linear().get_luminance()
+static func _contrast(a: Color, b: Color) -> float:
+	var la: float = a.srgb_to_linear().get_luminance()
+	var lb: float = b.srgb_to_linear().get_luminance()
 	return (maxf(la, lb) + 0.05) / (minf(la, lb) + 0.05)
 
 
-func test_temi() -> void:
-	var ids: Dictionary = {}
-	for t in HubTheme.all():
-		ids[t.id] = true
-		assert_true(ResourceLoader.exists(t.art_path), "manca la tavola di " + t.title)
-		if t.layers != "":
-			for file: String in ["fondo", "dettagli", "capelli", "corpo", "mani", "palpebre"]:
-				assert_true(ResourceLoader.exists(t.layers + file + ".webp"), "manca il livello %s di %s" % [file, t.title])
-		assert_true(t.title.length() > 3)
-	assert_eq(ids.size(), HubTheme.all().size(), "id ripetuti")
-	for t in HubTheme.all():
-		assert_eq(t.menu.size(), 10, "colori dei menu di " + t.title)
-		# Contrasto WCAG: testi leggibili sui pannelli, testo scuro leggibile sull'azione principale.
-		for ink: String in ["IVORY", "LAVENDER", "MOONLIGHT", "MIST", "MUTED"]:
-			for ground: String in ["NIGHT", "OCEAN", "VEIL_RAISED"]:
-				assert_true(_contrast(t.menu[ink], t.menu[ground]) >= 4.5, "%s: %s su %s" % [t.title, ink, ground])
-	assert_eq(HubTheme.by_id("cremisi").title, "Eclissi Cremisi")
-	assert_eq(HubTheme.by_id("inesistente").id, HubTheme.AMETISTA, "profilo con un tema sconosciuto")
+func test_tavola_e_colori() -> void:
+	for file: String in ["fondo", "dettagli", "capelli", "corpo", "mani", "palpebre"]:
+		assert_true(ResourceLoader.exists(HubTheme.LAYERS + file + ".webp"), "manca il livello " + file)
+	# Contrasto WCAG: testi leggibili sui pannelli, testo scuro leggibile sull'azione principale.
+	for ink: Color in [Palette.IVORY, Palette.LAVENDER, Palette.MOONLIGHT, Palette.MIST, Palette.MUTED]:
+		for ground: Color in [Palette.NIGHT, Palette.OCEAN, Palette.VEIL_RAISED]:
+			assert_true(_contrast(ink, ground) >= 4.5, "%s su %s" % [ink.to_html(false), ground.to_html(false)])
+	assert_true(Palette.tint("25283e").r > Palette.tint("25283e").b, "sfumature calde")
 
 
 func test_colori_dei_giudizi() -> void:

@@ -19,7 +19,7 @@ var _edges := PackedFloat32Array()
 var _listening := false
 var _spectrum_tick := 0.0
 
-var _theme: HubTheme = HubTheme.by_id(Settings.hub_theme)
+var _theme: HubTheme = HubTheme.current()
 var _unit: float = 1.0
 var _gaps: Array[Control] = []
 var _mode := OptionButton.new()

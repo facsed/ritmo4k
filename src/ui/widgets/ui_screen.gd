@@ -20,10 +20,6 @@ static var _fitted: UiScreen = null
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Prova di un tema da riga di comando: cambia solo la memoria, non il profilo.
-	if user_args().has("tema"):
-		Settings.hub_theme = str(user_args()["tema"])
-	HubTheme.activate(Settings.hub_theme)
 	_fitted = self
 	_fit_window()
 	get_window().size_changed.connect(_fit_window)

@@ -92,9 +92,6 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	MusicService.acquire_exclusive(MusicService.Owner.GAMEPLAY)  # niente musica dei menu in partita
 	_parse_args()
-	if _args.has("tema"):
-		Settings.hub_theme = str(_args["tema"])
-	HubTheme.activate(Settings.hub_theme)  # pausa e pratica seguono il tema dei menu
 	var bg := ColorRect.new()
 	bg.color = Palette.BG_CANVAS
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

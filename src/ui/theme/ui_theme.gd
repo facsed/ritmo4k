@@ -29,14 +29,12 @@ static var FOCUS: Color:
 		return Palette.LAVENDER
 
 static var _theme: Theme = null
-static var _revision: int = 0
 static var _mono: Font = null
 
 
 ## Tema condiviso (costruito una sola volta e poi riusato da tutte le schermate).
 static func get_theme() -> Theme:
-	if _theme == null or _revision != Palette.revision:
-		_revision = Palette.revision
+	if _theme == null:
 		_theme = _build()
 	return _theme
 

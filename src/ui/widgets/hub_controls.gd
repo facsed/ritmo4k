@@ -285,16 +285,17 @@ class Action extends Button:
 
 
 ## Pillola con icona: informazione (libreria) o menu a tendina (tema).
-class Pill extends MenuButton:
-	enum Glyph { FOLDER, PALETTE }
+class Pill extends Button:
+	enum Glyph { FOLDER, MOTION }
 	const TALL := 34.0
 	var glyph: int = Glyph.FOLDER
+	## Animazioni accese: stella piena; spente: solo il contorno.
+	var active: bool = true
 	var _theme: HubTheme
 	var _unit: float = 1.0
 
 	func _init(p_glyph: int) -> void:
 		glyph = p_glyph
-		flat = false
 		alignment = HORIZONTAL_ALIGNMENT_LEFT
 		clip_text = true
 		text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -311,21 +312,18 @@ class Pill extends MenuButton:
 			var box: StyleBoxFlat = HubControls.panel(t, state, TALL * 0.5, unit)
 			box.draw_center = state != "focus"
 			box.content_margin_left = 46.0 * unit
-			box.content_margin_right = _pad_right() * unit
+			box.content_margin_right = 15.0 * unit
 			add_theme_stylebox_override(state, box)
 		add_theme_font_size_override("font_size", roundi(16.0 * unit))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 			add_theme_color_override(state, t.ink_soft)
 		fit()
 
-	func _pad_right() -> float:
-		return 32.0 if glyph == Glyph.PALETTE else 15.0
-
 	## Larga quanto il testo, fino alla larghezza del menu: oltre, il testo si accorcia con i puntini.
 	func fit() -> void:
 		var font: Font = get_theme_font("font")
 		var wide: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, get_theme_font_size("font_size")).x
-		wide += (46.0 + _pad_right()) * _unit + 4.0
+		wide += (46.0 + 15.0) * _unit + 4.0
 		size = Vector2(minf(ceilf(wide), HomeComposition.MENU.x * _unit), TALL * _unit)
 		queue_redraw()
 
@@ -345,9 +343,9 @@ class Pill extends MenuButton:
 			draw_rect(Rect2(c + Vector2(-10, -5) * u, Vector2(20, 12) * u), ink)
 			draw_line(c + Vector2(-10, -2.5) * u, c + Vector2(10, -2.5) * u, hole, 1.2 * u)
 			return
-		draw_circle(c, 9.5 * u, ink, true, -1.0, true)
-		for p: Vector2 in [Vector2(-5, -1), Vector2(-2, -5), Vector2(3, -5)]:
-			draw_circle(c + p * u, 1.6 * u, hole, true, -1.0, true)
-		draw_circle(c + Vector2(5, 5) * u, 4.2 * u, hole, true, -1.0, true)
-		var d := Vector2(size.x - 19.0 * u, c.y)
-		draw_colored_polygon(PackedVector2Array([d + Vector2(-6, -4) * u, d + Vector2(6, -4) * u, d + Vector2(0, 6) * u]), ink)
+		var star := PackedVector2Array()
+		for i in 9:
+			star.append(c + Vector2.UP.rotated(i * TAU / 8.0) * (10.0 if i % 2 == 0 else 3.4) * u)
+		if active:
+			draw_colored_polygon(star.slice(0, 8), ink)
+		draw_polyline(star, ink, 1.4 * u, true)
