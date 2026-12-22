@@ -47,6 +47,10 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 40 | Modalità | Tamburo tagliato dal Director | Gate e catture | Rimosso (c82dc51) |
 | 41 | Home, libreria | Finestra verticale: metà schermo vuota e figura riflessa capovolta | Catture 720×1280 | Menu centrato sotto la figura, colonne impilate |
 | 42 | Sonde | `etterna_probe` e `import_resume` instabili | 3 e 4 esecuzioni consecutive, 0 errori | Attese su eventi invece che a tempo |
+| 43 | Menu | Pannelli, interruttori e pausa ancora in ciano; titolo e BPM troncati nell'anteprima | Catture 1280×720 | Palette unica dei menu, titolo a riga intera (a0b8aaf) |
+| 44 | Pratica | Cambiare A, B o rate con un tasto tenuto dava MISS a tutte le note precedenti; durante il conto alla rovescia il numero restava sullo schermo | Smoke: 18 giudizi fantasma prima, 0 dopo | Rilascio verso le regole vecchie, conto e menu chiusi |
+| 45 | Audio | Sotto 1,0× l'intonazione conservata aveva ancora artefatti (−10 dB a 0,75×) | Registrazioni dal motore, test_clock_smoother | Finestra 4096 sotto 1,0× (−43 dB) |
+| 46 | GDD | H-03 diceva che i tentativi falliti vengono salvati | Lettura del codice | Voce corretta |
 
 ## Rinviati al Director
 

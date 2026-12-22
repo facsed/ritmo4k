@@ -79,7 +79,7 @@ func _check_stream(path: String) -> void:
 
 func _queue_probe() -> void:
 	var ms := MusicService
-	if ms._queue.size() != 6:
+	if ms._queue.size() != 5:  # un brano per audio incluso
 		_fail("Deduplicazione per audio")
 	var next := ms.current.osu_path
 	ms.prev_history()
@@ -258,7 +258,7 @@ func _import_probe() -> void:
 				return
 		print("A0 import ", run, " queue_us=", extraction, " total_us=", last - start,
 				" worst_us=", worst, " library=", Library.get_all().size(), " errors=", importer._errors)
-		if importer._errors or importer._maps_found != 300 or Library.get_all().size() != 307:
+		if importer._errors or importer._maps_found != 300 or Library.get_all().size() != 306:  # 300 + 6 mappe incluse
 			_fail("Import incompleto")
 
 

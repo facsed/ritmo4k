@@ -47,7 +47,7 @@ func _ready() -> void:
 		dest.store_string(data.replace("Ritmo StepMania 120", "Prova %03d" % i))
 		dest.close()
 	Library.scan_now()
-	_check(Library.get_all().size() == 277, "Corpus")
+	_check(Library.get_all().size() == 276, "Corpus")
 	Game.select(Library.find_by_path(A))
 	Game.play_settings.custom_rate = 1.0
 	Router.goto_root(Router.SONG_SELECT)

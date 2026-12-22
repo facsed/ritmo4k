@@ -65,7 +65,7 @@ Modalità rimossa per decisione del Director del 2026-12-22 (**approvato**). Res
 | ID | Voce | Osservato |
 |---|---|---|
 | H-01 | 4K | Parte da 1, nessun drenaggio passivo, fallimento a 0. MISS `−(DR+1)·0,0075`, dimezzato per le parti di LN in Moderna |
-| H-03 | Dopo un fallimento | Pausa con Riprova ed Esci. Il tentativo fallito viene salvato e compare nelle classifiche, senza un voto F |
+| H-03 | Dopo un fallimento | Pausa con Riprova ed Esci. Il tentativo fallito **non** viene salvato: solo le partite concluse entrano nello storico |
 
 ## 8. Mod
 
@@ -129,7 +129,7 @@ Le risposte diventano design approvato con lo stesso ID.
 
 1. **L-02 e L-03**: tenere una LN oltre la coda in Moderna deve continuare a dare MISS, o contare come rilascio come in Classica?
 2. **L-04**: il recupero di HP durante la tenuta resta?
-3. **H-03**: i tentativi falliti vanno salvati nelle classifiche? Con quale voto?
+3. **H-03**: oggi i tentativi falliti non vengono salvati. Va bene così, o servono nello storico?
 4. **B-04 e S-01**: classifiche separate per Classica e Moderna?
 5. **C-07**: serve un upscroll indipendente dalla skin?
 6. Rilascio, milestone e target di dispositivo per Android.
