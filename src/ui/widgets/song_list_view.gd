@@ -368,7 +368,7 @@ func _draw_diff(rect: Rect2, info: BeatmapInfo) -> void:
 	var c: Color = DensityGraphMath.intensity_color(nps / 10.0)
 	draw_circle(Vector2(rect.position.x + 20, rect.get_center().y), 7.0, c)
 	var stats: String = "%s NPS  %s  %d BPM" % [UiFormat.decimal(nps, 1),
-			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)), roundi(info.bpm_dominant)]
+			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)), roundi(info.bpm_dominant * rate)]
 	var sw: float = _mono.get_string_size(stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	draw_string(_mono, Vector2(rect.end.x - sw - 14, rect.position.y + 33), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
 			Palette.TEXT_PRIMARY if selected else Palette.TEXT_MUTED)

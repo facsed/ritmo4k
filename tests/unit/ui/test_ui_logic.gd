@@ -276,3 +276,16 @@ func test_nessun_nome_di_altri_giochi_nei_testi() -> void:
 				if regex.search(code) != null:
 					found.append("%s:%d" % [path, n + 1])
 	assert_eq(found, PackedStringArray(), "testi con nomi di altri giochi")
+
+
+## Decisione del Director: i BPM mostrati seguono il rate, come durata e NPS.
+func test_bpm_riscalati_dal_rate() -> void:
+	var info := BeatmapInfo.new()
+	info.bpm_min = 120.0
+	info.bpm_max = 120.0
+	info.bpm_dominant = 120.0
+	assert_eq(SongListLogic.bpm_text(info), "120")
+	assert_eq(SongListLogic.bpm_text(info, 1.5), "180")
+	info.bpm_min = 90.0
+	info.bpm_max = 180.0
+	assert_eq(SongListLogic.bpm_text(info, 0.5), "45–90 (60)")

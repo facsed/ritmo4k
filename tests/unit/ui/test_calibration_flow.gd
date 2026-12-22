@@ -126,9 +126,9 @@ func test_offset_visivo_slider_e_diciture() -> void:
 	flow.nudge_visual(1.0)
 	assert_almost(flow.visual_offset_ms, 11.0, 0.001)
 	flow.set_visual(400.0)
-	assert_almost(flow.visual_offset_ms, CalibrationFlow.VISUAL_RANGE_MS, 0.001, "limite +150")
+	assert_almost(flow.visual_offset_ms, CalibrationFlow.VISUAL_RANGE_MS, 0.001, "limite +300")
 	flow.set_visual(-999.0)
-	assert_almost(flow.visual_offset_ms, -CalibrationFlow.VISUAL_RANGE_MS, 0.001, "limite −150")
+	assert_almost(flow.visual_offset_ms, -CalibrationFlow.VISUAL_RANGE_MS, 0.001, "limite −300")
 	assert_eq(CalibrationFlow.visual_direction_text(12.0), "Note dopo di 12 ms")
 	assert_eq(CalibrationFlow.visual_direction_text(-7.0), "Note prima di 7 ms")
 	assert_eq(CalibrationFlow.visual_direction_text(0.2), "Nessuno spostamento")
@@ -198,17 +198,17 @@ func test_fasi_e_offset_per_il_clock() -> void:
 ## Codex: un offset visivo salvato oltre l'escursione dello slider (±150, le Impostazioni arrivano
 ## a ±300) veniva ridotto all'apertura e risalvato anche senza toccarlo.
 func test_offset_visivo_fuori_scala_resta_se_non_lo_si_tocca() -> void:
-	for start: float in [220.0, -220.0]:
+	for start: float in [420.0, -420.0]:
 		var f := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.DEFAULT_PROFILE, 0.0, start)
 		assert_eq(f.visual_offset_ms, start, "valore iniziale conservato")
 		f.set_visual(10.0)
 		assert_eq(f.visual_offset_ms, 10.0, "una modifica esplicita usa la scala dello slider")
 
 
-## Codex: da +220 un «+1» portava a +150. Il valore resta entro quello di partenza.
+## Codex: da un valore oltre la scala (vecchio o importato) un «+1» saltava al bordo.
 func test_ritocco_da_offset_visivo_fuori_scala() -> void:
-	var f := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.DEFAULT_PROFILE, 0.0, 220.0)
+	var f := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.DEFAULT_PROFILE, 0.0, 420.0)
 	f.nudge_visual(1.0)
-	assert_eq(f.visual_offset_ms, 220.0, "non oltre il valore di partenza")
+	assert_eq(f.visual_offset_ms, 420.0, "non oltre il valore di partenza")
 	f.nudge_visual(-1.0)
-	assert_eq(f.visual_offset_ms, 219.0)
+	assert_eq(f.visual_offset_ms, 419.0)

@@ -19,6 +19,14 @@ static func is_playable(info: BeatmapInfo) -> bool:
 	return info.mode == BeatmapData.Mode.MANIA or info.mode == BeatmapData.Mode.TAIKO
 
 
+## BPM come si sentono al rate scelto (come durata e NPS): «120» o «90–180 (120)».
+static func bpm_text(info: BeatmapInfo, rate: float = 1.0) -> String:
+	var dominant: int = roundi(info.bpm_dominant * rate)
+	if absf(info.bpm_max - info.bpm_min) > 0.5:
+		return "%d–%d (%d)" % [roundi(info.bpm_min * rate), roundi(info.bpm_max * rate), dominant]
+	return str(dominant)
+
+
 ## NPS medio della mappa (dal grafico di densità se c'è, altrimenti note / durata).
 static func nps_of(info: BeatmapInfo) -> float:
 	if info.density != null and info.density.bucket_count > 0:

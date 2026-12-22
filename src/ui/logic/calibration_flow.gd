@@ -36,7 +36,7 @@ const DISCARD_BEATS := 4
 const VERIFY_NOTES := 16
 const VERIFY_COUNT_IN := 4
 ## Fase 2: escursione dello slider dell'offset visivo (ms).
-const VISUAL_RANGE_MS := 150.0
+const VISUAL_RANGE_MS := 300.0  # come le Impostazioni (un solo limite in tutto il gioco)
 ## Margine dopo l'ultimo battito prima di chiudere una fase a tocchi (copre i tocchi in ritardo).
 const END_MARGIN_MS := 600.0
 ## Ritocco fine della verifica: limite dell'offset audio (stessa escursione delle Impostazioni).

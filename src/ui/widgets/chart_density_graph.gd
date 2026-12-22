@@ -281,7 +281,7 @@ func _draw_tooltip(x: float) -> void:
 	var nps: float = DensityGraphMath.nps_at(density, t, rate, is_taiko)
 	var bpm: float = (float(bpm_at.call(t)) if bpm_at.is_valid() else fallback_bpm)
 	var text: String = "%s  ·  %s NPS  ·  %d BPM" % [UiFormat.mm_ss(DensityGraphMath.real_time(t, rate)),
-			UiFormat.decimal(nps, 1), roundi(bpm)]
+			UiFormat.decimal(nps, 1), roundi(bpm * rate)]
 	var fs: int = 15
 	var tw: float = _mono.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 24
 	var th: float = 32.0
