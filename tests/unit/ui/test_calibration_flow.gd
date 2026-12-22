@@ -193,3 +193,13 @@ func test_fasi_e_offset_per_il_clock() -> void:
 	var first: float = float(flow.verify_beatmap.hit_objects[0].time_ms)
 	assert_almost(first, CalibrationChart.FIRST_BEAT_MS + 4 * CalibrationChart.BEAT_INTERVAL_MS, 0.5,
 			"4 click di conteggio prima della prima nota")
+
+
+## Codex: un offset visivo salvato oltre l'escursione dello slider (±150, le Impostazioni arrivano
+## a ±300) veniva ridotto all'apertura e risalvato anche senza toccarlo.
+func test_offset_visivo_fuori_scala_resta_se_non_lo_si_tocca() -> void:
+	for start: float in [220.0, -220.0]:
+		var f := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.DEFAULT_PROFILE, 0.0, start)
+		assert_eq(f.visual_offset_ms, start, "valore iniziale conservato")
+		f.set_visual(10.0)
+		assert_eq(f.visual_offset_ms, 10.0, "una modifica esplicita usa la scala dello slider")

@@ -80,7 +80,9 @@ func _init(start_mode: int = BeatmapData.Mode.MANIA, start_profile: String = Off
 	mode = BeatmapData.Mode.TAIKO if start_mode == BeatmapData.Mode.TAIKO else BeatmapData.Mode.MANIA
 	profile = start_profile if OffsetConfig.is_valid_profile(start_profile) else OffsetConfig.DEFAULT_PROFILE
 	audio_offset_ms = start_audio_ms
-	visual_offset_ms = clampf(start_visual_ms, -VISUAL_RANGE_MS, VISUAL_RANGE_MS)
+	# Niente clamp qui: le Impostazioni ammettono un'escursione più ampia e salvare la calibrazione
+	# senza toccare l'offset visivo non deve ridurlo. Il limite vale solo quando lo si modifica.
+	visual_offset_ms = start_visual_ms
 
 
 # ------------------------------------------------------------------ informazioni per la schermata
