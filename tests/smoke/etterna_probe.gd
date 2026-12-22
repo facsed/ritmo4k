@@ -11,6 +11,14 @@ func check(ok: bool, label: String) -> void:
 		push_error(label)
 
 
+## Aspetta una condizione invece di un tempo fisso: la decodifica delle copertine gira su un
+## thread e su un PC carico 0,2 s non bastavano. Il limite evita un blocco se non arriva mai.
+func _until(condition: Callable, limit_ms: int = 5000) -> void:
+	var end := Time.get_ticks_msec() + limit_ms
+	while not condition.call() and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
+
+
 func _ready() -> void:
 	if not OS.get_user_data_dir().replace("\\", "/").contains("/astra-a3/"):
 		get_tree().quit(2)
@@ -174,7 +182,7 @@ func _browse(screen: SongSelectScreen) -> void:
 		check(screen._candidate_name.text == screen._view.slots[slot].display_title(), "Titolo durante il drag")
 		check(screen._art._candidate == slot, "Copertina durante il drag")
 	screen._seek.value = 3
-	await get_tree().create_timer(0.25).timeout
+	await _until(func() -> bool: return screen._art._cache.has("user://probe.png"))
 	check(screen._art._cache.get_value("user://probe.png") != null, "Cover dopo la sosta")
 	# Il candidato precedente resta utile come vicino, senza sostituire il centro.
 	check(cover.save_png("user://late.png") == OK, "Cover ritardata")
@@ -190,12 +198,12 @@ func _browse(screen: SongSelectScreen) -> void:
 	bad.close()
 	screen._view.slots[0].background_path = "user://broken.png"
 	screen._seek.value = 0
-	await get_tree().create_timer(0.2).timeout
+	await _until(func() -> bool: return screen._art._cache.has("user://late.png") and screen._art._cache.has("user://broken.png"))
 	check(screen._art._cache.get_value("user://late.png") != null and screen._art._candidate == 0, "Vicino precaricato senza sostituire il centro")
 	check(screen._art._cache.has("user://broken.png") and screen._art._cache.get_value("user://broken.png") == null, "PNG non valido")
 	screen._view.slots[3].background_path = ""
 	screen._seek.value = 4
-	await get_tree().create_timer(0.20).timeout
+	await _until(func() -> bool: return screen._art._cache.has("user://assente.png"))
 	check(screen._art._candidate_info == screen._view.slots[4] and screen._art._cache.get_value("user://assente.png") == null, "Cover mancante")
 	check(screen._current == initial and screen._loaded_audio_path == audio and screen._loader.queue.generation == generation, "Anteprima invariata")
 	if DisplayServer.get_name() != "headless":
