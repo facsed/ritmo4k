@@ -6,7 +6,7 @@ extends PanelContainer
 const DURATION := 2.4
 
 
-static func show_on(host: Control, text: String, color: Color = Palette.ACCENT_MANIA) -> void:
+static func show_on(host: Control, text: String, color: Color = Palette.LAVENDER) -> void:
 	if host == null or not host.is_inside_tree():
 		return
 	# Un solo toast alla volta: quello nuovo sostituisce il precedente.
@@ -14,7 +14,7 @@ static func show_on(host: Control, text: String, color: Color = Palette.ACCENT_M
 		if c is UiToast:
 			c.queue_free()
 	var t := UiToast.new()
-	t.add_theme_stylebox_override("panel", UiTheme.box(Palette.SURFACE_ELEVATED, color, 1, 12, 20, 12))
+	t.add_theme_stylebox_override("panel", UiTheme.box(Palette.VEIL_RAISED, color, 1, 12, 20, 12))
 	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := Label.new()
 	l.text = text

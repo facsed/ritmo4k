@@ -28,10 +28,14 @@ static func judgement_color(j: Judgement.Type) -> Color:
 		Judgement.Type.MISS: return ACCENT_RED
 	return TEXT_MUTED
 
-# Resonance · solo menu
+# Resonance · menu, pausa e pannelli
 const NIGHT := Color("#0D1023")
 const OCEAN := Color("#242740")
 const IVORY := Color("#FFE5B6")
 const LAVENDER := Color("#D6B2FA")
 const MOONLIGHT := Color("#FCF8FF")
 const MIST := Color("#C6C9E9")
+## Superfici opache degli stessi menu (pannelli laterali, popup, avvisi): blu notte virato al viola.
+const VEIL_CARD := Color("#171A30")
+const VEIL_RAISED := Color("#20233D")
+const VEIL_LINE := Color("#46486A")

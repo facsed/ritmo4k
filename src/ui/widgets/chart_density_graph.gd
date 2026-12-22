@@ -260,7 +260,7 @@ func _draw_tooltip(x: float) -> void:
 	var th: float = 32.0
 	var bx: float = clampf(x - tw * 0.5, 0.0, maxf(0.0, size.x - tw))
 	var box := Rect2(bx, -th - 10, tw, th)
-	draw_style_box(UiTheme.box(Palette.SURFACE_ELEVATED, Palette.IVORY, 1, 8), box)
+	draw_style_box(UiTheme.box(Palette.VEIL_RAISED, Palette.IVORY, 1, 8), box)
 	draw_string(_mono, Vector2(box.position.x + 12, box.position.y + 21), text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Palette.TEXT_PRIMARY)
 	# Freccina verso il punto toccato.
 	draw_colored_polygon(PackedVector2Array([Vector2(x - 6, box.end.y), Vector2(x + 6, box.end.y), Vector2(x, box.end.y + 7)]), Palette.IVORY)

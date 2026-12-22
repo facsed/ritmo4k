@@ -71,7 +71,7 @@ func _build() -> void:
 	titles.add_child(detail)
 	if _result.guest_name != "":
 		body.add_child(Ui.label(_result.guest_name + " · " + _result.guest_datetime, "MutedLabel"))
-	head.add_child(Ui.badge(Ui.mode_name(), Palette.ACCENT_MANIA))
+	head.add_child(Ui.badge(Ui.mode_name(), Palette.LAVENDER))
 
 	body.add_child(Menu.divider())
 	# Due colonne affiancate; su uno schermo verticale (telefono in verticale) si impilano:
@@ -159,7 +159,7 @@ func _build_left(row: BoxContainer) -> void:
 			continue  # lo dice già il badge "Automatico: non salvato" qui sotto
 		var d: Dictionary = ModSystem.definition(m)
 		if not d.is_empty():
-			badges.add_child(Ui.badge(String(d["name"]), Palette.ACCENT_MANIA))
+			badges.add_child(Ui.badge(String(d["name"]), Palette.LAVENDER))
 	if _result.custom_od:
 		badges.add_child(Ui.badge("OD " + UiFormat.decimal(_result.chart_od, 1), Palette.ACCENT_GOLD))
 	if _result.custom_hp:

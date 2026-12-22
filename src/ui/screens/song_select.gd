@@ -75,7 +75,6 @@ var _window_hint: Label
 var _graph: ChartDensityGraph
 var _graph_caption: Label
 var _title: Label
-var _subtitle: Label
 var _stats: GridContainer
 var _best_box: VBoxContainer
 var _bar: HBoxContainer
@@ -271,12 +270,9 @@ func _build_browser() -> void:
 	right.add_child(Ui.spacer(true))
 	_preview_head = Ui.hbox(14)
 	right.add_child(_preview_head)
-	_title = Style.song_title(51)
-	_preview_head.add_child(Ui.expand(_title,true,false,1.3))
-	_subtitle = Style.label(24)
-	_subtitle.add_theme_color_override("font_color", Palette.MIST)
-	_subtitle.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_preview_head.add_child(Ui.expand(_subtitle))
+	# Il titolo ha tutta la riga: l'artista sta sotto, con l'autore della mappa.
+	_title = Style.song_title(46)
+	_preview_head.add_child(Ui.expand(_title))
 	_close_preview = Style.button("×  Chiudi", _toggle_preview, 148, 23, true)
 	_close_preview.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_preview_head.add_child(_close_preview)
@@ -319,7 +315,7 @@ func _build_browser() -> void:
 			continue
 		var value := Style.label(23)
 		value.mouse_filter = Control.MOUSE_FILTER_PASS
-		_stats.add_child(Ui.expand(value, true, false, 1.4 if i % 4 == 0 else 1.0))
+		_stats.add_child(Ui.expand(value, true, false))
 		_values.append(value)
 	_numbers = Style.label(24)
 	right.add_child(_numbers)
@@ -861,7 +857,6 @@ func _clear_selection() -> void:
 	_loaded_audio_path = ""
 	_clock.stop()
 	_title.text = "Nessun brano trovato"
-	_subtitle.text = ""
 	if _expanded:
 		_toggle_preview()
 	_preview_bound = null
@@ -923,11 +918,9 @@ func _on_item_selected(info: BeatmapInfo) -> void:
 
 func _fill_info(info: BeatmapInfo) -> void:
 	_title.text = info.display_title()
-	_subtitle.text = info.display_artist().to_upper()
-	for l in [_title, _subtitle]:
-		l.tooltip_text = l.text
-		l.mouse_filter = Control.MOUSE_FILTER_PASS
-	_mapper.text = "Mappa di " + (info.creator if info.creator != "" else "—")
+	_title.tooltip_text = _title.text
+	_title.mouse_filter = Control.MOUSE_FILTER_PASS
+	_mapper.text = info.display_artist() + "  ·  Mappa di " + (info.creator if info.creator != "" else "—")
 	var off := Settings.map_offset(info.osu_path)
 	if off != 0:
 		_mapper.text += "  ·  Offset " + UiFormat.signed_ms(off)
@@ -950,7 +943,8 @@ func _fill_stats() -> void:
 	_numbers.add_theme_font_size_override("font_size", 21 if bpm_text.length() > 5 else 25)
 	var peak := UiFormat.decimal(info.density.peak_nps * r, 1) if info.density != null else "—"
 	var cells := [
-		bpm_text + " BPM", UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, r)),
+		# Nella griglia stretta basta l'intervallo; il BPM principale resta nel suggerimento.
+		bpm_text.get_slice(" (", 0) + " BPM", UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, r)),
 		"OD " + UiFormat.decimal(info.overall_difficulty, 1), "HP " + UiFormat.decimal(info.hp_drain, 1),
 		UiFormat.decimal(SongListLogic.nps_of(info) * r, 1) + " NPS", "Picco " + peak,
 		"%d note" % info.object_count, "%d lunghe" % info.hold_count
@@ -970,7 +964,7 @@ func _fill_stats() -> void:
 		if l == null:
 			continue
 		l.text = cells[i]
-		l.tooltip_text = l.text
+		l.tooltip_text = bpm_text + " BPM" if i == 0 else l.text
 		l.add_theme_font_size_override("font_size", 18 if l.text.length() > 13 else 22)
 	_refresh_range_caption()
 
@@ -1250,14 +1244,14 @@ func _rebuild_mod_rows() -> void:
 		row.custom_minimum_size = Vector2(0, 66)
 		row.focus_mode = Control.FOCUS_ALL
 		row.theme_type_variation = "ChipButton"
-		row.add_theme_stylebox_override("normal", UiTheme.box(Palette.SURFACE_CARD, Palette.BORDER, 1, 12))
+		row.add_theme_stylebox_override("normal", UiTheme.box(Palette.VEIL_CARD, Palette.VEIL_LINE, 1, 12))
 		var line := Ui.hbox(12)
 		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		line.offset_left = 12
 		line.offset_right = -12
 		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(line)
-		var acr := Ui.badge(String(d["acronym"]), Palette.ACCENT_MANIA if id != ModId.Id.AUTOPLAY else Palette.ACCENT_GOLD)
+		var acr := Ui.badge(String(d["acronym"]), Palette.LAVENDER if id != ModId.Id.AUTOPLAY else Palette.ACCENT_GOLD)
 		acr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		acr.custom_minimum_size.x = 44
 		line.add_child(acr)

@@ -319,7 +319,7 @@ func _draw_header(rect: Rect2, g: Dictionary) -> void:
 	draw_style_box(_sb_selected if active else _sb_header, rect)
 	var infos: Array[BeatmapInfo] = g["infos"]
 	var first: BeatmapInfo = infos[0] if not infos.is_empty() else null
-	var mode_c: Color = Palette.ACCENT_MANIA
+	var mode_c: Color = Palette.LAVENDER
 	draw_rect(Rect2(rect.position.x + 1, rect.position.y + 10, 4, rect.size.y - 20), mode_c)
 	# Badge delle modalità presenti nel set, a destra.
 	var modes: Dictionary = {}

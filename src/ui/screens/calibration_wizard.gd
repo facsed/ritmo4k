@@ -414,7 +414,7 @@ func _start_listen() -> void:
 	_flow.start_listen()
 	_clear_panel()
 	_use_big_panel(false)
-	_mini_label("Fase 1 · Ascolto cieco", Palette.ACCENT_MANIA)
+	_mini_label("Fase 1 · Ascolto cieco", Palette.LAVENDER)
 	_mini_label("Tocca a tempo con il click")
 	_mini_row.add_child(Ui.button("Annulla", _show_listen_intro, "", UiTheme.TOUCH_MIN))
 	_center.visible = true
@@ -466,7 +466,7 @@ func _show_align(restart: bool = true) -> void:
 	_text("Osserva senza toccare. Le note devono sparire al click. Se sono in ritardo scegli «Note prima», se in anticipo «Note dopo». Audio già corretto di %s." % UiFormat.signed_ms(_flow.audio_offset_ms, 0), "MutedLabel")
 	var vrow := Ui.hbox(12)
 	_panel_col.add_child(vrow)
-	_visual_value = Ui.mono("", 34, Palette.ACCENT_MANIA)
+	_visual_value = Ui.mono("", 34, Palette.LAVENDER)
 	vrow.add_child(_visual_value)
 	_visual_dir = Ui.label("", "MutedLabel")
 	_visual_dir.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -521,7 +521,7 @@ func _start_align_tap() -> void:
 	_flow.start_align_tap()
 	_clear_panel()
 	_use_big_panel(false)
-	_mini_label("Fase 2 · A vista, senza audio", Palette.ACCENT_MANIA)
+	_mini_label("Fase 2 · A vista, senza audio", Palette.LAVENDER)
 	_mini_label("Tocca quando la nota tocca la linea")
 	_live_count = _mini_label("0", Palette.ACCENT_GOLD)
 	_mini_row.add_child(Ui.button("Annulla", func() -> void:
@@ -553,7 +553,7 @@ func _start_verify() -> void:
 	_error_bar.visible = true
 	_clear_panel()
 	_use_big_panel(false)
-	_mini_label("Fase 3 · Verifica", Palette.ACCENT_MANIA)
+	_mini_label("Fase 3 · Verifica", Palette.LAVENDER)
 	_live_count = _mini_label("")
 	_live_mean = _mini_label("", Palette.ACCENT_GOLD)
 	_mini_row.add_child(_step_button("−1 ms", func() -> void: _nudge_audio(-1.0)))
@@ -615,7 +615,7 @@ func _show_verify_result() -> void:
 	arow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel_col.add_child(arow)
 	arow.add_child(_step_button("−1", func() -> void: _nudge_audio(-1.0)))
-	_audio_value = Ui.mono("", 24, Palette.ACCENT_MANIA)
+	_audio_value = Ui.mono("", 24, Palette.LAVENDER)
 	_audio_value.custom_minimum_size.x = 110
 	_audio_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_audio_value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
