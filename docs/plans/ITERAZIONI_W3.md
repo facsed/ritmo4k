@@ -39,22 +39,28 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 32 | Skin | Dalla revisione di Codex: skin vecchia persa se lo spostamento falliva, estrazioni parziali installate, cartella temporanea in conflitto con un nome valido, skin in uso non ricaricata | test_skin_pipeline (2 casi), astra_probe | Copia di riserva, estrazione completa, cartella skins_import (57d5815) |
 | 33 | Musica, tasti, calibrazione | Dalla revisione di Codex: caricamento del brano rimosso ancora applicato, audio sostituito non ricaricato, lettera logica che toccava la corsia di un altro tasto fisico, «+1» da +220 a +150 | test_key_lane_map, test_calibration_flow, astra_probe | 8f6506c |
 | 34 | Risultati | In verticale voto a metà altezza e grafico alto come lo schermo | Catture 720×1280 e 1280×720 | Colonne impilate (f45f4ef) |
+| 35 | Partita | Nota lunga ancora tenuta durante la pausa | Test di regressione | Rilascio al momento della pausa (9259b10) |
+| 36 | Record | Nessun badge per l'HP personalizzato | Test di regressione | Badge HP e ambito «stesse mod» (85c283d) |
+| 37 | Libreria, calibrazione | BPM fermo al cambio di rate; limiti diversi per l'offset visivo | Test di regressione | BPM al rate scelto, ±300 ms ovunque (0f7af28) |
+| 38 | Hook | I comandi shell aggiravano la protezione dei file | Test degli hook | Controllo dei comandi e pre-commit git (61e307c, 6a1c63d) |
+| 39 | Audio | Con «Mantieni l'intonazione» suono metallico; ritardo compensato solo per tre quarti | Accordo e colpi secchi registrati dal motore a 5 rate | FFT 2048 × 16 e latenza di una finestra intera (bbb2fdb) |
+| 40 | Modalità | Tamburo tagliato dal Director | Gate e catture | Rimosso (c82dc51) |
+| 41 | Home, libreria | Finestra verticale: metà schermo vuota e figura riflessa capovolta | Catture 720×1280 | Menu centrato sotto la figura, colonne impilate |
+| 42 | Sonde | `etterna_probe` e `import_resume` instabili | 3 e 4 esecuzioni consecutive, 0 errori | Attese su eventi invece che a tempo |
 
 ## Rinviati al Director
 
-- Pausa durante una nota lunga: il router rilascia i tasti ma il ruleset ignora il rilascio perché lo stato è già PAUSED, quindi la nota resta tenuta e rigenera salute. Va scelto se la nota si rilascia alla pausa o alla ripresa se il tasto non è più premuto (Codex, n. 2).
-- BPM non riscalati dal rate in libreria e tooltip, mentre durata e NPS sì. Scelta di presentazione.
-- Badge e classifiche con HP personalizzato: oggi `custom_od` segnala solo l'OD. Serve una scelta sul formato salvato e sull'ambito «stesse mod».
-- Moltiplicatore Tamburo con limiti diversi in pausa (3,0) e nelle impostazioni (2,0). Limiti dell'offset visivo diversi tra calibrazione (±150) e impostazioni (±300). Effetto osservato (Codex): un 2,5× scelto in pausa appare 2,0× nelle impostazioni e un «−» salva 1,95×. La calibrazione ora conserva l'offset visivo non toccato (riga 26), ma l'escursione comune resta da decidere.
-- L'illustrazione della home ritrae un personaggio con tratti molto simili a una figura di un anime esistente: capelli verdi lunghi, occhi dorati, abito gotico. AGENTS.md chiede di evitare asset riconducibili ad altre opere. Va confermata o sostituita.
+Le voci precedenti sono chiuse dalle decisioni del 2026-12-22 (righe 35–40). La mascotte della home è un prototipo che il Director sostituirà. Restano:
+
+- Audio del brano Tamburo in `songs/ritmo_tamburo_160/` e immagini di riferimento `tamburo_*`: sono file protetti, per cancellarli serve lo sblocco del Director.
+- `worktrees/release` ha una modifica non committata di circa 6000 righe a `run_tests.ps1`.
 
 ## Sonde smoke fuori dal gate
 
 Eseguite su profili isolati con i nomi di cartella richiesti dalle sonde.
 
 - Passano: `corrections_probe`, `navigation_probe`, `skin_return_probe`, `difficulty_probe`, `astra_probe`, `qa_flusso_skin`.
-- `etterna_probe` è instabile: il controllo «Vicino precaricato senza sostituire il centro» dipende da attese reali di 0,2 s. Fallisce a caso sia su questo branch sia sulla base `8da6427`.
-- `import_resume` fallisce sempre, anche sulla base `8da6427`: «Ripresa skin e scansione» e «Miniatura su disco». Importazione e scansione finiscono tra due frame e la sonda non le osserva. Senza quel passaggio la scena attiva non diventa l'import e le miniature non vengono generate. È un problema di tempi della sonda, non osservato in gioco.
+- `etterna_probe` e `import_resume` erano instabili per le attese a tempo fisso; dal passo 42 aspettano gli eventi e passano.
 
 ## Verifiche
 
