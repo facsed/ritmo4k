@@ -194,7 +194,9 @@ func _build_right(row: HBoxContainer) -> void:
 		col.add_child(Ui.label("Grafico indisponibile · replay assente o danneggiato", "MutedLabel"))
 	elif not events.is_empty():
 		var legacy := events.any(func(e: HitEvent) -> bool: return e.judgement == Judgement.Type.MISS and not e.has_meta("target_ms"))
-		col.add_child(Ui.label("○ Coda   │ Miss" + (" (tempo di giudizio storico)" if legacy else ""), "SmallLabel"))
+		# Il Tamburo non ha code di note lunghe: la loro voce di legenda non serve.
+		var tails: String = "" if _result.mode == BeatmapData.Mode.TAIKO else "○ Coda   "
+		col.add_child(Ui.label(tails + "│ Miss" + (" (tempo di giudizio storico)" if legacy else ""), "SmallLabel"))
 
 	var stats := Ui.hbox(18)
 	col.add_child(stats)
@@ -299,6 +301,11 @@ func _demo_result() -> PlayResult:
 	r.max_combo = 812
 	r.max_possible_combo = 900
 	r.grade = "S"
+	# --modo=tamburo: stessa prova con i giudizi del Tamburo (OTTIMO, BUONO, MANCATO).
+	var taiko: bool = str(user_args().get("modo", "")) == "tamburo"
+	if taiko:
+		r.mode = BeatmapData.Mode.TAIKO
+		r.version = "Tamburo"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
 	var counts: Dictionary = {}
@@ -309,6 +316,8 @@ func _demo_result() -> PlayResult:
 		if i % 97 == 50:
 			j = Judgement.Type.MISS
 			off = NAN
+		elif taiko:
+			j = Judgement.Type.OK if a > 35.0 else Judgement.Type.GREAT
 		elif a > 60.0:
 			j = Judgement.Type.MEH
 		elif a > 45.0:
