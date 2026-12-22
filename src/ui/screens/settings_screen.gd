@@ -20,6 +20,12 @@ var _content: Control
 ## Tasti: riassegnazione in corso { "key": "keys_mania", "index": int, "button": Button }.
 var _rebinding: Dictionary = {}
 ## Touch: slider da riallineare dopo un drag nell'editor.
+## Divisioni pronte: nome, confini.
+const TOUCH_PRESETS := [
+	["Quattro zone uguali", [0.25, 0.5, 0.75]],
+	["Zone centrali larghe", [0.2, 0.5, 0.8]],
+	["Zone esterne larghe", [0.3, 0.5, 0.7]],
+]
 var _touch_sliders: Dictionary = {}
 var _editor: TouchLayoutEditor
 
@@ -321,41 +327,67 @@ func _build_touch() -> void:
 	_content.add_child(row)
 	# Sinistra: anteprima ed editor a dito.
 	var left := Ui.vbox(8)
-	Ui.expand(left, true, true, 1.0)
+	Ui.expand(left, true, true, 1.5)
 	row.add_child(left)
 	_editor = TouchLayoutEditor.new()
 	Ui.expand(_editor, true, true)
 	_editor.changed.connect(_on_editor_changed)
 	_editor.committed.connect(_on_editor_committed)
 	left.add_child(_editor)
-	var hint := Ui.label("Trascina le maniglie per regolare solo le zone di tocco. Salvataggio al rilascio.", "SmallLabel")
+	var hint := Ui.label("Lo schermo è diviso in quattro zone, una per colonna. Trascina i confini, o la linea in alto per lasciare libera la parte superiore. Il campo di gioco non cambia.", "SmallLabel")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(hint)
 	# Destra: gli stessi valori con slider precisi.
 	var right_box := Ui.vbox(0)
-	Ui.expand(right_box, true, true, 1.15)
+	Ui.expand(right_box, true, true, 1.0)
 	row.add_child(right_box)
 	var col := _scroll_column(right_box)
 	_editor.lane_labels = Settings.keys_mania
 	_editor.device_size = Vector2(720, 1280) if Settings.mania_layout == "portrait" else Vector2(1280, 720)
-	_touch_sliders["mania_hitbox_height"] = _slider(col, "Altezza zone di tocco", "mania_hitbox_height", 0.3, 1.0, 0.01, _fmt_percent)
-	_touch_sliders["mania_column_width"] = _slider(col, "Larghezza zone di tocco", "mania_column_width", 0.5, 1.6, 0.01, _fmt_mult)
-	_touch_sliders["mania_bottom_margin"] = _slider(col, "Estensione inferiore", "mania_bottom_margin", 0.0, 0.4, 0.01, _fmt_percent)
-	_touch_sliders["mania_stage_offset_x"] = _slider(col, "Spostamento orizzontale", "mania_stage_offset_x", -0.5, 0.5, 0.01, _fmt_percent)
+	_editor.stage = _stage_preview(_editor.device_size)
+	_section(col, "Divisione")
+	for preset: Array in TOUCH_PRESETS:
+		var splits: Array[float] = []
+		splits.assign(preset[1])
+		col.add_child(Ui.button(preset[0], func() -> void: _on_editor_committed(splits, Settings.touch_zone_top), "", 56))
+	col.add_child(Ui.toggle("Confini esterni a specchio", Settings.touch_mirrored, func(on: bool) -> void:
+		Settings.set_value("touch_mirrored", on)
+		if on:
+			Settings.set_touch_splits(TouchLayout.mirror_splits(Settings.touch_splits()))))
+	_section(col, "Zone")
+	_touch_sliders["touch_zone_top"] = _slider(col, "Parte alta libera", "touch_zone_top", 0.0, 0.6, 0.01, _fmt_percent)
+	_slider(col, "Visibilità in partita", "touch_zone_opacity", 0.0, 1.0, 0.05, _fmt_percent)
+
+
+## Dove cade il campo della skin scelta: nell'editor serve da riferimento, non si modifica.
+func _stage_preview(device: Vector2) -> Rect2:
+	var field := ManiaPlayfield.new()
+	field.skin = Game.skin
+	field.layout_visual(Rect2(Vector2.ZERO, device))
+	var stage: Rect2 = field.stage_bounds()
+	field.free()
+	return stage
 
 
 ## Durante il trascinamento: valore applicato subito (anteprima dal vivo) senza salvare.
-func _on_editor_changed(key: String, value: float) -> void:
-	Settings.set(key, value)
-	if _touch_sliders.has(key):
-		(_touch_sliders[key] as UiLabeledSlider).set_value_no_signal(value)
+func _on_editor_changed(splits: Array[float], top: float) -> void:
+	Settings.put_touch_splits(splits)
+	Settings.touch_zone_top = top
+	_sync_touch_top()
 	if _editor != null:
 		_editor.queue_redraw()
 
 
 ## Al rilascio: salvataggio vero.
-func _on_editor_committed(key: String, value: float) -> void:
-	Settings.set_value(key, value)
+func _on_editor_committed(splits: Array[float], top: float) -> void:
+	Settings.touch_zone_top = top
+	Settings.set_touch_splits(splits)
+	_sync_touch_top()
+
+
+func _sync_touch_top() -> void:
+	if _touch_sliders.has("touch_zone_top"):
+		(_touch_sliders["touch_zone_top"] as UiLabeledSlider).set_value_no_signal(Settings.touch_zone_top)
 
 
 func _build_keys() -> void:

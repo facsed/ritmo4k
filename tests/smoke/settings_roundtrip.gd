@@ -29,7 +29,7 @@ func _ready() -> void:
 		screen._reset_confirm.ask("Test", "Test", "OK", "Annulla")
 		check(screen.handle_back() and not screen._reset_confirm.visible, "Annullamento reset")
 		screen._show_tab(2)
-		screen._on_editor_committed("mania_hitbox_height", 0.73)
+		screen._on_editor_committed([0.2, 0.5, 0.8] as Array[float], 0.23)
 		screen._show_tab(3)
 		var button := Button.new()
 		add_child(button)
@@ -68,7 +68,7 @@ func _ready() -> void:
 	check(cfg.audio_offset_ms(OffsetConfig.PROFILE_WIRED) == -17, "Cavo")
 	check(Settings.visual_offset_now_ms() == -13, "Visivo")
 	check(Settings.map_offset("probe.osu") == 11, "Offset per mappa")
-	check(is_equal_approx(Settings.mania_hitbox_height, 0.73), "Touch")
+	check(is_equal_approx(Settings.touch_zone_top, 0.23) and is_equal_approx(Settings.touch_split_3, 0.8), "Touch")
 	check(Settings.keys_mania[0] == "F" and Settings.keys_mania[1] == "D", "Scambio tasti")
 	check(Settings.skin_name == "", "Skin integrata")
 	# Il ritorno apre la Home. Lascia concludere il fade audio prima del teardown.

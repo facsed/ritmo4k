@@ -51,6 +51,7 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 44 | Pratica | Cambiare A, B o rate con un tasto tenuto dava MISS a tutte le note precedenti; durante il conto alla rovescia il numero restava sullo schermo | Smoke: 18 giudizi fantasma prima, 0 dopo | Rilascio verso le regole vecchie, conto e menu chiusi |
 | 45 | Audio | Sotto 1,0× l'intonazione conservata aveva ancora artefatti (−10 dB a 0,75×) | Registrazioni dal motore, test_clock_smoother | Finestra 4096 sotto 1,0× (−43 dB) |
 | 46 | GDD | H-03 diceva che i tentativi falliti vengono salvati | Lettura del codice | Voce corretta |
+| 47 | Touch | Le zone seguivano le colonne al centro: fuori dal campo i tocchi andavano persi | Richiesta del Director; test_touch, smoke con tocchi negli angoli | Schermo intero in quattro zone, editor dei confini, luce sulla zona premuta |
 
 ## Rinviati al Director
 

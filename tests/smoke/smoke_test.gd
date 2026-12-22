@@ -137,6 +137,7 @@ func _phase_practice() -> void:
 	down.keycode = OS.find_keycode_from_string(Settings.keys_mania[0])
 	down.pressed = true
 	var router := screen.get("_router") as TouchInputRouter
+	_check_touch_quarters(screen, router)
 	router.handle_event(down)
 	if not router.is_lane_down(0):
 		_fail("pratica: la corsia di prova non risulta premuta")
@@ -153,6 +154,33 @@ func _phase_practice() -> void:
 	await get_tree().process_frame
 	_prepare_fake_result()
 	print("  OK      riavvio del tratto")
+
+
+## Tutto lo schermo è zona di gioco, angoli compresi; il pulsante pausa resta un pulsante.
+func _check_touch_quarters(screen: Control, router: TouchInputRouter) -> void:
+	var panel := screen.get("_practice_panel") as Control
+	panel.visible = false
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var points: Array[Vector2] = [Vector2(2, vs.y - 2), Vector2(vs.x * 0.3, 2), Vector2(vs.x * 0.7, vs.y * 0.5), vs - Vector2(2, 2)]
+	for i in points.size():
+		if not router.handle_event(_touch(i, points[i], true)) or not router.is_lane_down(i):
+			_fail("touch: il punto %s non preme la corsia %d" % [points[i], i])
+	for i in points.size():
+		router.handle_event(_touch(i, points[i], false))
+		if router.is_lane_down(i):
+			_fail("touch: corsia %d ancora premuta dopo il rilascio" % i)
+	var pause := screen.get("_pause_button") as Control
+	if router.handle_event(_touch(0, pause.get_global_rect().get_center(), true)):
+		_fail("touch: il pulsante pausa vale come colpo")
+	panel.visible = true
+
+
+func _touch(index: int, at: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = at
+	event.pressed = pressed
+	return event
 
 
 # ------------------------------------------------------------------ fase 2

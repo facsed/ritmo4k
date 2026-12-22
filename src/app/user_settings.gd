@@ -65,10 +65,13 @@ var pack_offsets_ms: Dictionary = {}       ## correzione per pack: nome pack -> 
 
 # --- Touch 4K ---
 var mania_layout: String = "landscape"     ## "landscape" | "portrait" (su telefono ruota lo schermo in partita)
-var mania_hitbox_height: float = 0.8       ## frazione della corsia sensibile al tocco (0.6..1.0)
-var mania_column_width: float = 1.0        ## moltiplicatore larghezza colonne
-var mania_bottom_margin: float = 0.0       ## margine inferiore in frazione dell'altezza
-var mania_stage_offset_x: float = 0.0      ## spostamento orizzontale dello stage (-0.5..0.5)
+## Zone di tocco: lo schermo tagliato in quattro. Confini in frazione della larghezza (TouchLayout).
+var touch_split_1: float = 0.25
+var touch_split_2: float = 0.5
+var touch_split_3: float = 0.75
+var touch_mirrored: bool = true            ## editor: i confini esterni si muovono a specchio
+var touch_zone_top: float = 0.0            ## fascia in alto che non reagisce (frazione dell'altezza)
+var touch_zone_opacity: float = 0.5        ## visibilità delle zone in partita (0 = invisibili)
 
 # --- Tastiera (PC) ---
 var keys_mania: PackedStringArray = PackedStringArray(["D", "F", "J", "K"])
@@ -96,10 +99,11 @@ func _keys() -> Array[String]:
 
 
 const TOUCH_LIMITS := {
-	"mania_hitbox_height": Vector3(0.3, 1, 0.8),
-	"mania_column_width": Vector3(0.5, 1.6, 1),
-	"mania_bottom_margin": Vector3(0, 0.4, 0),
-	"mania_stage_offset_x": Vector3(-0.5, 0.5, 0),
+	"touch_split_1": Vector3(0.1, 0.7, 0.25),
+	"touch_split_2": Vector3(0.2, 0.8, 0.5),
+	"touch_split_3": Vector3(0.3, 0.9, 0.75),
+	"touch_zone_top": Vector3(0, 0.6, 0),
+	"touch_zone_opacity": Vector3(0, 1, 0.5),
 }
 
 
@@ -117,9 +121,27 @@ func load_settings() -> void:
 		var limits: Vector3 = TOUCH_LIMITS[key]
 		var value: float = get(key)
 		set(key, clampf(value, limits.x, limits.y) if is_finite(value) else limits.z)
+	put_touch_splits(TouchLayout.clean_splits(touch_splits()))
 	_apply_audio_output_device()
 	_migrate_offsets()
 	refresh_audio_profile(false)
+
+
+func touch_splits() -> Array[float]:
+	return [touch_split_1, touch_split_2, touch_split_3]
+
+
+## Scrive i confini in memoria senza salvare (trascinamento nell'editor).
+func put_touch_splits(splits: Array[float]) -> void:
+	touch_split_1 = splits[0]
+	touch_split_2 = splits[1]
+	touch_split_3 = splits[2]
+
+
+func set_touch_splits(splits: Array[float]) -> void:
+	put_touch_splits(splits)
+	save_settings()
+	changed.emit("touch_splits")
 
 
 func save_settings() -> void:

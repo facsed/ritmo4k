@@ -402,7 +402,7 @@ func _show_listen_intro() -> void:
 ## Dove si tocca nelle fasi con i tocchi (tasti da Settings, zone del layout touch).
 func _tap_hint() -> String:
 	var k: PackedStringArray = _keys()
-	return "Tasti %s oppure tocca le colonne" % " ".join(k)
+	return "Tasti %s oppure tocca lo schermo" % " ".join(k)
 
 
 func _keys() -> PackedStringArray:
