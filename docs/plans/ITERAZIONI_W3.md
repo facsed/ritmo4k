@@ -56,6 +56,8 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 49 | Home | Lettore verticale con titolo tagliato; pannello di accesso minuscolo e blu; tendine con icone minuscole | Schermate a 720×1280, 768×1024, 900×1000 | Lettore su due righe sui telefoni, pannello e tendine nelle tinte e nella scala del tema |
 | 50 | Home | Ruotando durante l'apertura il pannello finiva fuori posto; «Animazioni» si perdeva al riavvio; nickname tagliato a 12 caratteri | home_probe | Corretti |
 | 51 | Home | Giunture visibili nelle zone ricostruite delle tavole | Confronto a 1920×1080 e 2400×1080 | Fuse con il disegno attorno |
+| 52 | Temi | Solo la home seguiva il tema | Richiesta del Director; test_temi (contrasto), test_attivazione, portrait_probe | Libreria, impostazioni, importazione, calibrazione, risultati, pausa e pratica nelle tinte del tema |
+| 53 | Verticale | Testi piccoli nei menu e pannello della calibrazione fuori dallo schermo | portrait_probe su 3 finestre per 2 temi | Larghezza logica ridotta, colonne impilate, pannello della calibrazione sopra i recettori |
 
 ## Rinviati al Director
 

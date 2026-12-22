@@ -38,6 +38,10 @@ var _press_stats: Dictionary = {"mean": 0.0, "ur": 0.0, "count": 0}
 var _events: Array[HitEvent] = []
 
 
+func portrait_width() -> int:
+	return 800
+
+
 func _add_backdrop() -> void:
 	Menu.install(self)
 

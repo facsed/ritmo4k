@@ -15,6 +15,9 @@ func _ready() -> void:
 
 
 func _update_margins() -> void:
+	# La finestra può cambiare misura quando la schermata è già uscita ma non ancora liberata.
+	if not is_inside_tree():
+		return
 	var extra: Vector4 = safe_insets(get_viewport_rect().size)
 	add_theme_constant_override("margin_left", int(base_margin + extra.x))
 	add_theme_constant_override("margin_top", int(base_margin + extra.y))

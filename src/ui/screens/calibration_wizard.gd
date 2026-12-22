@@ -77,6 +77,10 @@ var _saved_label: Label
 const Menu := preload("res://src/ui/theme/resonance_menu.gd")
 
 
+func portrait_width() -> int:
+	return 800
+
+
 func _add_backdrop() -> void:
 	Menu.install(self)
 
@@ -197,7 +201,7 @@ func _build_top_bar() -> void:
 ## Posiziona playfield, pannelli e barra secondo viewport, area sicura e layout touch.
 ## Playfield a tutto schermo con le colonne VERE del layout touch, pannello nel lato libero.
 func _layout() -> void:
-	if _flow == null:
+	if _flow == null or not is_inside_tree():
 		return
 	var vs: Vector2 = get_viewport_rect().size
 	var safe: Rect2 = TouchInputRouter.viewport_safe_rect(vs)
@@ -221,6 +225,13 @@ func _layout() -> void:
 	if space_r + 40.0 >= space_l:  # a pari spazio il pannello va a destra
 		x = right + (space_r - w) * 0.5
 	panel_rect = Rect2(x, top_bottom, w, safe.end.y - top_bottom - 16.0)
+	# In verticale le colonne occupano tutta la larghezza: il pannello sta sopra, i recettori sotto
+	# restano scoperti perché servono per allineare le note.
+	var cramped: bool = maxf(space_l, space_r) < 300.0
+	if cramped:
+		w = minf(safe.size.x - 32.0, 720.0)
+		panel_rect = Rect2(safe.get_center().x - w * 0.5, top_bottom, w, (hit_y - top_bottom) * 0.62)
+		left = safe.end.x
 	_center.position = Vector2(stage_mid - 100.0, bottom * 0.30)
 	# Il titolo sta nel margine a sinistra delle colonne: su schermi stretti si rimpicciolisce
 	# invece di finire sopra la prima colonna.
@@ -233,7 +244,7 @@ func _layout() -> void:
 	# Striscia compatta: in alto a destra, nella fascia del titolo (nessuna zona di tocco lì).
 	_mini.reset_size()
 	var ms: Vector2 = _mini.get_combined_minimum_size()
-	_mini.position = Vector2(safe.end.x - ms.x - 16.0, safe.position.y + 6.0)
+	_mini.position = Vector2(safe.end.x - ms.x - 16.0, top_bottom if cramped else safe.position.y + 6.0)
 	_mini.size = ms
 	_hint.visible = _mini.visible
 	_hint.text = _tap_hint()

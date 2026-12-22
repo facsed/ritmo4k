@@ -37,6 +37,14 @@ var _audio_slider: UiLabeledSlider
 var _visual_slider: UiLabeledSlider
 
 
+## Editor touch e regolazioni: affiancati, o impilati in verticale.
+var _touch_row: BoxContainer = null
+
+
+func portrait_width() -> int:
+	return 800
+
+
 func _add_backdrop() -> void:
 	Menu.install(self)
 
@@ -50,25 +58,41 @@ func _build() -> void:
 	head.add_child(back)
 	head.add_child(Menu.heading("Impostazioni",44))
 	body.add_child(Menu.divider())
-	var row := Ui.hbox(32)
+	var row := BoxContainer.new()
 	body.add_child(Ui.expand(row,true,true))
-	var nav := Ui.vbox(12)
-	nav.custom_minimum_size.x = 270
+	var nav := BoxContainer.new()
 	row.add_child(nav)
 	var group := ButtonGroup.new()
 	for i in TAB_NAMES.size():
 		var b := Ui.chip(TAB_NAMES[i], group)
-		b.custom_minimum_size.y = 76
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.icon = Menu.nav_icon(i)
 		b.add_theme_constant_override("h_separation",24)
-		b.add_theme_font_size_override("font_size",23)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_show_tab.bind(i))
 		nav.add_child(b)
 		_tab_buttons.append(b)
-	row.add_child(Menu.vertical_line())
+	var split := Menu.vertical_line()
+	row.add_child(split)
 	_content = Ui.vbox(0)
 	row.add_child(Ui.expand(_content,true,true))
+	# Finestra più alta che larga: le schede diventano una riga in alto, senza icone.
+	var orient := func() -> void:
+		var tall: bool = size.y > size.x
+		row.vertical = tall
+		row.add_theme_constant_override("separation", 14 if tall else 32)
+		nav.vertical = not tall
+		nav.add_theme_constant_override("separation", 8 if tall else 12)
+		nav.custom_minimum_size.x = 0 if tall else 270
+		split.custom_minimum_size = Vector2(0, 1) if tall else Vector2(1, 0)
+		for i in _tab_buttons.size():
+			var b: Button = _tab_buttons[i]
+			b.custom_minimum_size.y = 60 if tall else 76
+			b.icon = null if tall else Menu.nav_icon(i)
+			b.alignment = HORIZONTAL_ALIGNMENT_CENTER if tall else HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 18 if tall else 23)
+		if _touch_row != null:
+			_touch_row.vertical = tall
+	resized.connect(orient)
+	orient.call()
 	_reset_confirm = UiConfirm.new()
 	add_child(_reset_confirm)
 	_reset_confirm.confirmed.connect(func() -> void:
@@ -87,6 +111,7 @@ func _show_tab(i: int) -> void:
 	_rebinding.clear()
 	_touch_sliders.clear()
 	_editor = null
+	_touch_row = null
 	for j in _tab_buttons.size():
 		_tab_buttons[j].set_pressed_no_signal(j == i)
 	for c in _content.get_children():
@@ -322,7 +347,10 @@ func _build_output_device_row(col: Control) -> void:
 
 
 func _build_touch() -> void:
-	var row := Ui.hbox(16)
+	var row := BoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.vertical = size.y > size.x
+	_touch_row = row
 	Ui.expand(row, true, true)
 	_content.add_child(row)
 	# Sinistra: anteprima ed editor a dito.

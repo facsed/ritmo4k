@@ -108,6 +108,8 @@ Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI
 - Tema procedurale in ui/theme/ui_theme.gd e palette in ui/theme/palette.gd, con due set di colori: il primo per il gioco, il secondo «Resonance» per i menu.
 - Area touch minima 48 px.
 - Home a temi: HubTheme (dati), HomeComposition (inquadratura e posizioni, pura), HubControls e hub_scene.gdshader. Tavole in assets/home/. Le altre schermate usano void_galaxy.gdshader tinto dal tema.
+- Colori dei menu: variabili statiche in Palette, scritte da HubTheme.activate. Palette.revision invalida gli stili condivisi. Colori dei giudizi e del campo restano costanti.
+- Finestra in verticale: UiScreen.portrait_width riduce la larghezza logica della schermata; la partita usa sempre 1280 × 720.
 - Le copertine sostitutive provengono dall'atlante Resonance tramite ui/logic/cover_placeholder.gd, condiviso da libreria e partita.
 
 ## Replay e storico

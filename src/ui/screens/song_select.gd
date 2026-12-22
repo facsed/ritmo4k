@@ -157,6 +157,10 @@ var _variants: Array[BeatmapInfo] = []
 var _expanded := false
 
 
+func portrait_width() -> int:
+	return 1040
+
+
 func _add_backdrop() -> void:
 	var sky := HubBackdrop.new()
 	sky.home = false
