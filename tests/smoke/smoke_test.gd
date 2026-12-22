@@ -190,7 +190,7 @@ func _touch(index: int, at: Vector2, pressed: bool) -> InputEventScreenTouch:
 func _phase_home() -> void:
 	print("- home")
 	var saved: String = Settings.hub_theme
-	for win: Vector2 in [Vector2(1280, 720), Vector2(1024, 768), Vector2(2400, 1080), Vector2(3840, 1080), Vector2(1080, 1920), Vector2(1080, 2400), Vector2(800, 800)]:
+	for win: Vector2 in [Vector2(1280, 720), Vector2(1024, 768), Vector2(2400, 1080), Vector2(3840, 1080), Vector2(1080, 1920), Vector2(1080, 2400), Vector2(800, 800), Vector2(900, 1000)]:
 		for t in HubTheme.all():
 			Settings.hub_theme = t.id
 			var vp := SubViewport.new()
@@ -215,6 +215,11 @@ func _phase_home() -> void:
 				for other: String in rects:
 					if other > key and r.intersects(rects[other]):
 						_fail("home %s %s: %s sopra %s" % [win, t.id, key, other])
+			if (hub.get("_player_card") as MusicPlayerCard).size.y > (hub.get("_composition") as HomeComposition).player.size.y + 0.5:
+				_fail("home %s: il lettore cresce oltre lo spazio previsto" % win)
+			var sheet := hub.get("_profile") as UiDrawer
+			if sheet.panel_width > vp.size.x:
+				_fail("home %s: pannello di accesso più largo dello schermo" % win)
 			var need: Vector2 = (hub.get("_player_card").get("_row") as Control).get_combined_minimum_size()
 			if need.x > (rects["_player_card"] as Rect2).size.x:
 				_fail("home %s: il lettore chiede %.0f px su %.0f" % [win, need.x, (rects["_player_card"] as Rect2).size.x])

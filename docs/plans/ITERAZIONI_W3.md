@@ -53,6 +53,9 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 46 | GDD | H-03 diceva che i tentativi falliti vengono salvati | Lettura del codice | Voce corretta |
 | 47 | Touch | Le zone seguivano le colonne al centro: fuori dal campo i tocchi andavano persi | Richiesta del Director; test_touch, smoke con tocchi negli angoli | Schermo intero in quattro zone, editor dei confini, luce sulla zona premuta |
 | 48 | Home | La home seguiva una sola illustrazione | Richiesta del Director; test_home_composition (26 finestre), smoke su 7 formati per 2 temi | Due temi, Lacrima d'Ametista ed Eclissi Cremisi, con composizione adattata a ogni formato |
+| 49 | Home | Lettore verticale con titolo tagliato; pannello di accesso minuscolo e blu; tendine con icone minuscole | Schermate a 720×1280, 768×1024, 900×1000 | Lettore su due righe sui telefoni, pannello e tendine nelle tinte e nella scala del tema |
+| 50 | Home | Ruotando durante l'apertura il pannello finiva fuori posto; «Animazioni» si perdeva al riavvio; nickname tagliato a 12 caratteri | home_probe | Corretti |
+| 51 | Home | Giunture visibili nelle zone ricostruite delle tavole | Confronto a 1920×1080 e 2400×1080 | Fuse con il disegno attorno |
 
 ## Rinviati al Director
 

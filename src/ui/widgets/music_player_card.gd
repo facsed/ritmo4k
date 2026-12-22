@@ -24,6 +24,9 @@ var _unit: float = 1.0
 var _gaps: Array[Control] = []
 var _mode := OptionButton.new()
 var _row := HBoxContainer.new()
+## Seconda riga (solo impilata): traccia e tempo a tutta larghezza.
+var _low := HBoxContainer.new()
+var _stacked: bool = false
 var _cover: TextureRect
 var _time: Label
 var _elapsed_sec := -1
@@ -65,6 +68,10 @@ func _ready() -> void:
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
+	_low.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_low.visible = false
+	add_child(_low)
 	_cover = TextureRect.new()
 	_cover.custom_minimum_size = Vector2(COVER, COVER)
 	_cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -135,21 +142,28 @@ func _ready() -> void:
 
 ## Tinte del tema e grandezza (unit = 1 per una card alta HEIGHT). I caratteri cambiano corpo
 ## invece di essere scalati: restano nitidi.
-func apply_theme(t: HubTheme, unit: float) -> void:
+func apply_theme(t: HubTheme, unit: float, stacked: bool = false) -> void:
 	_theme = t
 	_unit = unit
 	if _title == null:
 		return
+	if stacked != _stacked:
+		_stack(stacked)
 	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 		var box: StyleBoxFlat = HubControls.panel(t, state, 11.0, unit)
 		box.draw_center = state != "focus"
 		box.bg_color.a = 0.92
 		add_theme_stylebox_override(state, box)
-	custom_minimum_size.y = HEIGHT * unit
+	custom_minimum_size.y = (HomeComposition.PLAYER_STACKED if stacked else HEIGHT) * unit
 	_row.offset_left = 14 * unit
 	_row.offset_right = -14 * unit
 	_row.offset_top = 10 * unit
-	_row.offset_bottom = -10 * unit
+	_row.offset_bottom = (-58 if stacked else -10) * unit
+	_low.offset_left = 18 * unit
+	_low.offset_right = -18 * unit
+	_low.offset_top = 76 * unit
+	_low.offset_bottom = -8 * unit
+	_low.add_theme_constant_override("separation", roundi(10 * unit))
 	_cover.custom_minimum_size = Vector2(COVER, COVER) * unit
 	_title.add_theme_font_size_override("font_size", roundi(22 * unit))
 	_title.add_theme_color_override("font_color", t.ink)
@@ -166,7 +180,8 @@ func apply_theme(t: HubTheme, unit: float) -> void:
 	_time.add_theme_color_override("font_color", t.ink_soft)
 	_time.custom_minimum_size.x = 100 * unit
 	_mode.custom_minimum_size = Vector2(112, 40) * unit
-	_mode.add_theme_constant_override("modulate_arrow", 1)
+	_mode.add_theme_icon_override("arrow", HubControls.arrow(t, unit))
+	_mode.add_theme_constant_override("arrow_margin", roundi(9 * unit))
 	_mode.add_theme_color_override("font_color", t.ink)
 	_mode.add_theme_font_size_override("font_size", roundi(18 * unit))
 	HubControls.style_popup(_mode.get_popup(), t, unit)
@@ -190,6 +205,20 @@ func apply_theme(t: HubTheme, unit: float) -> void:
 	_fit_row()
 
 
+## Sposta traccia e tempo tra la riga unica e la seconda riga.
+func _stack(on: bool) -> void:
+	_stacked = on
+	_low.visible = on
+	_gaps[1].visible = not on
+	var target: Container = _low if on else _row
+	_track.reparent(target, false)
+	_time.reparent(target, false)
+	if not on:
+		var at: int = _gaps[0].get_index() + 1
+		_row.move_child(_track, at)
+		_row.move_child(_time, at + 1)
+
+
 ## Larghezza in unità del disegno: decide che cosa ci sta.
 func _span() -> float:
 	return size.x / _unit
@@ -197,7 +226,9 @@ func _span() -> float:
 
 func _fit_row() -> void:
 	_row.add_theme_constant_override("separation", roundi((14 if _span() >= 940 else 5) * _unit))
-	_time.visible = _info != null and _span() >= 720
+	# Nelle righe strette il titolo vale più della traccia.
+	(_title.get_parent() as Control).size_flags_stretch_ratio = 0.95 if _stacked or _span() >= 940 else 1.6
+	_time.visible = _info != null and (_stacked or _span() >= 720)
 	_cover.visible = _info != null and _span() >= 660
 	_track.queue_redraw()
 
@@ -217,7 +248,7 @@ func _draw_disc() -> void:
 	if _cover.texture != null:
 		return
 	var c := _cover.size * 0.5
-	_cover.draw_style_box(UiTheme.box(Color("c3c4e1"), Color.WHITE, 1, 6), Rect2(Vector2.ZERO, _cover.size))
+	_cover.draw_style_box(UiTheme.box(_theme.title_bottom, _theme.title_top, 1, roundi(6 * _unit)), Rect2(Vector2.ZERO, _cover.size))
 	for i in 12:
 		var r: float = (27.0 - i * 2.0) * _unit
 		_cover.draw_circle(c, r, _theme.primary.lerp(_theme.title_top, i / 12.0), true, -1, true)
@@ -242,7 +273,7 @@ func _sample_spectrum(delta: float) -> void:
 	var dt := _spectrum_tick
 	_spectrum_tick = 0.0
 	var was_listening := _listening
-	_listen(HubBackdrop.motion and _track.is_visible_in_tree() and MusicService.is_playing())
+	_listen(Settings.hub_motion and _track.is_visible_in_tree() and MusicService.is_playing())
 	# Lascia passare un mix dopo aver riattivato l'effetto.
 	if not _listening or not was_listening:
 		return
@@ -261,8 +292,8 @@ func _sample_spectrum(delta: float) -> void:
 func _draw_spectrum() -> void:
 	var ratio := float(_progress.value) / 100.0
 	var width := _track.size.x
-	if _time.visible:
-		width += _row.get_theme_constant("separation") + _time.size.x
+	if _time.visible and not _stacked:
+		width += (_time.get_parent() as Control).get_theme_constant("separation") + _time.size.x
 	var count := maxi(1, int(width / (6 * _unit)))
 	# Lo spettro prosegue sopra il tempo, ma il seek termina al bordo della traccia.
 	var cursor_x := _track.size.x * ratio
@@ -308,7 +339,7 @@ func _on_metadata(info: BeatmapInfo) -> void:
 		_listen(false)
 	_info = info
 	var has: bool = info != null
-	_time.visible = has and _span() >= 720
+	_time.visible = has and (_stacked or _span() >= 720)
 	_elapsed_sec = -1
 	_time.text = ""
 	set_process(has or _requests.active != null)

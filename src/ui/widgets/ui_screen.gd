@@ -24,6 +24,9 @@ func _ready() -> void:
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
+	# Prova di un tema da riga di comando: cambia solo la memoria, non il profilo.
+	if user_args().has("tema"):
+		Settings.hub_theme = str(user_args()["tema"])
 	_add_backdrop()
 	safe = UiSafeArea.new()
 	add_child(safe)
@@ -91,6 +94,8 @@ func _take_photo_later(frames: int) -> void:
 		await get_tree().process_frame
 	_on_before_photo()
 	# Abbastanza frame perché finiscano le animazioni (drawer, dissolvenze: 150 ms).
+	# Anche a tempo: a 240 Hz venti frame durano meno dell'animazione.
+	await get_tree().create_timer(0.3).timeout
 	for i in 20:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw

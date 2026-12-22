@@ -46,6 +46,84 @@ static func style_popup(popup: PopupMenu, t: HubTheme, unit: float) -> void:
 	popup.add_theme_color_override("font_hover_color", t.ink)
 	popup.add_theme_font_size_override("font_size", roundi(18.0 * unit))
 	popup.add_theme_constant_override("v_separation", roundi(20.0 * unit))
+	popup.add_theme_constant_override("h_separation", roundi(10.0 * unit))
+	var ring := '<circle cx="8" cy="8" r="6" fill="none" stroke="#fff" stroke-width="1.6"/>'
+	var square := '<rect x="2" y="2" width="12" height="12" rx="3" fill="none" stroke="#fff" stroke-width="1.6"/>'
+	for entry: Array in [["radio_unchecked", ring], ["radio_checked", ring + '<circle cx="8" cy="8" r="3.2" fill="#fff"/>'],
+			["unchecked", square], ["checked", square + '<path d="M4.8 8.2 7 10.4 11.2 5.8" fill="none" stroke="#fff" stroke-width="1.8"/>']]:
+		popup.add_theme_icon_override(entry[0], _svg(entry[1], t.ink, unit))
+
+
+## Icona vettoriale 16 × 16 unità nel colore dato, nitida a ogni grandezza.
+static func _svg(shapes: String, ink: Color, unit: float, box := Vector2i(16, 16)) -> Texture2D:
+	var image := Image.new()
+	var source: String = '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d">%s</svg>' % [box.x, box.y, shapes]
+	image.load_svg_from_string(source.replace("#fff", "#" + ink.to_html(false)), unit)
+	return ImageTexture.create_from_image(image)
+
+
+## Freccia delle tendine nelle tinte del tema.
+static func arrow(t: HubTheme, unit: float) -> Texture2D:
+	return _svg('<path d="M3 5h10L8 12z" fill="#fff"/>', t.ink_soft, unit)
+
+
+## Pannello laterale nelle tinte del tema. In verticale lo schermo logico è molto più grande di
+## quello fisico: caratteri, margini e altezze crescono con unit, e la larghezza occupa quasi tutto.
+static func style_drawer(drawer: UiDrawer, t: HubTheme, unit: float, screen_width: float) -> void:
+	drawer.set_panel_width(minf(480.0 * unit, screen_width * 0.94))
+	var look := Theme.new()
+	look.default_font = UiTheme.default_font()
+	look.default_font_size = roundi(18.0 * unit)
+	for kind in ["Button", "CheckButton", "LineEdit", "Label", "AccentButton", "GhostButton"]:
+		look.set_font_size("font_size", kind, roundi(18.0 * unit))
+		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
+			look.set_color(state, kind, t.night if kind == "AccentButton" else t.ink)
+	look.set_font_size("font_size", "HeaderLabel", roundi(24.0 * unit))
+	look.set_font_size("font_size", "SmallLabel", roundi(14.0 * unit))
+	look.set_color("font_color", "SmallLabel", t.ink_soft)
+	look.set_color("font_placeholder_color", "LineEdit", Color(t.ink_soft, 0.6))
+	look.set_color("font_uneditable_color", "LineEdit", Color(t.ink_soft, 0.6))
+	look.set_color("caret_color", "LineEdit", t.glow)
+	var sheet: StyleBoxFlat = panel(t, "normal", 11.0, unit)
+	sheet.bg_color = Color(t.panel, 0.98)
+	sheet.set_content_margin_all(16.0 * unit)
+	look.set_stylebox("panel", "ElevatedPanel", sheet)
+	for kind in ["Button", "AccentButton", "LineEdit"]:
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus", "read_only"]:
+			var box: StyleBoxFlat = panel(t, state, 8.0, unit)
+			box.shadow_size = 0
+			box.draw_center = state != "focus"
+			box.content_margin_left = 16.0 * unit
+			box.content_margin_right = 16.0 * unit
+			box.content_margin_top = 10.0 * unit
+			box.content_margin_bottom = 10.0 * unit
+			if kind == "AccentButton":
+				box.bg_color = t.title_top if state == "hover" else t.title_top.lerp(t.title_bottom, 0.45)
+			elif kind == "LineEdit":
+				box.bg_color = t.night
+			look.set_stylebox(state, kind, box)
+	# Senza riquadro: chiusura e interruttore (altrimenti erediterebbero quello di Button).
+	for kind in ["GhostButton", "CheckButton"]:
+		for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+			var bare := StyleBoxEmpty.new()
+			bare.set_content_margin_all(6.0 * unit)
+			look.set_stylebox(state, kind, bare)
+	for on: bool in [false, true]:
+		var shape: String = '<rect width="52" height="30" rx="15" fill="%s"/><circle cx="%d" cy="15" r="12" fill="%s"/>' % [
+				"#" + (t.glow if on else t.primary).to_html(false), 37 if on else 15, "#" + (t.night if on else t.ink).to_html(false)]
+		var icon: Texture2D = _svg(shape, t.ink, unit, Vector2i(52, 30))
+		for suffix in ["", "_disabled"]:
+			look.set_icon(("checked" if on else "unchecked") + suffix, "CheckButton", icon)
+	drawer.theme = look
+	for node in drawer.find_children("*", "Control", true, false):
+		var item := node as Control
+		if not item.has_meta("base_size"):
+			item.set_meta("base_size", item.custom_minimum_size)
+		item.custom_minimum_size = item.get_meta("base_size") as Vector2 * unit
+		if item is BoxContainer:
+			if not item.has_meta("base_gap"):
+				item.set_meta("base_gap", item.get_theme_constant("separation"))
+			item.add_theme_constant_override("separation", roundi(int(item.get_meta("base_gap")) * unit))
 
 
 ## Titolo e riga della versione.

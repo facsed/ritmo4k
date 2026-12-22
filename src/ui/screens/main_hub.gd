@@ -32,9 +32,6 @@ var _logout: Button
 
 
 func _add_backdrop() -> void:
-	# Prova di un tema da riga di comando: cambia solo la memoria, non il profilo.
-	if user_args().has("tema"):
-		Settings.hub_theme = str(user_args()["tema"])
 	_sky = HubBackdrop.new()
 	add_child(_sky)
 
@@ -114,14 +111,14 @@ func _sync_theme_menu() -> void:
 	var options: PopupMenu = _theme_pill.get_popup()
 	for i in HubTheme.all().size():
 		options.set_item_checked(options.get_item_index(i), HubTheme.all()[i] == _current_theme())
-	options.set_item_checked(options.get_item_index(MOTION_ITEM), HubBackdrop.motion)
+	options.set_item_checked(options.get_item_index(MOTION_ITEM), Settings.hub_motion)
 	HubControls.style_popup(options, _current_theme(), maxf(1.0, _composition.unit))
 
 
 func _on_theme_menu(id: int) -> void:
 	if id == MOTION_ITEM:
-		HubBackdrop.motion = not HubBackdrop.motion
-		_sky.stars.set_process(HubBackdrop.motion)
+		Settings.set_value("hub_motion", not Settings.hub_motion)
+		_sky.stars.set_process(Settings.hub_motion)
 		return
 	var chosen: HubTheme = HubTheme.all()[id]
 	if chosen == _current_theme():
@@ -156,17 +153,18 @@ func _layout() -> void:
 		var pill: HubControls.Pill = entry[0]
 		pill.apply(t, u)
 		pill.position = at + Vector2(0, entry[1]) * u
-	_player_card.apply_theme(t, _composition.player_unit())
+	_player_card.apply_theme(t, _composition.player_unit, _composition.stacked)
 	_player_card.position = _composition.player.position
 	_player_card.size = _composition.player.size
 	_layout_corner()
+	HubControls.style_drawer(_profile, t, _composition.player_unit, _stage.size.x)
 
 
 ## Accesso e impostazioni in alto a destra.
 func _layout_corner() -> void:
 	var t: HubTheme = _current_theme()
 	var insets: Vector4 = UiSafeArea.safe_insets(_stage.size)
-	var u: float = _composition.player_unit()
+	var u: float = _composition.player_unit
 	for button: Button in [_access, _settings]:
 		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			var box: StyleBoxFlat = HubControls.panel(t, state, 8.0, u)
@@ -293,7 +291,7 @@ func _build_profile() -> void:
 
 
 func _refresh_access() -> void:
-	_access.text = "Accesso: " + Game.guest.nickname.left(12) if Game.guest.active else "Accesso"
+	_access.text = "Accesso: " + Game.guest.nickname if Game.guest.active else "Accesso"
 	_access.icon = _avatar.texture if Game.guest.active else null
 	if _composition.player.has_area():
 		_layout_corner()
@@ -367,6 +365,8 @@ func _on_before_photo() -> void:
 			_open_profile()
 		"temi":
 			_theme_pill.show_popup()
+		"coda":
+			_player_card._mode.show_popup()
 		"ospite":
 			Game.guest.nickname = "Fungiod_Lama"
 			Game.guest.active = true

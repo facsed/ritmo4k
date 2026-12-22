@@ -12,6 +12,8 @@ const CHIN_Y := 520.0
 const MENU := Vector2(382, 476)
 const MARGIN := 34.0
 const PLAYER_HEIGHT := 84.0
+## In verticale il lettore ha due righe: titolo e comandi sopra, traccia a tutta larghezza sotto.
+const PLAYER_STACKED := 132.0
 ## Oltre questo ingrandimento (rispetto all'altezza) il volto riempirebbe lo schermo: sui formati
 ## larghissimi la tavola resta al centro e i lati proseguono a specchio nel buio.
 const MAX_ZOOM := 1.32
@@ -23,6 +25,10 @@ var art: Rect2
 var unit: float = 1.0
 var menu: Rect2
 var player: Rect2
+## Pixel per unità del lettore e dei comandi d'angolo.
+var player_unit: float = 1.0
+## Lettore su due righe: solo sugli schermi stretti, dove una riga taglierebbe il titolo.
+var stacked: bool = false
 ## Quota (px) dove la tavola inizia a sfumare nel buio e dove finisce.
 var fade: Vector2
 ## Bordo destro della velatura dietro il menu (px); 0 = nessuna.
@@ -41,11 +47,6 @@ static func compute(size: Vector2, insets: Vector4 = Vector4.ZERO) -> HomeCompos
 	else:
 		c._compute_landscape(size, usable)
 	return c
-
-
-## Grandezza del lettore e dei comandi d'angolo.
-func player_unit() -> float:
-	return player.size.y / PLAYER_HEIGHT
 
 
 func _compute_landscape(size: Vector2, usable: Rect2) -> void:
@@ -69,7 +70,9 @@ func _compute_landscape(size: Vector2, usable: Rect2) -> void:
 
 
 func _compute_portrait(size: Vector2, usable: Rect2) -> void:
-	var k: float = size.x / 720.0
+	# Tablet e finestre tozze: conta anche l'altezza, o il lettore ruberebbe spazio al menu.
+	var k: float = minf(size.x / 720.0, size.y / 1120.0)
+	stacked = (size.x - 32.0 * k) / k < 760.0
 	_place_player(usable, k)
 	var s: float = maxf(size.y * 0.45 / CHIN_Y, size.x / 900.0)
 	var drawn: Vector2 = ART * s
@@ -85,5 +88,6 @@ func _compute_portrait(size: Vector2, usable: Rect2) -> void:
 func _place_player(usable: Rect2, k: float) -> void:
 	var gap: float = (16.0 if portrait else 24.0) * k
 	var width: float = minf(usable.size.x - gap * 2.0, 1700.0 * k)
-	player = Rect2(usable.get_center().x - width * 0.5, usable.end.y - 16.0 * k - PLAYER_HEIGHT * k,
-			width, PLAYER_HEIGHT * k)
+	var tall: float = (PLAYER_STACKED if stacked else PLAYER_HEIGHT) * k
+	player_unit = k
+	player = Rect2(usable.get_center().x - width * 0.5, usable.end.y - 16.0 * k - tall, width, tall)

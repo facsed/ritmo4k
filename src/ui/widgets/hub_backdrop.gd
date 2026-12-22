@@ -9,7 +9,6 @@ const SCENE := preload("res://src/ui/widgets/hub_scene.gdshader")
 const GALAXY := preload("res://src/ui/widgets/void_galaxy.gdshader")
 
 var home: bool = true
-static var motion: bool = true
 
 var stars := Stardust.new()
 var _art: Texture2D
@@ -26,7 +25,7 @@ func _ready() -> void:
 	if not home:
 		stars.self_modulate.a = 0.20
 	stars.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stars.set_process(motion)
+	stars.set_process(Settings.hub_motion)
 	apply_theme(HubTheme.by_id(Settings.hub_theme))
 
 

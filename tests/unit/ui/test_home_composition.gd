@@ -28,7 +28,7 @@ func test_comandi_dentro_lo_schermo_e_separati() -> void:
 			assert_true(usable.encloses(c.menu), "menu fuori: " + name)
 			assert_true(usable.encloses(c.player), "lettore fuori: " + name)
 			assert_false(c.menu.intersects(c.player), "menu sul lettore: " + name)
-			assert_true(c.unit >= 0.8, "comandi troppo piccoli (%.2f): %s" % [c.unit, name])
+			assert_true(c.unit >= 0.9, "comandi troppo piccoli (%.2f): %s" % [c.unit, name])
 
 
 func test_volto_visibile_e_libero_dal_menu() -> void:
@@ -58,6 +58,12 @@ func test_la_tavola_copre_lo_schermo() -> void:
 			if c.art.size.x < size.x - 0.5:
 				assert_true(size.aspect() > 2.2, "fasce laterali inattese: %s" % window)
 				assert_almost(c.art.position.x, size.x - c.art.end.x, 0.5, "fasce diverse: %s" % window)
+
+
+func test_lettore_su_due_righe_solo_se_stretto() -> void:
+	assert_true(HomeComposition.compute(logical(Vector2(1080, 2400))).stacked, "telefono verticale")
+	for window: Vector2 in [Vector2(768, 1024), Vector2(900, 1000), Vector2(1280, 720)]:
+		assert_false(HomeComposition.compute(logical(window)).stacked, "una riga: %s" % window)
 
 
 func test_dimensione_nulla() -> void:
