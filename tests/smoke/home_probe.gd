@@ -83,6 +83,15 @@ func _ready() -> void:
 		await get_tree().process_frame
 	check(Settings.hub_theme == HubTheme.CREMISI, "tema scelto: " + Settings.hub_theme)
 	check(hub._theme_pill.text.contains("CREMISI"), "etichetta del tema")
+	# Tavola a livelli: shader giusto, livelli caricati, gli occhi si chiudono e si riaprono.
+	var sky: HubBackdrop = hub._sky
+	check(sky._scene.shader == HubBackdrop.LAYERED, "shader della tavola a livelli")
+	for key: String in HubBackdrop.LAYERS:
+		check(sky._scene.get_shader_parameter(key) is Texture2D, "livello non caricato: " + key)
+	sky._blink_at = sky.clock - HubBackdrop.BLINK_SEC * 0.4
+	check(is_equal_approx(sky._blink(), 1.0), "occhi non chiusi a metà battito")
+	sky._blink_at = sky.clock - HubBackdrop.BLINK_SEC * 1.01
+	check(sky._blink() == 0.0 and sky._blink_at > sky.clock, "occhi non riaperti")
 	check(card._theme.id == HubTheme.CREMISI, "tinte del lettore")
 	await get_tree().create_timer(0.6).timeout
 	check(is_equal_approx(hub._sky.modulate.a, 1.0), "dissolvenza rimasta a metà: %.2f" % hub._sky.modulate.a)

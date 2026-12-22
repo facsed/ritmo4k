@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5i5ogpbcu0xu"
-path="res://.godot/imported/eclissi_cremisi.webp-c0035c1dd3f8bebee1e948d65c9c7aef.ctex"
+uid="uid://bt7f0jt3ql84a"
+path="res://.godot/imported/mani.webp-d855dc408dcd850a3fe1461986ad7b49.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/home/eclissi_cremisi.webp"
-dest_files=["res://.godot/imported/eclissi_cremisi.webp-c0035c1dd3f8bebee1e948d65c9c7aef.ctex"]
+source_file="res://assets/home/cremisi/mani.webp"
+dest_files=["res://.godot/imported/mani.webp-d855dc408dcd850a3fe1461986ad7b49.ctex"]
 
 [params]
 
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

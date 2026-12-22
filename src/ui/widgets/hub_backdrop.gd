@@ -6,6 +6,10 @@ extends Control
 
 const SKY := preload("res://assets/resonance/void_sky.png")
 const SCENE := preload("res://src/ui/widgets/hub_scene.gdshader")
+const LAYERED := preload("res://src/ui/widgets/hub_layers.gdshader")
+## Nome nello shader → file nella cartella del tema.
+const LAYERS: Dictionary = {"details": "dettagli", "hair": "capelli", "body": "corpo", "hands": "mani", "lids": "palpebre"}
+const BLINK_SEC := 0.22
 const GALAXY := preload("res://src/ui/widgets/void_galaxy.gdshader")
 
 var home: bool = true
@@ -19,6 +23,9 @@ var look := Vector2.ZERO
 var beat: float = 0.0
 var _bass_mean: float = 0.0
 var _rest := Vector2.ZERO
+## Battito di ciglia: quando inizia il prossimo (secondi di clock).
+var _blink_at: float = 2.5
+var _chance := RandomNumberGenerator.new()
 
 
 func _ready() -> void:
@@ -44,6 +51,9 @@ func apply_theme(t: HubTheme) -> void:
 	if home:
 		# Caricata solo quella in uso: due tavole insieme occuperebbero il doppio della memoria.
 		_art = load(t.art_path) as Texture2D
+		_scene.shader = SCENE if t.layers == "" else LAYERED
+		for key: String in LAYERS:
+			_scene.set_shader_parameter(key, null if t.layers == "" else load(t.layers + str(LAYERS[key]) + ".webp"))
 		_scene.set_shader_parameter("night", _rgb(t.night))
 		_scene.set_shader_parameter("glow", _rgb(t.glow))
 	else:
@@ -79,6 +89,21 @@ func _push() -> void:
 	_scene.set_shader_parameter("clock", clock)
 	_scene.set_shader_parameter("look", look)
 	_scene.set_shader_parameter("beat", beat)
+	_scene.set_shader_parameter("blink", _blink())
+
+
+## Quanto sono chiusi gli occhi. Intervallo irregolare, a volte due battiti di fila.
+func _blink() -> float:
+	if not is_processing():
+		return 0.0
+	var t: float = (clock - _blink_at) / BLINK_SEC
+	if t < 0.0:
+		return 0.0
+	if t >= 1.0:
+		_blink_at = clock + (0.12 if _chance.randf() < 0.18 else _chance.randf_range(2.2, 6.0))
+		return 0.0
+	# Si chiudono in fretta e si riaprono più piano.
+	return smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.5, 1.0, t))
 
 
 ## Da dove si guarda: il mouse sul PC, l'inclinazione rispetto alla presa abituale sul telefono.

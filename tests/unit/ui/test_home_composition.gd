@@ -95,6 +95,9 @@ func test_temi() -> void:
 	for t in HubTheme.all():
 		ids[t.id] = true
 		assert_true(ResourceLoader.exists(t.art_path), "manca la tavola di " + t.title)
+		if t.layers != "":
+			for file: String in ["fondo", "dettagli", "capelli", "corpo", "mani", "palpebre"]:
+				assert_true(ResourceLoader.exists(t.layers + file + ".webp"), "manca il livello %s di %s" % [file, t.title])
 		assert_true(t.title.length() > 3)
 	assert_eq(ids.size(), HubTheme.all().size(), "id ripetuti")
 	for t in HubTheme.all():

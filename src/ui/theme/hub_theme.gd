@@ -13,6 +13,8 @@ static var _active: String = AMETISTA
 var id: String = ""
 var title: String = ""
 var art_path: String = ""
+## Cartella dei livelli della tavola (vedi hub_layers.gdshader); vuota = immagine unica.
+var layers: String = ""
 ## Buio della scena: dove la tavola finisce si sfuma in questo colore.
 var night: Color
 ## Pannelli: fondo dei comandi, fondo del comando principale, bordo.
@@ -61,7 +63,8 @@ static func all() -> Array[HubTheme]:
 		var c := HubTheme.new()
 		c.id = CREMISI
 		c.title = "Eclissi Cremisi"
-		c.art_path = "res://assets/home/eclissi_cremisi.webp"
+		c.layers = "res://assets/home/cremisi/"
+		c.art_path = c.layers + "fondo.webp"
 		c.night = Color("#120709")
 		c.panel = Color("#231a1c")
 		c.primary = Color("#665457")

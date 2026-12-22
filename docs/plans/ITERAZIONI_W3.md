@@ -65,6 +65,7 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 58 | Libreria | Scorrendo, un brano tornava allo sfondo della prima difficoltà | _phase_covers: scorrimento e scelta di un altro brano | Ogni brano tiene lo sfondo dell'ultima difficoltà scelta |
 | 59 | Impostazioni | Volumi solo a passi di 5 | home_probe: 100 passi da 0 a 100 % | Passi di 1 %; tenendo premuto − o + il valore corre |
 | 60 | Home | Poco movimento | home_probe: fermo da spento, area di tocco invariata | Tavola animata, profondità con mouse o inclinazione, luci sui bassi, particelle su più piani, entrata dei comandi. Si spegne con «Animazioni» |
+| 61 | Home cremisi | La tavola unica limitava i movimenti | home_probe: livelli caricati e battito di ciglia; test: file presenti | Sei livelli forniti dal Director; testa, mani, capelli, catena, cristallo, fiore e palpebre si muovono separati |
 
 ## Rinviati al Director
 
