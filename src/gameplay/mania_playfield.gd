@@ -1038,8 +1038,11 @@ func _draw_mod_covers() -> void:
 		# copertura vicino alla linea: le note spariscono prima di arrivare
 		var h2: float = line * lerpf(0.2, 0.55, progress)
 		var y0: float = line - h2
+		# La copertura si ferma al bordo superiore dei recettori: la linea di giudizio resta
+		# visibile per intero invece di essere tagliata a metà.
+		var cover_end: float = line - _note_h * 0.5
 		_cover_fade(y0, fade, cover_c, Color(cover_c, 0.0))
-		_cover_band(y0 + fade, maxf(0.0, line - y0 - fade), cover_c)
+		_cover_band(y0 + fade, maxf(0.0, cover_end - y0 - fade), cover_c)
 	if ModId.Id.FLASHLIGHT in visual_mods:
 		var band: float = line * lerpf(0.42, 0.28, clampf(combo / 200.0, 0.0, 1.0))
 		var y1: float = line - band
