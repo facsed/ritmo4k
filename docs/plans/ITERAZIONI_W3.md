@@ -36,6 +36,9 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 29 | Tasti | Con layout diversi un tasto attivava la corsia di un altro (Codex) | test_key_lane_map | Prima il codice fisico (19fab2f) |
 | 30 | Musica | Brano rimosso ancora nella card e in riproduzione (Codex) | astra_probe: 2 errori prima, 0 dopo | Riconciliazione all'ingresso nell'hub (b99d58c) |
 | 31 | Skin | Reimport con lo stesso nome mescolava skin vecchia e nuova (Codex) | test_skin_pipeline | Estrazione in cartella temporanea (d3e8d46) |
+| 32 | Skin | Dalla revisione di Codex: skin vecchia persa se lo spostamento falliva, estrazioni parziali installate, cartella temporanea in conflitto con un nome valido, skin in uso non ricaricata | test_skin_pipeline (2 casi), astra_probe | Copia di riserva, estrazione completa, cartella skins_import (57d5815) |
+| 33 | Musica, tasti, calibrazione | Dalla revisione di Codex: caricamento del brano rimosso ancora applicato, audio sostituito non ricaricato, lettera logica che toccava la corsia di un altro tasto fisico, «+1» da +220 a +150 | test_key_lane_map, test_calibration_flow, astra_probe | 8f6506c |
+| 34 | Risultati | In verticale voto a metà altezza e grafico alto come lo schermo | Catture 720×1280 e 1280×720 | Colonne impilate (f45f4ef) |
 
 ## Rinviati al Director
 
