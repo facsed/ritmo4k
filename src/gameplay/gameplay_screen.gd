@@ -649,10 +649,13 @@ func _pause() -> void:
 	if _state != PlayState.PLAYING and _state != PlayState.COUNTDOWN:
 		return
 	_skip.hide()
+	# Decisione del Director: una nota lunga tenuta si rilascia ALLA pausa. Il rilascio va
+	# mandato prima di cambiare stato (in pausa _on_lane_released lo ignora) e prima di
+	# fermare l'orologio, così arriva al ruleset con il tempo vero della pausa.
+	_router.release_all()
 	_state = PlayState.PAUSED
 	_countdown.visible = false
 	_clock.pause()
-	_router.release_all()
 	_router.enabled = false
 	_pressed.fill(false)
 	_update_pause_values()
