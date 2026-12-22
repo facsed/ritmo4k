@@ -200,7 +200,10 @@ func start_align() -> void:
 
 
 func set_visual(ms: float) -> void:
-	visual_offset_ms = clampf(roundf(ms), -VISUAL_RANGE_MS, VISUAL_RANGE_MS)
+	# Un valore iniziale oltre la scala dello slider (dalle Impostazioni) non salta al bordo
+	# alla prima pressione di «+»: il limite è la scala o il valore attuale, il più ampio.
+	var limit: float = maxf(VISUAL_RANGE_MS, absf(visual_offset_ms))
+	visual_offset_ms = clampf(roundf(ms), -limit, limit)
 
 
 func nudge_visual(delta_ms: float) -> void:

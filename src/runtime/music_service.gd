@@ -128,6 +128,10 @@ func enter_hub() -> void:
 		var now: BeatmapInfo = Library.find_by_path(current.osu_path)
 		if now == null:
 			current = null
+			_load_gen += 1  # un caricamento in corso del brano rimosso non va più applicato
+		elif now.audio_path != current.audio_path:
+			play_map(now)  # stessa mappa, audio diverso: va caricato il nuovo
+			return
 		elif now != current:
 			current = now
 			metadata_changed.emit(current)
@@ -351,6 +355,7 @@ func _advance() -> void:
 		track_looped.emit()
 	else:
 		current = null
+		_load_gen += 1
 		_fade(_active, 0.0, FADE_OUT_SEC)
 		metadata_changed.emit(null)
 		playback_state_changed.emit(false)

@@ -203,3 +203,12 @@ func test_offset_visivo_fuori_scala_resta_se_non_lo_si_tocca() -> void:
 		assert_eq(f.visual_offset_ms, start, "valore iniziale conservato")
 		f.set_visual(10.0)
 		assert_eq(f.visual_offset_ms, 10.0, "una modifica esplicita usa la scala dello slider")
+
+
+## Codex: da +220 un «+1» portava a +150. Il valore resta entro quello di partenza.
+func test_ritocco_da_offset_visivo_fuori_scala() -> void:
+	var f := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.DEFAULT_PROFILE, 0.0, 220.0)
+	f.nudge_visual(1.0)
+	assert_eq(f.visual_offset_ms, 220.0, "non oltre il valore di partenza")
+	f.nudge_visual(-1.0)
+	assert_eq(f.visual_offset_ms, 219.0)

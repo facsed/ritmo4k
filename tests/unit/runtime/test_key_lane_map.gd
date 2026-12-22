@@ -9,4 +9,5 @@ func test_tasto_fisico_prima_di_quello_logico() -> void:
 	assert_eq(KeyLaneMap.lane_for(lanes, KEY_Z, KEY_Y), 0, "conta la posizione fisica")
 	assert_eq(KeyLaneMap.lane_for(lanes, KEY_Y, KEY_NONE), 0, "senza fisico: codice logico")
 	assert_eq(KeyLaneMap.lane_for(lanes, KEY_A, KEY_A), -1, "tasto non legato")
-	assert_eq(KeyLaneMap.lane_for(lanes, KEY_Z, KEY_Q), 3, "fisico non legato: logico")
+	assert_eq(KeyLaneMap.lane_for(lanes, KEY_Y, KEY_Z), 3, "il fisico Z resta sulla sua corsia")
+	assert_eq(KeyLaneMap.lane_for(lanes, KEY_Z, KEY_Q), -1, "fisico non legato: niente corsia anche se la lettera lo è")
