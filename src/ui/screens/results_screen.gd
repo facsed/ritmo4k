@@ -38,6 +38,10 @@ var _press_stats: Dictionary = {"mean": 0.0, "ur": 0.0, "count": 0}
 var _events: Array[HitEvent] = []
 
 
+func portrait_width() -> int:
+	return 800
+
+
 func _add_backdrop() -> void:
 	Menu.install(self)
 
@@ -169,9 +173,9 @@ func _build_left(row: BoxContainer) -> void:
 	if not _result.passed:
 		badges.add_child(Ui.badge("FALLITA", Palette.ACCENT_RED))
 	if _result.practice:
-		badges.add_child(Ui.badge("Pratica: non salvato", Palette.TEXT_MUTED))
+		badges.add_child(Ui.badge("Pratica: non salvato", Palette.MUTED))
 	if _result.autoplay:
-		badges.add_child(Ui.badge("Automatico: non salvato", Palette.TEXT_MUTED))
+		badges.add_child(Ui.badge("Automatico: non salvato", Palette.MUTED))
 
 	var back := Ui.button("Indietro", func() -> void: handle_back(), "", 64)
 	Ui.expand(back)

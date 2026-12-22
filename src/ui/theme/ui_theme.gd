@@ -24,7 +24,9 @@ const FONT_SIZE_HEADER := 24
 const FONT_SIZE_TITLE := 40
 
 ## Colore dei bordi "attivi" (focus, selezione): accento dei menu.
-const FOCUS := Palette.LAVENDER
+static var FOCUS: Color:
+	get:
+		return Palette.LAVENDER
 
 static var _theme: Theme = null
 static var _mono: Font = null
@@ -111,7 +113,7 @@ static func _build_buttons(t: Theme) -> void:
 		t.set_color("font_pressed_color", type, Color.WHITE)
 		t.set_color("font_hover_pressed_color", type, Color.WHITE)
 		t.set_color("font_focus_color", type, Palette.TEXT_PRIMARY)
-		t.set_color("font_disabled_color", type, Palette.TEXT_MUTED.darkened(0.3))
+		t.set_color("font_disabled_color", type, Palette.MUTED.darkened(0.3))
 	t.set_constant("h_separation", "Button", 10)
 
 	# Azione primaria (GIOCA, Salva...): sfondo accento e testo scuro per il contrasto.
@@ -124,7 +126,7 @@ static func _build_buttons(t: Theme) -> void:
 	# Pulsante "fantasma": solo testo, per azioni secondarie (Indietro).
 	t.set_type_variation("GhostButton", "Button")
 	_set_button_boxes(t, "GhostButton", Color(Palette.VEIL_CARD, 0.0), Color(Palette.VEIL_LINE, 0.0))
-	t.set_color("font_color", "GhostButton", Palette.TEXT_MUTED)
+	t.set_color("font_color", "GhostButton", Palette.MUTED)
 
 	# Chip filtro: pillola, evidenziata quando premuta (toggle_mode).
 	t.set_type_variation("ChipButton", "Button")
@@ -143,7 +145,7 @@ static func _build_buttons(t: Theme) -> void:
 
 	# OptionButton e CheckButton usano lo stesso stile dei pulsanti.
 	_set_button_boxes(t, "OptionButton", Palette.VEIL_RAISED, Palette.VEIL_LINE)
-	t.set_icon("arrow", "OptionButton", _triangle_icon(14, Palette.TEXT_MUTED))
+	t.set_icon("arrow", "OptionButton", _triangle_icon(14, Palette.MUTED))
 	t.set_constant("arrow_margin", "OptionButton", 12)
 	var flat := box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8, 4, 6)
 	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
@@ -180,9 +182,9 @@ static func _build_labels(t: Theme) -> void:
 	t.set_type_variation("HeaderLabel", "Label")
 	t.set_font_size("font_size", "HeaderLabel", FONT_SIZE_HEADER)
 	t.set_type_variation("MutedLabel", "Label")
-	t.set_color("font_color", "MutedLabel", Palette.TEXT_MUTED)
+	t.set_color("font_color", "MutedLabel", Palette.MUTED)
 	t.set_type_variation("SmallLabel", "Label")
-	t.set_color("font_color", "SmallLabel", Palette.TEXT_MUTED)
+	t.set_color("font_color", "SmallLabel", Palette.MUTED)
 	t.set_font_size("font_size", "SmallLabel", FONT_SIZE_SMALL)
 	t.set_type_variation("MonoLabel", "Label")
 	t.set_font("font", "MonoLabel", mono_font())
@@ -196,7 +198,7 @@ static func _build_inputs(t: Theme) -> void:
 	t.set_stylebox("focus", "LineEdit", box(Color(0, 0, 0, 0), FOCUS, 2, Palette.CORNER_RADIUS))
 	t.set_stylebox("read_only", "LineEdit", le)
 	t.set_color("font_color", "LineEdit", Palette.TEXT_PRIMARY)
-	t.set_color("font_placeholder_color", "LineEdit", Palette.TEXT_MUTED.darkened(0.15))
+	t.set_color("font_placeholder_color", "LineEdit", Palette.MUTED.darkened(0.15))
 	t.set_color("caret_color", "LineEdit", Palette.LAVENDER)
 	t.set_color("selection_color", "LineEdit", Color(Palette.LAVENDER, 0.35))
 
@@ -213,7 +215,7 @@ static func _build_sliders_and_scroll(t: Theme) -> void:
 	var knob: Texture2D = _circle_icon(30, Palette.TEXT_PRIMARY, Palette.LAVENDER)
 	t.set_icon("grabber", "HSlider", knob)
 	t.set_icon("grabber_highlight", "HSlider", _circle_icon(30, Color.WHITE, Palette.LAVENDER))
-	t.set_icon("grabber_disabled", "HSlider", _circle_icon(30, Palette.TEXT_MUTED, Palette.VEIL_LINE))
+	t.set_icon("grabber_disabled", "HSlider", _circle_icon(30, Palette.MUTED, Palette.VEIL_LINE))
 	t.set_constant("center_grabber", "HSlider", 1)
 
 	# Barre di scorrimento sottili ma con area di presa larga.
@@ -221,8 +223,8 @@ static func _build_sliders_and_scroll(t: Theme) -> void:
 	sb_bg.bg_color = Color(0, 0, 0, 0)
 	sb_bg.content_margin_left = 4
 	sb_bg.content_margin_right = 4
-	var grab := box(Color(Palette.TEXT_MUTED, 0.35), Color(0, 0, 0, 0), 0, 6, 4, 4)
-	var grab_hi := box(Color(Palette.TEXT_MUTED, 0.6), Color(0, 0, 0, 0), 0, 6, 4, 4)
+	var grab := box(Color(Palette.MUTED, 0.35), Color(0, 0, 0, 0), 0, 6, 4, 4)
+	var grab_hi := box(Color(Palette.MUTED, 0.6), Color(0, 0, 0, 0), 0, 6, 4, 4)
 	for type in ["VScrollBar", "HScrollBar"]:
 		t.set_stylebox("scroll", type, sb_bg)
 		t.set_stylebox("grabber", type, grab)
@@ -254,54 +256,35 @@ static func _build_popups(t: Theme) -> void:
 
 # ------------------------------------------------------------------ icone procedurali
 
+## Icona vettoriale: il motore la ridisegna alla densità dello schermo, quindi resta nitida anche
+## in 4K. `scale` ne decide solo l'ingombro.
+static func svg(shapes: String, box_size: Vector2i, scale: float = 1.0, view := Vector2i.ZERO) -> Texture2D:
+	var seen: Vector2i = view if view != Vector2i.ZERO else box_size
+	return DPITexture.create_from_string('<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d">%s</svg>' % [
+			box_size.x, box_size.y, seen.x, seen.y, shapes], scale)
+
+
+static func _paint(c: Color) -> String:
+	return 'fill="#%s" fill-opacity="%.3f"' % [c.to_html(false), c.a]
+
+
 ## Cerchio pieno con anello (manopola degli slider).
 static func _circle_icon(diameter: int, fill: Color, ring: Color) -> Texture2D:
-	var img := Image.create(diameter, diameter, false, Image.FORMAT_RGBA8)
-	var r: float = diameter * 0.5
-	for y in diameter:
-		for x in diameter:
-			var d: float = Vector2(x + 0.5 - r, y + 0.5 - r).length()
-			# Bordo morbido di 1 px (antialiasing fatto a mano).
-			var a: float = clampf(r - d, 0.0, 1.0)
-			var c: Color = ring if d > r - 4.0 else fill
-			img.set_pixel(x, y, Color(c, a))
-	return ImageTexture.create_from_image(img)
+	var c: float = diameter * 0.5
+	return svg('<circle cx="%.1f" cy="%.1f" r="%.1f" %s/><circle cx="%.1f" cy="%.1f" r="%.1f" %s/>' % [
+			c, c, c, _paint(ring), c, c, c - 4.0, _paint(fill)], Vector2i(diameter, diameter))
 
 
 ## Triangolo verso il basso (freccia dei menu a tendina).
 static func _triangle_icon(s: int, c: Color) -> Texture2D:
-	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
-	for y in s:
-		for x in s:
-			var row: float = float(y) / s
-			var half: float = (1.0 - row) * s * 0.5
-			var inside: bool = absf(x + 0.5 - s * 0.5) <= half and row > 0.2 and row < 0.85
-			img.set_pixel(x, y, c if inside else Color(0, 0, 0, 0))
-	return ImageTexture.create_from_image(img)
+	return svg('<path d="M%.2f %.2fH%.2fL%.2f %.2fz" %s/>' % [s * 0.1, s * 0.25, s * 0.9, s * 0.5, s * 0.85, _paint(c)], Vector2i(s, s))
 
 
-## Interruttore on/off (CheckButton) disegnato a pixel.
+## Interruttore on/off (CheckButton).
 static func _switch_icon(on: bool) -> Texture2D:
-	var w: int = 52
-	var h: int = 30
-	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
 	var track: Color = Color(Palette.LAVENDER, 0.85) if on else Palette.VEIL_LINE
-	var knob_x: float = w - h * 0.5 if on else h * 0.5
-	for y in h:
-		for x in w:
-			var p := Vector2(x + 0.5, y + 0.5)
-			# Pista: rettangolo con estremi semicircolari.
-			var cx: float = clampf(p.x, h * 0.5, w - h * 0.5)
-			var dt: float = p.distance_to(Vector2(cx, h * 0.5))
-			var a: float = clampf(h * 0.5 - dt, 0.0, 1.0)
-			var c := Color(track, a)
-			var dk: float = p.distance_to(Vector2(knob_x, h * 0.5))
-			# Manopola: si mescola sopra la pista in base a quanto il pixel è coperto.
-			var cover: float = clampf(h * 0.5 - 3.0 - dk, 0.0, 1.0)
-			if cover > 0.0:
-				c = c.lerp(Palette.TEXT_PRIMARY, cover)
-			img.set_pixel(x, y, c)
-	return ImageTexture.create_from_image(img)
+	return svg('<rect width="52" height="30" rx="15" %s/><circle cx="%d" cy="15" r="12" %s/>' % [
+			_paint(track), 37 if on else 15, _paint(Palette.TEXT_PRIMARY)], Vector2i(52, 30))
 
 static func _build_resonance(t: Theme) -> void:
 	var serif: Font = preload("res://assets/fonts/SourceSerif4.ttf")
@@ -325,6 +308,6 @@ static func _build_resonance(t: Theme) -> void:
 			if state == "focus" or primary:
 				bg = Color.TRANSPARENT
 			var border := 3 if state == "focus" else (0 if primary else 1)
-			t.set_stylebox(state, kind, box(bg, Palette.LAVENDER if state != "normal" else Color("73728e"), border, 9, 0, 0))
+			t.set_stylebox(state, kind, box(bg, Palette.LAVENDER if state != "normal" else Palette.tint("73728e"), border, 9, 0, 0))
 			var key: String = "font_color" if state == "normal" else "font_" + state + "_color"
 			t.set_color(key, kind, Palette.OCEAN if primary else Palette.MOONLIGHT)

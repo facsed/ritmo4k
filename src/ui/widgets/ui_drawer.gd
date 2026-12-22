@@ -59,6 +59,18 @@ func _init(title: String = "", width: float = 440.0) -> void:
 	scroll.add_child(content)
 
 
+## Cambia la larghezza anche a pannello aperto (rotazione dello schermo).
+func set_panel_width(width: float) -> void:
+	panel_width = width
+	# Uno scorrimento in corso punterebbe alla posizione di prima: lo si conclude subito.
+	if _tween != null and _tween.is_valid():
+		_tween.kill()
+		_veil.modulate.a = 1.0 if is_open else 0.0
+		visible = is_open
+	_panel.offset_left = -width
+	_panel.offset_right = 0.0
+
+
 ## Riga dell'intestazione (accanto al titolo) dove aggiungere badge o pulsanti.
 func header() -> HBoxContainer:
 	return _header

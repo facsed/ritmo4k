@@ -233,13 +233,11 @@ func _emit(events: Array[Vector2i], t: float) -> void:
 
 # ------------------------------------------------------------------ zone (API congelata)
 
-## Zone di tocco 4K (Rect2 in coordinate del viewport), una per colonna, secondo le
-## impostazioni (layout, hitbox, larghezza colonne, margine, spostamento) e l'area sicura.
-## Usata anche dall'editor del layout touch nelle Impostazioni (Agent C) per l'anteprima.
+## Zone di tocco 4K (Rect2 in coordinate del viewport): lo schermo intero tagliato in quattro,
+## con i confini e l'altezza scelti nelle Impostazioni. Usata anche dall'editor per l'anteprima.
 static func compute_mania_zones(viewport_size: Vector2) -> Array[Rect2]:
-	return TouchLayout.mania_zones(viewport_safe_rect(viewport_size), Settings.mania_layout,
-			Settings.mania_hitbox_height, Settings.mania_column_width, Settings.mania_bottom_margin,
-			Settings.mania_stage_offset_x)
+	return TouchLayout.mania_zones(Rect2(Vector2.ZERO, viewport_size), Settings.touch_splits(),
+			Settings.touch_zone_top)
 
 
 ## Area sicura (DisplayServer.get_display_safe_area()) convertita in coordinate del viewport.

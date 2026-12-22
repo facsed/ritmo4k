@@ -6,47 +6,56 @@ const SCHERMO := Rect2(0, 0, 1280, 720)
 
 # ------------------------------------------------------------------ zone 4K
 
-func test_mania_landscape_centrato() -> void:
-	var z: Array[Rect2] = TouchLayout.mania_zones(SCHERMO, "landscape", 1.0, 1.0, 0.0, 0.0)
+const UGUALI: Array[float] = [0.25, 0.5, 0.75]
+
+
+func test_quattro_zone_coprono_lo_schermo() -> void:
+	var z: Array[Rect2] = TouchLayout.mania_zones(SCHERMO, UGUALI)
 	assert_eq(z.size(), 4)
-	var w: float = 720.0 * TouchLayout.MANIA_LANDSCAPE_COLUMN
-	assert_almost(z[0].size.x, w, 0.01, "larghezza colonna")
-	assert_almost(z[0].position.x, 640.0 - 2.0 * w, 0.01, "stage centrato")
-	assert_almost(z[3].end.x, 640.0 + 2.0 * w, 0.01)
-	assert_almost(z[0].position.y, 0.0, 0.01, "hitbox 100%: tutta l'altezza")
-	assert_almost(z[0].end.y, 720.0, 0.01)
-
-
-func test_mania_hitbox_estesa_dal_basso() -> void:
-	var z: Array[Rect2] = TouchLayout.mania_zones(SCHERMO, "landscape", 0.8, 1.0, 0.1, 0.0)
-	# corsia: da 0 a 720 − 72 = 648; hitbox 80% → parte da 648 − 518,4 = 129,6
-	assert_almost(z[1].position.y, 129.6, 0.01)
-	assert_almost(z[1].end.y, 720.0, 0.01, "anche il margine inferiore conta")
-
-
-func test_mania_portrait_tutta_larghezza() -> void:
-	var verticale := Rect2(0, 0, 720, 1280)
-	var z: Array[Rect2] = TouchLayout.mania_zones(verticale, "portrait", 0.8, 1.0, 0.0, 0.0)
+	for i in 4:
+		assert_almost(z[i].size.x, 320.0, 0.01, "un quarto dello schermo")
+		assert_almost(z[i].size.y, 720.0, 0.01, "tutta l'altezza")
 	assert_almost(z[0].position.x, 0.0, 0.01)
-	assert_almost(z[3].end.x, 720.0, 0.01)
-	assert_almost(z[2].size.x, 180.0, 0.01)
+	assert_almost(z[3].end.x, 1280.0, 0.01)
 
 
-func test_mania_larghezza_e_spostamento_restano_nell_area_sicura() -> void:
-	var z: Array[Rect2] = TouchLayout.mania_zones(SCHERMO, "landscape", 1.0, 5.0, 0.0, 0.5)
-	assert_almost(z[3].end.x, 1280.0, 0.01, "spostato tutto a destra ma dentro lo schermo")
-	assert_almost(z[0].size.x, 320.0, 0.01, "colonne limitate a 1/4 della larghezza")
-	var sicura := Rect2(60, 0, 1160, 690)
-	var z2: Array[Rect2] = TouchLayout.mania_zones(sicura, "landscape", 1.0, 1.0, 0.0, -0.5)
-	assert_almost(z2[0].position.x, 60.0, 0.01, "non entra nel notch a sinistra")
-	assert_almost(z2[0].end.y, 690.0, 0.01, "non entra nella barra dei gesti")
+func test_nessun_punto_perso() -> void:
+	var z: Array[Rect2] = TouchLayout.mania_zones(SCHERMO, [0.21, 0.487, 0.733] as Array[float])
+	var previous: int = 0
+	for x in range(0, 1281):
+		var lane: int = TouchLayout.mania_lane_at(z, Vector2(x, 0 if x % 2 == 0 else 720))
+		assert_true(lane == previous or lane == previous + 1, "zone in ordine e senza fessure a x=%d" % x)
+		previous = lane
+	assert_eq(previous, 3, "anche il bordo destro è dell'ultima zona")
+	for i in 3:
+		assert_eq(TouchLayout.mania_lane_at(z, Vector2(z[i].end.x, 300)), i + 1, "il confine è della zona a destra")
 
 
-func test_mania_lane_at() -> void:
-	var z: Array[Rect2] = TouchLayout.mania_zones(SCHERMO, "landscape", 0.5, 1.0, 0.0, 0.0)
-	assert_eq(TouchLayout.mania_lane_at(z, z[2].get_center()), 2)
-	assert_eq(TouchLayout.mania_lane_at(z, Vector2(z[2].get_center().x, 100)), -1, "sopra la hitbox")
-	assert_eq(TouchLayout.mania_lane_at(z, Vector2(5, 700)), -1, "fuori dallo stage")
+func test_parte_alta_libera() -> void:
+	var z: Array[Rect2] = TouchLayout.mania_zones(SCHERMO, UGUALI, 0.25)
+	assert_almost(z[1].position.y, 180.0, 0.01)
+	assert_eq(TouchLayout.mania_lane_at(z, Vector2(400, 179)), -1, "sopra la linea")
+	assert_eq(TouchLayout.mania_lane_at(z, Vector2(400, 181)), 1)
+
+
+func test_confini_sempre_validi() -> void:
+	for raw: Array in [[0.9, 0.1, 0.5], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [NAN, INF, 0.8], []]:
+		var splits: Array[float] = []
+		splits.assign(raw)
+		for r in TouchLayout.mania_zones(SCHERMO, splits):
+			assert_true(r.size.x >= TouchLayout.MIN_ZONE * 1280.0 - 0.01, "zona troppo stretta con %s" % [raw])
+
+
+func test_spostamento_dei_confini() -> void:
+	var libero: Array[float] = TouchLayout.move_split(UGUALI, 0, 0.9, false)
+	assert_almost(libero[0], 0.4, 0.0001, "si ferma prima del vicino")
+	assert_almost(libero[1], 0.5, 0.0001, "il vicino non si muove")
+	var specchio: Array[float] = TouchLayout.move_split(UGUALI, 2, 0.7, true)
+	assert_almost(specchio[0], 0.3, 0.0001)
+	assert_almost(specchio[2], 0.7, 0.0001)
+	var storto: Array[float] = TouchLayout.mirror_splits([0.2, 0.6, 0.9] as Array[float])
+	assert_almost(storto[0], 0.15, 0.0001, "media delle zone esterne")
+	assert_almost(storto[1], 0.5, 0.0001)
 
 
 func test_area_sicura_in_viewport() -> void:

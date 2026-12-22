@@ -157,6 +157,10 @@ var _variants: Array[BeatmapInfo] = []
 var _expanded := false
 
 
+func portrait_width() -> int:
+	return 1040
+
+
 func _add_backdrop() -> void:
 	var sky := HubBackdrop.new()
 	sky.home = false
@@ -168,7 +172,7 @@ func _build_browser() -> void:
 	var top := Ui.hbox(10)
 	body.add_child(top)
 	top.draw.connect(func() -> void:
-		top.draw_rect(Rect2(-160,-100,top.size.x+320,top.size.y+106),Color("101326f0")))
+		top.draw_rect(Rect2(-160,-100,top.size.x+320,top.size.y+106),Palette.tint("101326f0")))
 	var back := Style.button("‹  Libreria", handle_back, 160, 30)
 	back.add_theme_font_override("font", Style.SERIF)
 	back.add_theme_color_override("font_color", Palette.IVORY)
@@ -181,7 +185,7 @@ func _build_browser() -> void:
 	_search.clear_button_enabled = true
 	_search.custom_minimum_size = Vector2(188, 56)
 	_search.expand_to_text_length = false
-	_search.add_theme_stylebox_override("normal", UiTheme.box(Color("191d32"),Color("53536a"),1,7,10,4))
+	_search.add_theme_stylebox_override("normal", UiTheme.box(Palette.tint("191d32"),Palette.tint("53536a"),1,7,10,4))
 	_search.text_changed.connect(_on_search_changed)
 	top.add_child(_search)
 	_sort = Style.option(SongListLogic.SORT_LABELS, 128)
@@ -285,9 +289,10 @@ func _build_browser() -> void:
 	popup.about_to_popup.connect(_prepare_icons)
 	popup.popup_hide.connect(_clear_icons)
 	popup.id_focused.connect(_focus_icon)
+	popup.add_theme_constant_override("icon_max_width", 44)
 	_difficulty.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_difficulty.add_theme_font_size_override("font_size", 39)
-	_difficulty.add_theme_stylebox_override("normal", UiTheme.box(Color("14192d99"), Color("baa9db66"), 1, 7, 10, 0))
+	_difficulty.add_theme_stylebox_override("normal", UiTheme.box(Palette.tint("14192d99"), Palette.tint("baa9db66"), 1, 7, 10, 0))
 	_difficulty.add_theme_color_override("font_color", Palette.LAVENDER)
 	_difficulty.item_selected.connect(func(i: int) -> void:
 		if i == _variants.size() and _current != null and SongListLogic.is_etterna(_current):
@@ -440,7 +445,7 @@ func _page(page: int) -> void:
 	_normal.visible = not _expanded
 	_preview_col.visible = _expanded
 	Style.set_footer_mode(_bar, _rate_group, _expanded)
-	_difficulty.add_theme_color_override("font_color", Color("f2dfc0") if _expanded else Palette.LAVENDER)
+	_difficulty.add_theme_color_override("font_color", Palette.IVORY if _expanded else Palette.LAVENDER)
 	_pack_row.visible = not _expanded and page != 1
 	_pack_line.visible = _pack_row.visible
 	for node in [_preview_head, _mapper, _stats, _preview_actions]:
@@ -634,7 +639,7 @@ func _poll_icons() -> void:
 	while _icons.active == null and not _icon_paths.is_empty():
 		var path: String = _icon_paths.back()
 		if not _icon_cache.has(path):
-			_icons.submit(CoverJob.new(path, 44))
+			_icons.submit(CoverJob.new(path, 128))
 			return
 		_icon_paths.pop_back()
 		var texture := _icon_cache.get_value(path) as Texture2D
@@ -656,6 +661,7 @@ func _sync_browser() -> void:
 	var i: int = _view.slot_of[_view.index[_current.osu_path]] if _current != null else 0
 	_art.covers = _view.artwork
 	_art.charts = _view.slots
+	_art.resolve = func(slot: int) -> BeatmapInfo: return _view.preferred(slot, _list.remembered)
 	_art.select(i, _current)
 	_chart_counter.text = _counter_text(i if n else -1)
 	_update_song_header()
@@ -1270,7 +1276,7 @@ func _rebuild_mod_rows() -> void:
 		line.add_child(texts)
 		var mult: float = ModSystem.mod_multiplier(id, Settings.scoring_mode as PlaySettings.ScoringMode)
 		var ml := Ui.mono("×" + UiFormat.decimal(mult, 2), 15,
-				Palette.ACCENT_GOLD if mult > 1.0 else (Palette.TEXT_MUTED if mult == 1.0 else Palette.ACCENT_RED))
+				Palette.ACCENT_GOLD if mult > 1.0 else (Palette.MUTED if mult == 1.0 else Palette.ACCENT_RED))
 		ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(ml)
 		row.toggled.connect(func(on: bool) -> void: _on_mod_toggled(id, on))

@@ -98,7 +98,7 @@ Rate personalizzato: passo 0,05, combinato con le mod di velocità e limitato tr
 |---|---|---|
 | C-01 | Velocità 4K | Scala da 1 a 40, predefinita 20. Tempo sullo schermo `13720 × (HitPosition/480) / velocità` in ms reali, indipendente dal rate |
 | C-03 | Tasti | D F J K, rimappabili; Esc mette in pausa; la ripresa ha un conto alla rovescia di 2 s |
-| C-04 | Touch 4K | Orizzontale o verticale; zone di tocco indipendenti dalla skin, regolabili in altezza (0,3–1,0), larghezza (0,5–1,6), margine e spostamento |
+| C-04 | Touch 4K | Lo schermo intero è diviso in quattro zone, una per colonna, indipendenti dalla skin (predefinito 25% ciascuna). Si modificano i tre confini, liberi o a specchio (minimo 10% per zona), la parte alta libera (0–60%) e la visibilità in partita. Campo orizzontale o verticale |
 | C-06 | Salta intro | Disponibile se la prima nota dista almeno 4000·rate ms; porta a `prima − 2200·rate` |
 | C-07 | Upscroll | Solo se la skin lo prevede (UpsideDown), senza impostazione dell'utente |
 

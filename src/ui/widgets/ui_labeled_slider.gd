@@ -5,6 +5,8 @@ extends VBoxContainer
 signal value_changed(value: float)
 
 const Style := preload("res://src/ui/widgets/library_controls.gd")
+const HOLD_SEC := 0.4
+const REPEAT_SEC := 0.05
 var slider: HSlider
 var value_label: Label
 var formatter: Callable
@@ -57,7 +59,25 @@ func _init(title: String, min_v: float, max_v: float, step_v: float, value: floa
 
 
 func _stepper(caption: String, direction: int, title: String) -> Button:
-	var b := Ui.button(caption, func() -> void: slider.value += direction * slider.step, "", 56)
+	var b: Button = Ui.button(caption, Callable(), "", 56)
+	# Un tocco = un passo; tenendo premuto il valore corre, così anche 0–100 si percorre in fretta.
+	var repeated: Array[bool] = [false]
+	var repeat := Timer.new()
+	add_child(repeat)
+	b.button_down.connect(func() -> void:
+		repeated[0] = false
+		repeat.start(HOLD_SEC))
+	b.button_up.connect(repeat.stop)
+	b.pressed.connect(func() -> void:
+		if not repeated[0]:
+			slider.value += direction * slider.step)
+	repeat.timeout.connect(func() -> void:
+		if b.disabled or not b.is_pressed():
+			repeat.stop()
+			return
+		repeated[0] = true
+		slider.value += direction * slider.step
+		repeat.start(REPEAT_SEC))
 	b.custom_minimum_size.x = 56
 	b.add_theme_font_size_override("font_size", 28)
 	b.accessibility_name = ("Aumenta " if direction > 0 else "Riduci ") + title

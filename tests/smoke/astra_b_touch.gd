@@ -32,10 +32,10 @@ func _ready() -> void:
 		view.set_time(2300)
 		var original: PackedByteArray
 		for i in 4:
-			Settings.mania_column_width = [1.0, 0.5, 1.6, 0.85][i]
-			Settings.mania_bottom_margin = [0.0, 0.4, 0.2, 0.1][i]
-			Settings.mania_stage_offset_x = [0.0, 0.0, 0.0, -0.5][i]
-			Settings.mania_hitbox_height = [0.8, 0.3, 1.0, 0.6][i]
+			var splits: Array[float] = []
+			splits.assign([[0.25, 0.5, 0.75], [0.1, 0.2, 0.3], [0.4, 0.5, 0.6], [0.2, 0.6, 0.9]][i])
+			Settings.put_touch_splits(splits)
+			Settings.touch_zone_top = [0.0, 0.6, 0.2, 0.1][i]
 			Settings.debug_mouse_touch = i > 0
 			view._fit_playfield()
 			view.playfield.queue_redraw()
@@ -54,7 +54,10 @@ func _ready() -> void:
 	var editor := TouchLayoutEditor.new()
 	add_child(editor)
 	editor.size = Vector2(420, 230)
-	editor.changed.connect(func(key: String, value: float) -> void: Settings.set(key, value))
+	Settings.touch_mirrored = false
+	editor.changed.connect(func(splits: Array[float], top: float) -> void:
+		Settings.put_touch_splits(splits)
+		Settings.touch_zone_top = top)
 	editor.queue_redraw()
 	await RenderingServer.frame_post_draw
 	for index in editor._handles.size():
@@ -65,18 +68,18 @@ func _ready() -> void:
 		press.pressed = true
 		press.position = h.pos
 		editor._gui_input(press)
-		check(editor._drag_key == h.key, "Presa " + String(h.key))
+		check(editor._drag == h.key, "Presa %d" % h.key)
 		var drag := InputEventScreenDrag.new()
 		drag.index = 5
 		drag.position = Vector2(8000, -9000)
 		editor._gui_input(drag)
-		check(editor._drag_value == editor._drag_start_value, "Secondo dito")
+		check(Settings.touch_splits() == editor._start_splits, "Secondo dito")
 		drag.index = 4
 		editor._gui_input(drag)
 		press.pressed = false
 		press.position = drag.position
 		editor._gui_input(press)
-		check(editor._drag_key == "", "Rilascio")
+		check(editor._drag == TouchLayoutEditor.NONE, "Rilascio")
 		await RenderingServer.frame_post_draw
 		for item: Dictionary in editor._handles:
 			check(Rect2(Vector2.ZERO, editor.size).grow(-13).has_point(item.pos), "Maniglia fuori limite")

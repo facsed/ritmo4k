@@ -1,67 +1,234 @@
-## Fondale Void Requiem. La decorazione resta indipendente dall'input.
+## Fondale dei menu. In home mostra l'illustrazione del tema composta per il formato dello schermo
+## (HomeComposition); nelle altre schermate un cielo sfumato nelle tinte dello stesso tema.
+## La decorazione resta indipendente dall'input.
 class_name HubBackdrop
 extends Control
 
-const HOME := preload("res://assets/resonance/void_home.png")
 const SKY := preload("res://assets/resonance/void_sky.png")
+const LAYERED := preload("res://src/ui/widgets/hub_layers.gdshader")
+## Nome nello shader → file nella cartella dei livelli.
+const LAYERS: Dictionary = {"details": "dettagli", "hair": "capelli", "body": "corpo", "hands": "mani", "lids": "palpebre"}
+const BLINK_SEC := 0.22
+const GALAXY := preload("res://src/ui/widgets/void_galaxy.gdshader")
+
 var home: bool = true
-static var motion: bool = true
 
 var stars := Stardust.new()
+var _art: Texture2D
+var _scene := ShaderMaterial.new()
+## Stato del movimento, letto anche dai comandi della home.
+var clock: float = 0.0
+var look := Vector2.ZERO
+var beat: float = 0.0
+var _bass_mean: float = 0.0
+var _rest := Vector2.ZERO
+## Battito di ciglia: quando inizia il prossimo (secondi di clock).
+var _blink_at: float = 2.5
+var _chance := RandomNumberGenerator.new()
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var blend := ShaderMaterial.new()
-	blend.shader = preload("res://src/ui/widgets/void_stage.gdshader") if home else preload("res://src/ui/widgets/void_galaxy.gdshader")
-	material = blend
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_scene.shader = LAYERED if home else GALAXY
+	material = _scene
 	add_child(stars)
 	if not home:
 		stars.self_modulate.a = 0.20
 	stars.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	stars.set_process(motion)
+	stars.rich = home
+	set_motion(Settings.hub_motion)
+	_apply_theme(HubTheme.current())
+
+
+func _apply_theme(t: HubTheme) -> void:
+	stars.tint = t.glow
+	stars.queue_redraw()
+	if home:
+		_art = load(HubTheme.LAYERS + "fondo.webp") as Texture2D
+		for key: String in LAYERS:
+			_scene.set_shader_parameter(key, load(HubTheme.LAYERS + str(LAYERS[key]) + ".webp"))
+		_scene.set_shader_parameter("night", _rgb(t.night))
+		_scene.set_shader_parameter("glow", _rgb(t.glow))
+	else:
+		_art = SKY
+		_scene.set_shader_parameter("mid_tint", _rgb(t.sky_mid))
+		_scene.set_shader_parameter("core_tint", _rgb(t.sky_core))
+		_scene.set_shader_parameter("ink", _rgb(t.night) * 0.3)
+	queue_redraw()
+
+
+## Accende o spegne ogni movimento; da spento la tavola torna ferma nella sua inquadratura.
+func set_motion(on: bool) -> void:
+	stars.set_process(on)
+	set_process(on and home)
+	if not on:
+		look = Vector2.ZERO
+		beat = 0.0
+	if home:
+		_scene.set_shader_parameter("motion", 1.0 if on else 0.0)
+		_push()
+
+
+func _process(delta: float) -> void:
+	clock += delta
+	look = look.lerp(_aim(delta), 1.0 - exp(-delta * 4.0))
+	beat = maxf(beat * exp(-delta * 6.5), _bass_hit(delta))
+	stars.look = look
+	stars.beat = beat
+	_push()
+
+
+func _push() -> void:
+	_scene.set_shader_parameter("clock", clock)
+	_scene.set_shader_parameter("look", look)
+	_scene.set_shader_parameter("beat", beat)
+	_scene.set_shader_parameter("blink", _blink())
+
+
+## Quanto sono chiusi gli occhi. Intervallo irregolare, a volte due battiti di fila.
+func _blink() -> float:
+	if not is_processing():
+		return 0.0
+	var t: float = (clock - _blink_at) / BLINK_SEC
+	if t < 0.0:
+		return 0.0
+	if t >= 1.0:
+		_blink_at = clock + (0.12 if _chance.randf() < 0.18 else _chance.randf_range(2.2, 6.0))
+		return 0.0
+	# Si chiudono in fretta e si riaprono più piano.
+	return smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.5, 1.0, t))
+
+
+## Da dove si guarda: il mouse sul PC, l'inclinazione rispetto alla presa abituale sul telefono.
+func _aim(delta: float) -> Vector2:
+	if OS.has_feature("mobile"):
+		var g: Vector3 = Input.get_gravity()
+		var tilt := Vector2(g.x, -g.y)
+		_rest = tilt if _rest == Vector2.ZERO else _rest.lerp(tilt, 1.0 - exp(-delta * 0.5))
+		return ((tilt - _rest) / 3.0).limit_length(1.0)
+	if size.x <= 0.0 or size.y <= 0.0:
+		return Vector2.ZERO
+	return ((get_local_mouse_position() / size - Vector2(0.5, 0.5)) * 2.0).clamp(-Vector2.ONE, Vector2.ONE)
+
+
+## Colpo dei bassi rispetto alla loro media: funziona anche a volume basso. L'analizzatore lo
+## accende il lettore (MusicPlayerCard); senza musica resta zero.
+func _bass_hit(delta: float) -> float:
+	var fft: AudioEffectSpectrumAnalyzerInstance = MusicService.menu_spectrum() if MusicService.is_playing() else null
+	if fft == null:
+		return 0.0
+	var stereo: Vector2 = fft.get_magnitude_for_frequency_range(35.0, 150.0)
+	var level: float = maxf(stereo.x, stereo.y)
+	var hit: float = clampf((level / maxf(_bass_mean, 0.00002) - 1.25) * 0.9, 0.0, 1.0) if _bass_mean > 0.0 else 0.0
+	_bass_mean = lerpf(_bass_mean, level, 1.0 - exp(-delta * 1.6))
+	return hit
+
+
+## Applica la composizione calcolata dalla schermata (la stessa dei comandi).
+func compose(c: HomeComposition) -> void:
+	if size.x <= 0.0 or size.y <= 0.0:
+		return
+	_scene.set_shader_parameter("origin", c.art.position / size)
+	_scene.set_shader_parameter("extent", c.art.size / size)
+	_scene.set_shader_parameter("fade", c.fade / size.y)
+	_scene.set_shader_parameter("shade_x", c.shade_x / size.x)
+	queue_redraw()
+
+
+static func _rgb(c: Color) -> Vector3:
+	return Vector3(c.r, c.g, c.b)
+
 
 func _draw() -> void:
-	if size.x <= 0 or size.y <= 0:
+	if size.x <= 0 or size.y <= 0 or _art == null:
 		return
 	if home:
-		var shader_material := material as ShaderMaterial
-		shader_material.set_shader_parameter("aspect", size.aspect())
-		draw_texture_rect(HOME, Rect2(Vector2.ZERO, size), false)
+		draw_texture_rect(_art, Rect2(Vector2.ZERO, size), false)
 		return
-	var art: Texture2D = SKY
-	var source := art.get_size()
+	var source := _art.get_size()
 	var crop := size / maxf(size.x / source.x, size.y / source.y)
 	var origin := (source - crop) * Vector2(0.65, 0.12)
-	draw_texture_rect_region(art, Rect2(Vector2.ZERO, size), Rect2(origin, crop))
+	draw_texture_rect_region(_art, Rect2(Vector2.ZERO, size), Rect2(origin, crop))
 
+
+## Particelle: braci su più piani e frammenti che galleggiano.
 class Stardust extends Control:
+	const PLAIN := 36
 	var time: float = 0.0
 	var elapsed: float = 0.0
+	var tint: Color = Palette.LAVENDER
+	## Versione piena per la home; nelle altre schermate poche luci lente a 24 Hz.
+	var rich: bool = false
+	var look := Vector2.ZERO
+	var beat: float = 0.0
+	var _shard := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	var _half := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 
 	func _process(delta: float) -> void:
 		elapsed += delta
-		if elapsed >= 1.0 / 24.0:
+		if rich or elapsed >= 1.0 / 24.0:
 			time += elapsed
 			elapsed = 0.0
 			queue_redraw()
 
 	func _draw() -> void:
-		for i in 36:
-			var phase := i * 2.4
-			var light := pow(0.5 + 0.5 * sin(time * 1.6 + phase), 4.0)
-			var p := size * Vector2(fposmod(i * 0.618, 1.0), fposmod(i * 0.391, 1.0))
-			p.y += 6.0 * sin(time * 0.42 + phase)
-			var ink := Color(Palette.IVORY, light * 0.86)
-			draw_circle(p, 1.6, ink)
-			if i % 3 == 0:
-				for axis in [Vector2.RIGHT, Vector2.UP]:
-					var ray: Vector2 = axis * light * 6.0
-					draw_line(p - ray, p + ray, ink, 1.0, true)
-		var t := fposmod(time, 8.0)
-		if t < 1.0:
-			var head := Vector2(size.x * 0.72, 0) + Vector2(-310, 182) * t
-			for i in 12:
-				var a := head + Vector2(6,-3.52) * i
-				draw_line(a, a + Vector2(6,-3.52), Color(Palette.LAVENDER, sin(t * PI) * (12-i)/16.0), 1.4, true)
+		if size.x <= 1.0 or size.y <= 1.0:
+			return
+		_draw_embers()
+		if rich:
+			_draw_shards()
+
+	func _count(full: int) -> int:
+		if not rich:
+			return PLAIN
+		return full / 2 if OS.has_feature("mobile") else full
+
+	## I piani vicini seguono di più lo sguardo.
+	func _shift(depth: float) -> Vector2:
+		return -look * size.y * (0.006 + 0.040 * depth)
+
+	## Braci: salgono ondeggiando, si accendono a metà strada e si spengono in alto.
+	func _draw_embers() -> void:
+		var unit: float = size.y / 720.0 if rich else 1.0
+		for i in _count(96):
+			var depth: float = fposmod(i * 0.731, 1.0) if rich else 0.3
+			var speed: float = (0.018 + 0.022 * fposmod(i * 0.37, 1.0)) * (1.0 + depth * 1.6 if rich else 1.0)
+			var life: float = fposmod(i * 0.391 + time * speed, 1.0)
+			var sway: float = (14.0 + 26.0 * depth) * sin(time * (0.7 + depth * 0.6) + i * 2.1) * unit
+			var p := Vector2(fposmod(i * 0.618, 1.0) * size.x + sway, size.y * (1.0 - life)) + (_shift(depth) if rich else Vector2.ZERO)
+			var light: float = sin(life * PI) * (0.65 + 0.35 * sin(time * 3.0 + i)) + beat * 0.3 * sin(life * PI)
+			var r: float = (1.0 + 1.2 * fposmod(i * 0.73, 1.0) + 1.1 * depth) * unit
+			draw_circle(p, r * 3.0, Color(tint, light * 0.16), true, -1.0, true)
+			draw_circle(p, r, Color(tint.lerp(Color.WHITE, 0.35), minf(1.0, light * 0.9)), true, -1.0, true)
+
+	## Frammenti che ruotano e salgono piano ai lati, lontano dal volto.
+	func _draw_shards() -> void:
+		var unit: float = size.y / 720.0
+		for i in 12:
+			var depth: float = fposmod(i * 0.417 + 0.2, 1.0)
+			var life: float = fposmod(i * 0.283 + time * (0.010 + 0.014 * depth), 1.0)
+			var lane: float = fposmod(i * 0.618, 1.0)
+			lane = lane * 0.72 if i % 2 == 0 else 0.78 + lane * 0.24
+			if i % 2 == 0:
+				lane *= 0.55
+			var c := Vector2(lane * size.x, size.y * (1.1 - 1.2 * life)) + _shift(0.4 + depth)
+			c.x += 18.0 * unit * sin(time * 0.5 + i)
+			var turn: float = time * (0.35 + 0.3 * depth) * (1.0 if i % 3 else -1.0) + i
+			var tall: float = (6.0 + 9.0 * depth) * unit
+			# La larghezza che oscilla dà l'idea di una scheggia che gira su sé stessa.
+			var wide: float = tall * (0.16 + 0.30 * absf(cos(time * 0.9 + i * 1.7)))
+			var up := Vector2.UP.rotated(turn)
+			var side := Vector2.RIGHT.rotated(turn)
+			_shard[0] = c + up * tall
+			_shard[1] = c + side * wide
+			_shard[2] = c - up * tall
+			_shard[3] = c - side * wide
+			_half[0] = _shard[0]
+			_half[1] = _shard[1]
+			_half[2] = _shard[2]
+			var a: float = sin(life * PI) * (0.55 + 0.25 * beat)
+			draw_colored_polygon(_shard, Color(tint.darkened(0.35), a))
+			draw_colored_polygon(_half, Color(tint.lerp(Color.WHITE, 0.45), a * 0.8))

@@ -2,29 +2,29 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bo8vi55sgkf7v"
-path="res://.godot/imported/reference_home.png-b3880456f5e729432f7c4d26073f918c.ctex"
+uid="uid://xkfvs7foyfhy"
+path="res://.godot/imported/fondo.webp-edff51827c520d3bae680f97a7b90065.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/resonance/reference_home.png"
-dest_files=["res://.godot/imported/reference_home.png-b3880456f5e729432f7c4d26073f918c.ctex"]
+source_file="res://assets/home/cremisi/fondo.webp"
+dest_files=["res://.godot/imported/fondo.webp-edff51827c520d3bae680f97a7b90065.ctex"]
 
 [params]
 
-compress/mode=0
+compress/mode=1
 compress/high_quality=false
 compress/high_quality_mode=0
-compress/lossy_quality=0.7
+compress/lossy_quality=0.95
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 mipmaps/preserve_alpha_test_coverage=false
 mipmaps/alpha_test_threshold=0.5
@@ -40,4 +40,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=0
-detect_3d/compress_to=1
+detect_3d/compress_to=0

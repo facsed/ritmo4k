@@ -35,6 +35,10 @@ const Menu := preload("res://src/ui/theme/resonance_menu.gd")
 var _summary: Label
 
 
+func portrait_width() -> int:
+	return 800
+
+
 func _add_backdrop() -> void:
 	Menu.install(self)
 
@@ -50,7 +54,8 @@ func _build() -> void:
 	head.add_child(Menu.heading("Importa mappe e skin", 40))
 	body.add_child(Menu.divider())
 
-	var row := Ui.hbox(26)
+	var row := BoxContainer.new()
+	row.add_theme_constant_override("separation", 26)
 	Ui.expand(row, true, true)
 	body.add_child(row)
 
@@ -68,11 +73,18 @@ func _build() -> void:
 	_build_folder_section(lcol)
 
 	# Destra: esito delle importazioni.
-	row.add_child(Menu.vertical_line())
+	var split := Menu.vertical_line()
+	row.add_child(split)
+	# Finestra più alta che larga: istruzioni sopra, esito sotto.
+	var orient := func() -> void:
+		row.vertical = size.y > size.x
+		split.custom_minimum_size = Vector2(0, 1) if row.vertical else Vector2(1, 0)
+	resized.connect(orient)
+	orient.call()
 	var rcol := Ui.vbox(12)
 	row.add_child(Ui.expand(rcol,true,true,0.9))
 	var activity := PanelContainer.new()
-	activity.add_theme_stylebox_override("panel",UiTheme.box(Color("101329bf"),Color.TRANSPARENT,0,10,14,12))
+	activity.add_theme_stylebox_override("panel",UiTheme.box(Palette.tint("101329bf"),Color.TRANSPARENT,0,10,14,12))
 	rcol.add_child(activity)
 	var summary_column := Ui.vbox(10)
 	activity.add_child(summary_column)

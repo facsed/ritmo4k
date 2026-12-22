@@ -69,6 +69,8 @@ func _ready() -> void:
 	await _phase_catalog()
 	await _phase_wizard()
 	await _phase_practice()
+	await _phase_home()
+	await _phase_covers()
 	await _phase_flow()
 	if saved_cfg.is_empty():
 		DirAccess.remove_absolute(Settings.PATH)
@@ -137,6 +139,7 @@ func _phase_practice() -> void:
 	down.keycode = OS.find_keycode_from_string(Settings.keys_mania[0])
 	down.pressed = true
 	var router := screen.get("_router") as TouchInputRouter
+	_check_touch_quarters(screen, router)
 	router.handle_event(down)
 	if not router.is_lane_down(0):
 		_fail("pratica: la corsia di prova non risulta premuta")
@@ -153,6 +156,140 @@ func _phase_practice() -> void:
 	await get_tree().process_frame
 	_prepare_fake_result()
 	print("  OK      riavvio del tratto")
+
+
+## Tutto lo schermo è zona di gioco, angoli compresi; il pulsante pausa resta un pulsante.
+func _check_touch_quarters(screen: Control, router: TouchInputRouter) -> void:
+	var panel := screen.get("_practice_panel") as Control
+	panel.visible = false
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var points: Array[Vector2] = [Vector2(2, vs.y - 2), Vector2(vs.x * 0.3, 2), Vector2(vs.x * 0.7, vs.y * 0.5), vs - Vector2(2, 2)]
+	for i in points.size():
+		if not router.handle_event(_touch(i, points[i], true)) or not router.is_lane_down(i):
+			_fail("touch: il punto %s non preme la corsia %d" % [points[i], i])
+	for i in points.size():
+		router.handle_event(_touch(i, points[i], false))
+		if router.is_lane_down(i):
+			_fail("touch: corsia %d ancora premuta dopo il rilascio" % i)
+	var pause := screen.get("_pause_button") as Control
+	if router.handle_event(_touch(0, pause.get_global_rect().get_center(), true)):
+		_fail("touch: il pulsante pausa vale come colpo")
+	panel.visible = true
+
+
+func _touch(index: int, at: Vector2, pressed: bool) -> InputEventScreenTouch:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = at
+	event.pressed = pressed
+	return event
+
+
+
+## Home vera su molti formati: ogni comando è dentro lo schermo, abbastanza
+## grande per un dito e separato dagli altri.
+func _phase_home() -> void:
+	print("- home")
+	for win: Vector2 in [Vector2(1280, 720), Vector2(1024, 768), Vector2(2400, 1080), Vector2(3840, 1080), Vector2(1080, 1920), Vector2(1080, 2400), Vector2(800, 800), Vector2(900, 1000)]:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(logical_size(win).round())
+		vp.disable_3d = true
+		add_child(vp)
+		var hub: Control = (load("res://src/ui/screens/main_hub.tscn") as PackedScene).instantiate() as Control
+		vp.add_child(hub)
+		for i in 4:
+			await get_tree().process_frame
+		hub.get("_library_label").text = "Importa · un pacchetto dal nome davvero molto lungo.osz · 12/40"
+		hub.get("_library_label").fit()
+		var rects: Dictionary = {}
+		for key: String in ["_title", "_play", "_import", "_skin", "_library_label", "_motion_pill", "_access", "_settings", "_player_card"]:
+			rects[key] = (hub.get(key) as Control).get_global_rect()
+		for key: String in rects:
+			var r: Rect2 = rects[key]
+			if not Rect2(Vector2.ZERO, vp.size).grow(0.5).encloses(r):
+				_fail("home %s: %s esce dallo schermo %s" % [win, key, r])
+			if key in ["_play", "_import", "_skin", "_access", "_settings"] and minf(r.size.x, r.size.y) < 44.0:
+				_fail("home %s: %s troppo piccolo %s" % [win, key, r])
+			for other: String in rects:
+				if other > key and r.intersects(rects[other]):
+					_fail("home %s: %s sopra %s" % [win, key, other])
+		if (hub.get("_player_card") as MusicPlayerCard).size.y > (hub.get("_composition") as HomeComposition).player.size.y + 0.5:
+			_fail("home %s: il lettore cresce oltre lo spazio previsto" % win)
+		var bar := hub.get("_player_card").get("_progress") as Control
+		if not bar.show_behind_parent:
+			_fail("home: la barra del lettore copre il pallino")
+		var sheet := hub.get("_profile") as UiDrawer
+		if sheet.panel_width > vp.size.x:
+			_fail("home %s: pannello di accesso più largo dello schermo" % win)
+		var need: Vector2 = (hub.get("_player_card").get("_row") as Control).get_combined_minimum_size()
+		if need.x > (rects["_player_card"] as Rect2).size.x:
+			_fail("home %s: il lettore chiede %.0f px su %.0f" % [win, need.x, (rects["_player_card"] as Rect2).size.x])
+		vp.queue_free()
+		await get_tree().process_frame
+	print("  OK      formati")
+
+
+## Set in cui ogni difficoltà ha il proprio sfondo: la copertina al centro segue la difficoltà.
+func _phase_covers() -> void:
+	print("- copertine per difficoltà")
+	var root := "user://smoke_covers"
+	DirAccess.make_dir_recursive_absolute(root)
+	var charts: Array[BeatmapInfo] = []
+	for i in 3:
+		var info := BeatmapInfo.new()
+		info.folder_path = root
+		info.osu_path = root.path_join("%d.osu" % i)
+		info.version = "Brano %d" % i
+		if i < 2:
+			info.background_path = root.path_join("sfondo_%d.png" % i)
+			var image := Image.create_empty(1920, 1080, false, Image.FORMAT_RGB8)
+			image.fill([Color.RED, Color.BLUE][i])
+			image.save_png(info.background_path)
+		charts.append(info)
+	charts[2].background_path = root.path_join("assente.png")
+	var strip: Control = (load("res://src/ui/widgets/library_strip.gd") as GDScript).new()
+	strip.set("artwork", true)
+	strip.size = Vector2(700, 420)
+	add_child(strip)
+	strip.set("covers", {SongListLogic.set_key(charts[0]): charts[0].background_path})
+	strip.set("charts", [charts[0]] as Array[BeatmapInfo])
+	# La terza ha il file mancante: vale la copertina del set.
+	for step: Array in [[0, 0], [1, 1], [0, 0], [2, 0]]:
+		strip.call("select", 0, charts[step[0]])
+		var wanted: String = charts[step[1]].background_path
+		var limit: int = Time.get_ticks_msec() + 8000
+		while Time.get_ticks_msec() < limit and (strip.call("_cover_path", charts[step[0]]) != wanted or strip.get("_detail").get_value(wanted) == null or strip.get("_leaving") != null):
+			await get_tree().process_frame
+		var tex: Texture2D = strip.get("_detail").get_value(wanted)
+		if strip.call("_cover_path", charts[step[0]]) != wanted or tex == null:
+			_fail("copertina di %s: attesa %s" % [charts[step[0]].version, wanted.get_file()])
+		elif tex.get_width() < 640:
+			_fail("copertina a bassa risoluzione: %s" % tex.get_size())
+		if strip.get("_leaving") != null:
+			_fail("la copertina precedente resta sotto la nuova")
+	# Scorrendo via, il brano tiene lo sfondo della difficoltà scelta e non torna al primo del set.
+	var other := BeatmapInfo.new()
+	other.folder_path = root.path_join("altro")
+	other.osu_path = other.folder_path.path_join("a.osu")
+	var both: Array[Dictionary] = [
+		{"key": SongListLogic.set_key(charts[0]), "infos": charts},
+		{"key": SongListLogic.set_key(other), "infos": [other] as Array[BeatmapInfo]}]
+	var layout := preload("res://src/ui/logic/song_catalog.gd").Layout.new(both, false)
+	var memory := {SongListLogic.set_key(charts[1]): charts[1].osu_path}
+	strip.set("charts", layout.slots)
+	strip.set("resolve", func(slot: int) -> BeatmapInfo: return layout.preferred(slot, memory))
+	strip.call("select", 0, charts[1])
+	strip.call("browse", 1, other, true)
+	for moment in ["durante lo scorrimento", "dopo la scelta di un altro brano"]:
+		if strip.call("_info", 0) != charts[1]:
+			_fail("sfondo perso " + moment)
+		strip.call("select", 1, other)
+	strip.queue_free()
+	await get_tree().process_frame
+	for i in 2:
+		DirAccess.remove_absolute(charts[i].background_path)
+	DirAccess.remove_absolute(root)
+	print("  OK      sfondo per difficoltà")
 
 
 # ------------------------------------------------------------------ fase 2

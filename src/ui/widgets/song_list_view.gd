@@ -292,8 +292,8 @@ func _draw() -> void:
 	if thumbnails != null:
 		thumbnails.begin_rows()
 	if _geometry.row_count() == 0:
-		draw_string(_font, Vector2(0, size.y * 0.4), "Nessun brano trovato", HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Palette.TEXT_MUTED)
-		draw_string(_font, Vector2(0, size.y * 0.4 + 30), "Cambia la ricerca o importa un pacchetto .osz", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Palette.TEXT_MUTED)
+		draw_string(_font, Vector2(0, size.y * 0.4), "Nessun brano trovato", HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, Palette.MUTED)
+		draw_string(_font, Vector2(0, size.y * 0.4 + 30), "Cambia la ricerca o importa un pacchetto .osz", HORIZONTAL_ALIGNMENT_CENTER, size.x, 15, Palette.MUTED)
 		return
 	var w: float = size.x - 10.0  # spazio a destra per l'indicatore di scorrimento
 	var i: int = _first_visible_row()
@@ -311,7 +311,7 @@ func _draw() -> void:
 	if _geometry.height > size.y:
 		var bar_h: float = maxf(40.0, size.y * size.y / _geometry.height)
 		var bar_y: float = (_scroll / (_geometry.height - size.y)) * (size.y - bar_h)
-		draw_rect(Rect2(size.x - 5, bar_y, 4, bar_h), Color(Palette.TEXT_MUTED, 0.4))
+		draw_rect(Rect2(size.x - 5, bar_y, 4, bar_h), Color(Palette.MUTED, 0.4))
 
 
 func _draw_header(rect: Rect2, g: Dictionary) -> void:
@@ -357,7 +357,7 @@ func _draw_header(rect: Rect2, g: Dictionary) -> void:
 		tx += 60
 	var avail: float = bx - tx - 8.0
 	draw_string(_font, Vector2(tx, rect.position.y + 27), _fit(String(g["title"]), avail, 19, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Palette.TEXT_PRIMARY)
-	draw_string(_font, Vector2(tx, rect.position.y + 50), _fit(String(g["artist"]), avail, 14, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEXT_MUTED)
+	draw_string(_font, Vector2(tx, rect.position.y + 50), _fit(String(g["artist"]), avail, 14, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.MUTED)
 
 
 func _draw_diff(rect: Rect2, info: BeatmapInfo) -> void:
@@ -371,7 +371,7 @@ func _draw_diff(rect: Rect2, info: BeatmapInfo) -> void:
 			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)), roundi(info.bpm_dominant * rate)]
 	var sw: float = _mono.get_string_size(stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	draw_string(_mono, Vector2(rect.end.x - sw - 14, rect.position.y + 33), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
-			Palette.TEXT_PRIMARY if selected else Palette.TEXT_MUTED)
+			Palette.TEXT_PRIMARY if selected else Palette.MUTED)
 	var tx: float = rect.position.x + 38
 	var avail: float = rect.end.x - sw - 28 - tx
 	var name: String = info.version if info.version != "" else "(senza nome)"

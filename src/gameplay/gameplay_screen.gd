@@ -211,6 +211,7 @@ func _build_nodes(raw: BeatmapData) -> void:
 		_bg = TextureRect.new()
 		_bg.texture = tex
 		_bg.modulate = bg.modulate
+		_bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 		_bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		_bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 		_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -271,6 +272,9 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_router.mouse_as_touch = _args.has("mouse-touch") or Settings.debug_mouse_touch
 	_router.lane_pressed.connect(_on_lane_pressed)
 	_router.lane_released.connect(_on_lane_released)
+	_router.lane_pressed.connect(func(lane: int, _t: float) -> void: _overlay.set_lane(lane, true))
+	_router.lane_released.connect(func(lane: int, _t: float) -> void: _overlay.set_lane(lane, false))
+	_overlay.opacity = Settings.touch_zone_opacity
 	_overlay.visible = _router.mouse_as_touch or DisplayServer.is_touchscreen_available()
 
 	_pause_button = Button.new()
@@ -326,8 +330,10 @@ func _layout() -> void:
 	var bar_w: float = minf(380.0, safe.size.x * 0.6)
 	_mania.layout_visual(safe)
 	var bottom := safe.end.y
-	_overlay.mania_zones = _router.mania_zones()
 	var hit_y: float = safe.position.y + safe.size.y * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
+	var stage: Rect2 = _mania.stage_bounds()
+	stage.position += _mania.position
+	_overlay.set_layout(_router.mania_zones(), stage, hit_y)
 	_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
 	_error_bar.size = Vector2(bar_w, 24.0)
 	_pause_button.position = Vector2(safe.end.x - 66.0, safe.position.y + 84.0)
@@ -342,7 +348,6 @@ func _layout() -> void:
 		_practice_panel.place(safe, _pause_button.position.y + _pause_button.size.y + 12.0, safe.end.y - 12.0)
 	_router.blocked_rects = blocked
 	_layout_leaderboard(safe)
-	_overlay.queue_redraw()
 
 
 # ------------------------------------------------------------------ partita

@@ -51,6 +51,22 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 44 | Pratica | Cambiare A, B o rate con un tasto tenuto dava MISS a tutte le note precedenti; durante il conto alla rovescia il numero restava sullo schermo | Smoke: 18 giudizi fantasma prima, 0 dopo | Rilascio verso le regole vecchie, conto e menu chiusi |
 | 45 | Audio | Sotto 1,0× l'intonazione conservata aveva ancora artefatti (−10 dB a 0,75×) | Registrazioni dal motore, test_clock_smoother | Finestra 4096 sotto 1,0× (−43 dB) |
 | 46 | GDD | H-03 diceva che i tentativi falliti vengono salvati | Lettura del codice | Voce corretta |
+| 47 | Touch | Le zone seguivano le colonne al centro: fuori dal campo i tocchi andavano persi | Richiesta del Director; test_touch, smoke con tocchi negli angoli | Schermo intero in quattro zone, editor dei confini, luce sulla zona premuta |
+| 48 | Home | La home seguiva una sola illustrazione | Richiesta del Director; test_home_composition (26 finestre), smoke su 7 formati per 2 temi | Due temi, Lacrima d'Ametista ed Eclissi Cremisi, con composizione adattata a ogni formato |
+| 49 | Home | Lettore verticale con titolo tagliato; pannello di accesso minuscolo e blu; tendine con icone minuscole | Schermate a 720×1280, 768×1024, 900×1000 | Lettore su due righe sui telefoni, pannello e tendine nelle tinte e nella scala del tema |
+| 50 | Home | Ruotando durante l'apertura il pannello finiva fuori posto; «Animazioni» si perdeva al riavvio; nickname tagliato a 12 caratteri | home_probe | Corretti |
+| 51 | Home | Giunture visibili nelle zone ricostruite delle tavole | Confronto a 1920×1080 e 2400×1080 | Fuse con il disegno attorno |
+| 52 | Temi | Solo la home seguiva il tema | Richiesta del Director; test_temi (contrasto), test_attivazione, portrait_probe | Libreria, impostazioni, importazione, calibrazione, risultati, pausa e pratica nelle tinte del tema |
+| 53 | Verticale | Testi piccoli nei menu e pannello della calibrazione fuori dallo schermo | portrait_probe su 3 finestre per 2 temi | Larghezza logica ridotta, colonne impilate, pannello della calibrazione sopra i recettori |
+| 54 | Home | Sagome visibili attorno ai comandi, ombra del lettore tagliata a rettangolo, barra sopra il pallino | Foto ingrandite; controllo nello smoke | Tavole pulite del Director raddoppiate a 2626 × 1472, aloni larghi e tenui, pallino sopra la barra |
+| 55 | Giudizi | Richiesta del Director | test_colori_dei_giudizi | MAX bianco, 300 giallo in partita e nei risultati |
+| 56 | Libreria | Un set usava una sola copertina per tutte le difficoltà | _phase_covers: sfondi diversi, file mancante | Ogni difficoltà mostra il proprio sfondo, con dissolvenza |
+| 57 | Nitidezza | Copertine da 512 px ingrandite, icone rasterizzate a 1×, bordi a scaletta | Foto a 1920 × 1080; golden invariato | Copertine alla grandezza reale (fino a 1600 px), icone vettoriali, MSAA 2D (4× PC, 2× mobile), mipmap |
+| 58 | Libreria | Scorrendo, un brano tornava allo sfondo della prima difficoltà | _phase_covers: scorrimento e scelta di un altro brano | Ogni brano tiene lo sfondo dell'ultima difficoltà scelta |
+| 59 | Impostazioni | Volumi solo a passi di 5 | home_probe: 100 passi da 0 a 100 % | Passi di 1 %; tenendo premuto − o + il valore corre |
+| 60 | Home | Poco movimento | home_probe: fermo da spento, area di tocco invariata | Tavola animata, profondità con mouse o inclinazione, luci sui bassi, particelle su più piani, entrata dei comandi. Si spegne con «Animazioni» |
+| 61 | Home cremisi | La tavola unica limitava i movimenti | home_probe: livelli caricati e battito di ciglia; test: file presenti | Sei livelli forniti dal Director; testa, mani, capelli, catena, cristallo, fiore e palpebre si muovono separati |
+| 62 | Home | Tema viola non più voluto | Richiesta del Director; gate e sonde | Resta solo Eclissi Cremisi; via scelta del tema, impostazione e shader della tavola unica. La pillola accende e spegne le animazioni |
 
 ## Rinviati al Director
 

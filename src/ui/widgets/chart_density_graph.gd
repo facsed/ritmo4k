@@ -89,7 +89,7 @@ func _move_marker() -> void:
 func _draw_marker() -> void:
 	var r := graph_rect()
 	var y := r.position.y
-	_marker.draw_line(Vector2(0,y),Vector2(0,r.end.y),Color("090d20cc"),5)
+	_marker.draw_line(Vector2(0,y),Vector2(0,r.end.y),Palette.tint("090d20cc"),5)
 	_marker.draw_line(Vector2(0,y),Vector2(0,r.end.y),Palette.IVORY,2)
 	_marker.draw_colored_polygon(PackedVector2Array([Vector2(0,y-6),Vector2(6,y),Vector2(0,y+6),Vector2(-6,y)]),Palette.IVORY)
 
@@ -192,7 +192,7 @@ func _draw() -> void:
 	var r: Rect2 = graph_rect()
 	draw_rect(r, Color(Palette.NIGHT, 0.14))
 	if density == null or density.bucket_count <= 0 or density.layers.is_empty():
-		draw_string(_font, Vector2(12, r.get_center().y + 6), "Nessun dato di densità", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.TEXT_MUTED)
+		draw_string(_font, Vector2(12, r.get_center().y + 6), "Nessun dato di densità", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Palette.MUTED)
 		return
 	var n: int = density.bucket_count
 	var bw: float = r.size.x / n
@@ -226,7 +226,7 @@ func _draw_columns(r: Rect2, n: int, bw: float, peak: float) -> void:
 			if v <= 0.0:
 				continue
 			var h: float = v / peak * (r.size.y - 4)
-			var c: Color = Palette.LAVENDER.lerp(Color("#947de5"), clampf(float(k) / 3.0, 0, 1))
+			var c: Color = Palette.LAVENDER.lerp(Palette.tint("#947de5"), clampf(float(k) / 3.0, 0, 1))
 			draw_rect(Rect2(x + 0.5, y - h, maxf(1.0, bw - 1.0), h), Color(c, alpha))
 			y -= h
 

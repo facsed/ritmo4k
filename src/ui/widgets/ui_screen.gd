@@ -14,10 +14,17 @@ var safe: UiSafeArea
 var body: Control
 
 var _photo_path: String = ""
+## Schermata che decide ora la larghezza logica della finestra.
+static var _fitted: UiScreen = null
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_fitted = self
+	_fit_window()
+	get_window().size_changed.connect(_fit_window)
+	# Segnale e non _exit_tree: le schermate che lo ridefiniscono nasconderebbero questo.
+	tree_exiting.connect(_release_window)
 	theme = UiTheme.get_theme()
 	var bg := ColorRect.new()
 	bg.color = Palette.NIGHT
@@ -33,6 +40,42 @@ func _ready() -> void:
 	modulate.a = 0.0
 	create_tween().tween_property(self, "modulate:a", 1.0, 0.15)
 	_setup_photo_mode()
+
+
+func _release_window() -> void:
+	# La partita usa sempre 1280 × 720. Rimandato: cambiare misura mentre l'albero si smonta
+	# avviserebbe nodi già usciti. Se intanto è entrata un'altra schermata, la misura è sua.
+	if _fitted != self:
+		return
+	_fitted = null
+	_restore_window.call_deferred()
+
+
+static func _restore_window() -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	if _fitted == null and tree != null and is_instance_valid(tree.root):
+		tree.root.content_scale_size = BASE
+
+
+const BASE := Vector2i(1280, 720)
+
+
+## Da sovrascrivere: larghezza logica con la finestra in verticale. Con 1280 un telefono dritto
+## mostrerebbe testi grandi la metà; con meno, testi e pulsanti crescono restando nitidi.
+func portrait_width() -> int:
+	return BASE.x
+
+
+func _fit_window() -> void:
+	if _fitted != self or get_viewport() != get_window():
+		return  # anteprime e prove in un SubViewport non devono toccare la finestra
+	var win: Vector2i = get_window().size
+	_set_base(Vector2i(portrait_width(), BASE.y) if win.y > win.x else BASE)
+
+
+func _set_base(base: Vector2i) -> void:
+	if is_inside_tree() and get_window().content_scale_size != base:
+		get_window().content_scale_size = base
 
 
 ## Da sovrascrivere: costruisce l'interfaccia dentro `body`.
@@ -91,6 +134,8 @@ func _take_photo_later(frames: int) -> void:
 		await get_tree().process_frame
 	_on_before_photo()
 	# Abbastanza frame perché finiscano le animazioni (drawer, dissolvenze: 150 ms).
+	# Anche a tempo: a 240 Hz venti frame durano meno dell'animazione.
+	await get_tree().create_timer(0.3).timeout
 	for i in 20:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw

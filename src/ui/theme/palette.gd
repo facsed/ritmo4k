@@ -20,22 +20,31 @@ const BORDER_WIDTH := 1
 ## Colori dei giudizi (HUD, barra degli errori, grafici dei risultati).
 static func judgement_color(j: Judgement.Type) -> Color:
 	match j:
-		Judgement.Type.PERFECT: return ACCENT_GOLD
-		Judgement.Type.GREAT: return ACCENT_MANIA
+		Judgement.Type.PERFECT: return Color.WHITE
+		Judgement.Type.GREAT: return ACCENT_GOLD
 		Judgement.Type.GOOD: return Color("#4ADE80")
 		Judgement.Type.OK: return Color("#60A5FA")
 		Judgement.Type.MEH: return TEXT_MUTED
 		Judgement.Type.MISS: return ACCENT_RED
 	return TEXT_MUTED
 
-# Resonance · menu, pausa e pannelli
-const NIGHT := Color("#0D1023")
-const OCEAN := Color("#242740")
-const IVORY := Color("#FFE5B6")
-const LAVENDER := Color("#D6B2FA")
-const MOONLIGHT := Color("#FCF8FF")
-const MIST := Color("#C6C9E9")
-## Superfici opache degli stessi menu (pannelli laterali, popup, avvisi): blu notte virato al viola.
-const VEIL_CARD := Color("#171A30")
-const VEIL_RAISED := Color("#20233D")
-const VEIL_LINE := Color("#46486A")
+# Menu, pausa e pannelli (tema «Eclissi Cremisi»; le tinte della home stanno in HubTheme).
+const NIGHT := Color("#14090B")      ## fondo
+const OCEAN := Color("#3A2327")      ## pulsanti; testo sopra il colore pieno
+const IVORY := Color("#F7DED8")      ## titoli e azione principale
+const LAVENDER := Color("#FFA79B")   ## accento: selezione, valori, focus
+const MOONLIGHT := Color("#FFF8F6")  ## testo
+const MIST := Color("#E0C6C3")       ## testo secondario, bordi, linee
+const MUTED := Color("#BC9F9D")      ## testo spento
+## Superfici opache degli stessi menu (pannelli laterali, popup, avvisi).
+const VEIL_CARD := Color("#221215")
+const VEIL_RAISED := Color("#301B1F")
+const VEIL_LINE := Color("#6B484B")
+## Tonalità (0–1) verso cui `tint` porta le sfumature.
+const HUE := 0.985
+
+
+## Sfumatura intermedia dei menu, scritta in blu notte e portata sulla tonalità del tema.
+static func tint(hex: String) -> Color:
+	var c := Color(hex)
+	return Color.from_hsv(HUE, c.s * 0.85, c.v * 0.88, c.a)

@@ -20,6 +20,12 @@ var _content: Control
 ## Tasti: riassegnazione in corso { "key": "keys_mania", "index": int, "button": Button }.
 var _rebinding: Dictionary = {}
 ## Touch: slider da riallineare dopo un drag nell'editor.
+## Divisioni pronte: nome, confini.
+const TOUCH_PRESETS := [
+	["Quattro zone uguali", [0.25, 0.5, 0.75]],
+	["Zone centrali larghe", [0.2, 0.5, 0.8]],
+	["Zone esterne larghe", [0.3, 0.5, 0.7]],
+]
 var _touch_sliders: Dictionary = {}
 var _editor: TouchLayoutEditor
 
@@ -29,6 +35,14 @@ var _reset_confirm: UiConfirm
 var _profile: OptionButton
 var _audio_slider: UiLabeledSlider
 var _visual_slider: UiLabeledSlider
+
+
+## Editor touch e regolazioni: affiancati, o impilati in verticale.
+var _touch_row: BoxContainer = null
+
+
+func portrait_width() -> int:
+	return 800
 
 
 func _add_backdrop() -> void:
@@ -44,25 +58,41 @@ func _build() -> void:
 	head.add_child(back)
 	head.add_child(Menu.heading("Impostazioni",44))
 	body.add_child(Menu.divider())
-	var row := Ui.hbox(32)
+	var row := BoxContainer.new()
 	body.add_child(Ui.expand(row,true,true))
-	var nav := Ui.vbox(12)
-	nav.custom_minimum_size.x = 270
+	var nav := BoxContainer.new()
 	row.add_child(nav)
 	var group := ButtonGroup.new()
 	for i in TAB_NAMES.size():
 		var b := Ui.chip(TAB_NAMES[i], group)
-		b.custom_minimum_size.y = 76
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.icon = Menu.nav_icon(i)
 		b.add_theme_constant_override("h_separation",24)
-		b.add_theme_font_size_override("font_size",23)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.pressed.connect(_show_tab.bind(i))
 		nav.add_child(b)
 		_tab_buttons.append(b)
-	row.add_child(Menu.vertical_line())
+	var split := Menu.vertical_line()
+	row.add_child(split)
 	_content = Ui.vbox(0)
 	row.add_child(Ui.expand(_content,true,true))
+	# Finestra più alta che larga: le schede diventano una riga in alto, senza icone.
+	var orient := func() -> void:
+		var tall: bool = size.y > size.x
+		row.vertical = tall
+		row.add_theme_constant_override("separation", 14 if tall else 32)
+		nav.vertical = not tall
+		nav.add_theme_constant_override("separation", 8 if tall else 12)
+		nav.custom_minimum_size.x = 0 if tall else 270
+		split.custom_minimum_size = Vector2(0, 1) if tall else Vector2(1, 0)
+		for i in _tab_buttons.size():
+			var b: Button = _tab_buttons[i]
+			b.custom_minimum_size.y = 60 if tall else 76
+			b.icon = null if tall else Menu.nav_icon(i)
+			b.alignment = HORIZONTAL_ALIGNMENT_CENTER if tall else HORIZONTAL_ALIGNMENT_LEFT
+			b.add_theme_font_size_override("font_size", 18 if tall else 23)
+		if _touch_row != null:
+			_touch_row.vertical = tall
+	resized.connect(orient)
+	orient.call()
 	_reset_confirm = UiConfirm.new()
 	add_child(_reset_confirm)
 	_reset_confirm.confirmed.connect(func() -> void:
@@ -81,6 +111,7 @@ func _show_tab(i: int) -> void:
 	_rebinding.clear()
 	_touch_sliders.clear()
 	_editor = null
+	_touch_row = null
 	for j in _tab_buttons.size():
 		_tab_buttons[j].set_pressed_no_signal(j == i)
 	for c in _content.get_children():
@@ -168,9 +199,9 @@ func _build_game() -> void:
 			[PlaySettings.ScoringMode.CLASSIC, PlaySettings.ScoringMode.MODERN])
 	_toggle(col, "Mantieni l'intonazione quando cambia il rate", "keep_pitch")
 	_toggle(col, "Suoni dei colpi (hitsound)", "hitsounds_enabled")
-	_slider(col, "Volume dei colpi", "hitsound_volume", 0, 1, 0.05, _fmt_percent)
+	_slider(col, "Volume dei colpi", "hitsound_volume", 0, 1, 0.01, _fmt_percent)
 	_toggle(col, "Suoni dell'interfaccia", "ui_sounds_enabled")
-	_slider(col, "Volume della musica", "music_volume", 0, 1, 0.05, _fmt_percent)
+	_slider(col, "Volume della musica", "music_volume", 0, 1, 0.01, _fmt_percent)
 	_toggle(col, "Musica nei menu (player «Continua» dell'hub)", "music_in_menus")
 	if not OS.has_feature("mobile"):
 		_toggle(col, "Pausa della musica quando la finestra perde il focus", "pause_music_on_unfocus")
@@ -316,46 +347,75 @@ func _build_output_device_row(col: Control) -> void:
 
 
 func _build_touch() -> void:
-	var row := Ui.hbox(16)
+	var row := BoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	row.vertical = size.y > size.x
+	_touch_row = row
 	Ui.expand(row, true, true)
 	_content.add_child(row)
 	# Sinistra: anteprima ed editor a dito.
 	var left := Ui.vbox(8)
-	Ui.expand(left, true, true, 1.0)
+	Ui.expand(left, true, true, 1.5)
 	row.add_child(left)
 	_editor = TouchLayoutEditor.new()
 	Ui.expand(_editor, true, true)
 	_editor.changed.connect(_on_editor_changed)
 	_editor.committed.connect(_on_editor_committed)
 	left.add_child(_editor)
-	var hint := Ui.label("Trascina le maniglie per regolare solo le zone di tocco. Salvataggio al rilascio.", "SmallLabel")
+	var hint := Ui.label("Lo schermo è diviso in quattro zone, una per colonna. Trascina i confini, o la linea in alto per lasciare libera la parte superiore. Il campo di gioco non cambia.", "SmallLabel")
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(hint)
 	# Destra: gli stessi valori con slider precisi.
 	var right_box := Ui.vbox(0)
-	Ui.expand(right_box, true, true, 1.15)
+	Ui.expand(right_box, true, true, 1.0)
 	row.add_child(right_box)
 	var col := _scroll_column(right_box)
 	_editor.lane_labels = Settings.keys_mania
 	_editor.device_size = Vector2(720, 1280) if Settings.mania_layout == "portrait" else Vector2(1280, 720)
-	_touch_sliders["mania_hitbox_height"] = _slider(col, "Altezza zone di tocco", "mania_hitbox_height", 0.3, 1.0, 0.01, _fmt_percent)
-	_touch_sliders["mania_column_width"] = _slider(col, "Larghezza zone di tocco", "mania_column_width", 0.5, 1.6, 0.01, _fmt_mult)
-	_touch_sliders["mania_bottom_margin"] = _slider(col, "Estensione inferiore", "mania_bottom_margin", 0.0, 0.4, 0.01, _fmt_percent)
-	_touch_sliders["mania_stage_offset_x"] = _slider(col, "Spostamento orizzontale", "mania_stage_offset_x", -0.5, 0.5, 0.01, _fmt_percent)
+	_editor.stage = _stage_preview(_editor.device_size)
+	_section(col, "Divisione")
+	for preset: Array in TOUCH_PRESETS:
+		var splits: Array[float] = []
+		splits.assign(preset[1])
+		col.add_child(Ui.button(preset[0], func() -> void: _on_editor_committed(splits, Settings.touch_zone_top), "", 56))
+	col.add_child(Ui.toggle("Confini esterni a specchio", Settings.touch_mirrored, func(on: bool) -> void:
+		Settings.set_value("touch_mirrored", on)
+		if on:
+			Settings.set_touch_splits(TouchLayout.mirror_splits(Settings.touch_splits()))))
+	_section(col, "Zone")
+	_touch_sliders["touch_zone_top"] = _slider(col, "Parte alta libera", "touch_zone_top", 0.0, 0.6, 0.01, _fmt_percent)
+	_slider(col, "Visibilità in partita", "touch_zone_opacity", 0.0, 1.0, 0.05, _fmt_percent)
+
+
+## Dove cade il campo della skin scelta: nell'editor serve da riferimento, non si modifica.
+func _stage_preview(device: Vector2) -> Rect2:
+	var field := ManiaPlayfield.new()
+	field.skin = Game.skin
+	field.layout_visual(Rect2(Vector2.ZERO, device))
+	var stage: Rect2 = field.stage_bounds()
+	field.free()
+	return stage
 
 
 ## Durante il trascinamento: valore applicato subito (anteprima dal vivo) senza salvare.
-func _on_editor_changed(key: String, value: float) -> void:
-	Settings.set(key, value)
-	if _touch_sliders.has(key):
-		(_touch_sliders[key] as UiLabeledSlider).set_value_no_signal(value)
+func _on_editor_changed(splits: Array[float], top: float) -> void:
+	Settings.put_touch_splits(splits)
+	Settings.touch_zone_top = top
+	_sync_touch_top()
 	if _editor != null:
 		_editor.queue_redraw()
 
 
 ## Al rilascio: salvataggio vero.
-func _on_editor_committed(key: String, value: float) -> void:
-	Settings.set_value(key, value)
+func _on_editor_committed(splits: Array[float], top: float) -> void:
+	Settings.touch_zone_top = top
+	Settings.set_touch_splits(splits)
+	_sync_touch_top()
+
+
+func _sync_touch_top() -> void:
+	if _touch_sliders.has("touch_zone_top"):
+		(_touch_sliders["touch_zone_top"] as UiLabeledSlider).set_value_no_signal(Settings.touch_zone_top)
 
 
 func _build_keys() -> void:
