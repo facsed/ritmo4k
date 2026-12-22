@@ -204,6 +204,10 @@ func _skin_finished(title: String, ok: bool) -> void:
 	if ok:
 		skins += 1
 		_log("✓ Skin " + title)
+		# Skin in uso appena sostituita: la copia in memoria ha le texture vecchie. La prossima
+		# schermata che ne ha bisogno la ricarica (dalla cache appena preparata).
+		if title == Settings.skin_name:
+			Game.skin = null
 	else:
 		_error(_skin.error)
 	_skin = null

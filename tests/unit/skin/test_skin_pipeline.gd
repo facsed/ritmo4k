@@ -357,5 +357,24 @@ func test_reimport_con_lo_stesso_nome_sostituisce_la_skin() -> void:
 	job2.wait()
 	assert_eq(job2.folder.get_file(), "Blu Nuova", "configurazione della skin nuova")
 	assert_false(FileAccess.file_exists(root.path_join("Blu/vecchia.txt")), "niente file della skin vecchia")
-	assert_false(DirAccess.dir_exists_absolute(root.path_join("Blu.import")), "niente cartella temporanea")
+	assert_eq(DirAccess.get_directories_at(SkinFiles.staging_root(root)).size(), 0, "niente cartelle temporanee")
+	assert_eq(DirAccess.get_directories_at(root).size(), 1, "una sola skin installata")
+	_restore()
+
+
+## Codex: la cartella temporanea «Nome.import» poteva cancellare una skin installata con quel nome.
+func test_reimport_non_tocca_una_skin_dal_nome_simile() -> void:
+	var root: String = F.ROOT.path_join("installate_tre")
+	F.remove_dir(root)
+	var other: String = root.path_join("Blu.import")
+	DirAccess.make_dir_recursive_absolute(other)
+	var f := FileAccess.open(other.path_join("skin.ini"), FileAccess.WRITE)
+	f.store_string("[General]\nName: Altra\n")
+	f.close()
+	var osk: String = F.ROOT.path_join("c/Blu.osk")
+	_osk(osk, {"skin.ini": "[General]\nName: Blu\n"})
+	var job: SkinJob = SkinLoader.import_osk_async(osk, root)
+	job.wait()
+	assert_true(job.ok, job.error)
+	assert_true(FileAccess.file_exists(other.path_join("skin.ini")), "l'altra skin resta")
 	_restore()
