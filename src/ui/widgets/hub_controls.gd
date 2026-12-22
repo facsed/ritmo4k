@@ -162,6 +162,13 @@ class Title extends Control:
 		_line.size = Vector2(314, 24) * unit
 		_letters.queue_redraw()
 
+	## Il riflesso passa sulle lettere una volta ogni sette secondi.
+	func animate(clock: float) -> void:
+		(_letters.material as ShaderMaterial).set_shader_parameter("shine", fposmod(clock, 7.0) * 4.0 - 1.5)
+
+	func rest() -> void:
+		(_letters.material as ShaderMaterial).set_shader_parameter("shine", -10.0)
+
 	func _draw_letters() -> void:
 		if _theme == null:
 			return
@@ -182,6 +189,10 @@ class Action extends Button:
 	var primary: bool = false
 	var _theme: HubTheme
 	var _unit: float = 1.0
+	var _clock: float = 0.0
+	var _beat: float = 0.0
+	var _moving: bool = false
+	var _lift: float = 0.0
 
 	func _init(caption: String, p_glyph: int, p_primary: bool = false) -> void:
 		text = caption.to_upper()
@@ -203,6 +214,27 @@ class Action extends Button:
 		add_theme_font_size_override("font_size", roundi((30.0 if primary else 22.0) * unit))
 		for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color"]:
 			add_theme_color_override(state, t.ink)
+		queue_redraw()
+
+	## Un fotogramma di movimento: ingrandimento sotto il puntatore, alone e onda del tasto principale.
+	func animate(clock: float, beat: float, delta: float) -> void:
+		_moving = true
+		_clock = clock
+		_beat = beat
+		var wanted: float = -0.6 if button_pressed or is_pressed() else (1.0 if is_hovered() or has_focus() else 0.0)
+		_lift = lerpf(_lift, wanted, 1.0 - exp(-delta * 14.0))
+		offset_transform_scale = Vector2.ONE * (1.0 + 0.035 * _lift + (0.012 * beat if primary else 0.0))
+		if primary:
+			var box := get_theme_stylebox("normal") as StyleBoxFlat
+			if box != null:
+				box.shadow_color.a = 0.18 + 0.05 * sin(clock * 1.8) + 0.30 * beat
+			queue_redraw()
+
+	func rest() -> void:
+		_moving = false
+		_beat = 0.0
+		_lift = 0.0
+		offset_transform_scale = Vector2.ONE
 		queue_redraw()
 
 	func _draw() -> void:
@@ -239,7 +271,11 @@ class Action extends Button:
 		var ink := Color(_theme.ink_soft, 0.9)
 		for i in WAVE.size():
 			var x: float = c.x + (i - 4) * 6.0 * u
-			draw_line(Vector2(x, c.y - WAVE[i] * u), Vector2(x, c.y + WAVE[i] * u), ink, 2.6 * u, true)
+			var tall: float = WAVE[i] * u
+			if _moving:
+				tall *= 0.75 + 0.35 * sin(_clock * 4.2 + i * 1.1) + 0.55 * _beat
+			tall = minf(tall, size.y * 0.36)
+			draw_line(Vector2(x, c.y - tall), Vector2(x, c.y + tall), ink, 2.6 * u, true)
 		for side: float in [-1.0, 1.0]:
 			var from: float = c.x + side * 30.0 * u
 			var step: float = (52.0 if side < 0.0 else 32.0) * u / 8.0

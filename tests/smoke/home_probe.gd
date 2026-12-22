@@ -58,8 +58,25 @@ func _ready() -> void:
 	saved.load(Settings.PATH)
 	check(saved.get_value("settings", "hub_motion", true) == false, "animazioni spente non salvate")
 	check(not hub._sky.stars.is_processing(), "particelle ancora in moto")
+	check(not hub.is_processing() and not hub._sky.is_processing(), "home ancora in moto")
+	check(float(hub._sky._scene.get_shader_parameter("motion")) == 0.0, "tavola ancora in moto")
+	for entry in hub._movers:
+		check((entry[0] as Control).offset_transform_position == Vector2.ZERO and (entry[0] as Control).modulate.a == 1.0, "comando fuori posto da fermo: %s" % entry[0])
 	hub._on_theme_menu(MainHub.MOTION_ITEM)
 	check(hub._sky.stars.is_processing(), "particelle ferme")
+	var place: Rect2 = hub._play.get_global_rect()
+	hub._sky.beat = 1.0
+	hub._sky.look = Vector2.ONE
+	hub._process(0.016)
+	check(hub._play.get_global_rect().is_equal_approx(place), "il movimento sposta l'area di tocco")
+	# Volume: un passo vale 1 %, da 0 a 100.
+	var volume := UiLabeledSlider.new("Volume", 0.0, 1.0, 0.01, 0.0, SettingsScreen._fmt_percent)
+	add_child(volume)
+	for i in 100:
+		check(volume.value_label.text == "%d%%" % i, "passo %d: %s" % [i, volume.value_label.text])
+		volume._plus.pressed.emit()
+	check(volume.value_label.text == "100%" and volume._plus.disabled, "fine corsa del volume")
+	volume.queue_free()
 	# Cambio di tema dal menu, più volte e in fretta.
 	for i in 7:
 		hub._on_theme_menu(i % 2 ^ 1)

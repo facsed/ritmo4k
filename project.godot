@@ -40,6 +40,7 @@ window/vsync/vsync_mode=1
 
 pointing/emulate_touch_from_mouse=false
 buffering/agile_event_flushing=true
+sensors/enable_gravity=true
 
 [shader_globals]
 

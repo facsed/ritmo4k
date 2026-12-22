@@ -63,6 +63,8 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 56 | Libreria | Un set usava una sola copertina per tutte le difficoltà | _phase_covers: sfondi diversi, file mancante | Ogni difficoltà mostra il proprio sfondo, con dissolvenza |
 | 57 | Nitidezza | Copertine da 512 px ingrandite, icone rasterizzate a 1×, bordi a scaletta | Foto a 1920 × 1080; golden invariato | Copertine alla grandezza reale (fino a 1600 px), icone vettoriali, MSAA 2D (4× PC, 2× mobile), mipmap |
 | 58 | Libreria | Scorrendo, un brano tornava allo sfondo della prima difficoltà | _phase_covers: scorrimento e scelta di un altro brano | Ogni brano tiene lo sfondo dell'ultima difficoltà scelta |
+| 59 | Impostazioni | Volumi solo a passi di 5 | home_probe: 100 passi da 0 a 100 % | Passi di 1 %; tenendo premuto − o + il valore corre |
+| 60 | Home | Poco movimento | home_probe: fermo da spento, area di tocco invariata | Tavola animata, profondità con mouse o inclinazione, luci sui bassi, particelle su più piani, entrata dei comandi. Si spegne con «Animazioni» |
 
 ## Rinviati al Director
 

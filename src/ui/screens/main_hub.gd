@@ -16,6 +16,10 @@ var _theme_pill: HubControls.Pill
 var _settings: Button
 var _player_card: MusicPlayerCard
 var _quit_armed_until: int = 0
+## Movimento dei comandi: [controllo, da dove entra (unità), ritardo (s), quanto segue lo sguardo].
+var _movers: Array[Array] = []
+var _age: float = 0.0
+const ENTER_SEC := 0.55
 
 
 const CoverJob := preload("res://src/ui/logic/cover_job.gd")
@@ -73,6 +77,7 @@ func _build() -> void:
 	_build_profile()
 	_stage.resized.connect(_layout)
 	_layout()
+	_prepare_motion()
 
 	Imports.changed.connect(_update_library_label)
 	Library.scan_started.connect(_update_library_label)
@@ -81,6 +86,49 @@ func _build() -> void:
 	# Cache verificata una volta per sessione (anche quando la lista dalla cache non è vuota).
 	Library.verify_once()
 	_on_library_changed()
+
+
+func _prepare_motion() -> void:
+	_movers = [[_title, Vector2(-70, 0), 0.0, 5.0], [_play, Vector2(-90, 0), 0.06, 7.0], [_import, Vector2(-90, 0), 0.12, 7.0],
+			[_skin, Vector2(-90, 0), 0.18, 7.0], [_library_label, Vector2(-70, 0), 0.24, 6.0], [_theme_pill, Vector2(-70, 0), 0.30, 6.0],
+			[_access, Vector2(0, -60), 0.16, 4.0], [_settings, Vector2(0, -60), 0.22, 4.0], [_player_card, Vector2(0, 90), 0.20, 3.0]]
+	for entry in _movers:
+		var item: Control = entry[0]
+		# Solo visivo: tocco e disposizione restano dove li mette HomeComposition.
+		item.offset_transform_enabled = true
+		item.offset_transform_visual_only = true
+		item.offset_transform_pivot_ratio = Vector2(0.5, 0.5)
+	_set_motion(Settings.hub_motion)
+
+
+func _set_motion(on: bool) -> void:
+	_sky.set_motion(on)
+	set_process(on)
+	if on:
+		_process(0.0)
+		return
+	for entry in _movers:
+		var item: Control = entry[0]
+		item.offset_transform_position = Vector2.ZERO
+		item.modulate.a = 1.0
+	_title.rest()
+	for button: HubControls.Action in [_play, _import, _skin]:
+		button.rest()
+
+
+## Entrata scaglionata all'apertura, poi i comandi seguono appena lo sguardo e la musica.
+func _process(delta: float) -> void:
+	_age += delta
+	var u: float = _composition.unit
+	for entry in _movers:
+		var item: Control = entry[0]
+		var t: float = clampf((_age - float(entry[2])) / ENTER_SEC, 0.0, 1.0)
+		var left: float = pow(1.0 - t, 3.0)
+		item.offset_transform_position = ((entry[1] as Vector2) * left + _sky.look * float(entry[3])) * u
+		item.modulate.a = 1.0 - left
+	_title.animate(_sky.clock)
+	for button: HubControls.Action in [_play, _import, _skin]:
+		button.animate(_sky.clock, _sky.beat, delta)
 
 
 func _action(caption: String, glyph: int, callback: Callable, primary: bool = false) -> HubControls.Action:
@@ -118,7 +166,7 @@ func _sync_theme_menu() -> void:
 func _on_theme_menu(id: int) -> void:
 	if id == MOTION_ITEM:
 		Settings.set_value("hub_motion", not Settings.hub_motion)
-		_sky.stars.set_process(Settings.hub_motion)
+		_set_motion(Settings.hub_motion)
 		return
 	var chosen: HubTheme = HubTheme.all()[id]
 	if chosen == _current_theme():

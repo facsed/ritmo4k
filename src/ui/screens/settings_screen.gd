@@ -199,9 +199,9 @@ func _build_game() -> void:
 			[PlaySettings.ScoringMode.CLASSIC, PlaySettings.ScoringMode.MODERN])
 	_toggle(col, "Mantieni l'intonazione quando cambia il rate", "keep_pitch")
 	_toggle(col, "Suoni dei colpi (hitsound)", "hitsounds_enabled")
-	_slider(col, "Volume dei colpi", "hitsound_volume", 0, 1, 0.05, _fmt_percent)
+	_slider(col, "Volume dei colpi", "hitsound_volume", 0, 1, 0.01, _fmt_percent)
 	_toggle(col, "Suoni dell'interfaccia", "ui_sounds_enabled")
-	_slider(col, "Volume della musica", "music_volume", 0, 1, 0.05, _fmt_percent)
+	_slider(col, "Volume della musica", "music_volume", 0, 1, 0.01, _fmt_percent)
 	_toggle(col, "Musica nei menu (player «Continua» dell'hub)", "music_in_menus")
 	if not OS.has_feature("mobile"):
 		_toggle(col, "Pausa della musica quando la finestra perde il focus", "pause_music_on_unfocus")
