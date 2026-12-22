@@ -763,6 +763,7 @@ func _finish_scan(result: Array[BeatmapInfo], dirs: Dictionary) -> void:
 
 
 func _publish_scan(result: Array[BeatmapInfo], dirs: Dictionary, lookup: Dictionary, saved: bool) -> void:
+	_evict_changed(lookup)
 	_infos = result
 	_dirs = dirs
 	_cache = lookup
@@ -776,6 +777,21 @@ func _publish_scan(result: Array[BeatmapInfo], dirs: Dictionary, lookup: Diction
 	if _rescan_pending:
 		_rescan_pending = false
 		scan_async()
+
+
+## Toglie dalla cache LRU le mappe rimosse o cambiate (data o dimensione del file diverse):
+## altrimenti load_full() darebbe alla partita la versione vecchia di un file sostituito.
+func _evict_changed(lookup: Dictionary) -> void:
+	_lru_mutex.lock()
+	for path: String in _lru_order.duplicate():
+		var old: BeatmapInfo = _cache.get(path) as BeatmapInfo
+		var now: BeatmapInfo = lookup.get(path) as BeatmapInfo
+		var same: bool = old != null and now != null and old.modified_time == now.modified_time \
+				and int(old.get_meta(SIZE_META, -1)) == int(now.get_meta(SIZE_META, -1))
+		if not same:
+			_lru.erase(path)
+			_lru_order.remove_at(_lru_order.find(path))
+	_lru_mutex.unlock()
 
 
 func _touch_lru(path: String, b: BeatmapData) -> void:
