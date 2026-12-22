@@ -142,6 +142,20 @@ func _edge_queues() -> void:
 		await get_tree().create_timer(0.65).timeout
 		if not ms.is_playing() or ms.get_playback_time_ms() >= 1500:
 			_fail("Loop singolo")
+	# Codex: il brano corrente rimosso dalla libreria restava nella card dell'hub (e suonava).
+	var only_b: BeatmapInfo = cache[B] as BeatmapInfo
+	Library._infos = [only_b]
+	Library._cache = {B: only_b}
+	ms._library_changed()
+	ms.enter_hub()
+	if ms.current != null and ms.current.osu_path == A:
+		_fail("Brano rimosso ancora corrente")
+	Library._infos = []
+	Library._cache = {}
+	ms._library_changed()
+	ms.enter_hub()
+	if ms.current != null:
+		_fail("Libreria vuota con brano corrente")
 	var bad := BeatmapInfo.new()
 	bad.osu_path = "user://bad.sm#0"
 	bad.audio_path = "user://missing.wav"

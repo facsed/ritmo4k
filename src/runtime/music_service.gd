@@ -58,6 +58,8 @@ var _failed := {}
 var _dirty := true
 var _results := false
 var _hub_wanted: bool = false
+## La libreria è cambiata: il brano corrente va riconciliato al prossimo ingresso nell'hub.
+var _dirty_current: bool = false
 var _meter_bus := StringName("RitmoMenuSpectrum_%d" % get_instance_id())
 var _meter_users := 0
 
@@ -119,6 +121,16 @@ func enter_hub() -> void:
 	_results = false
 	if _dirty:
 		rebuild_history()
+	# Dopo una riscansione il brano corrente può essere stato rimosso o sostituito: un brano
+	# rimosso non deve restare nella card (né suonare); uno sostituito aggiorna i metadati.
+	if current != null and _dirty_current:
+		_dirty_current = false
+		var now: BeatmapInfo = Library.find_by_path(current.osu_path)
+		if now == null:
+			current = null
+		elif now != current:
+			current = now
+			metadata_changed.emit(current)
 	if current == null or _failed.has(current.audio_path):
 		_advance()
 	else:
@@ -145,6 +157,7 @@ func set_queue_mode(mode: int) -> void:
 
 func _library_changed() -> void:
 	_dirty = true
+	_dirty_current = true
 	_failed.clear()
 
 
