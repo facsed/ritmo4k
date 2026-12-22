@@ -361,6 +361,13 @@ func _skip_intro() -> void:
 
 
 func _start_play() -> void:
+	# Come in _restart_loop: i tasti tenuti si rilasciano verso le regole VECCHIE. Dopo, il loro
+	# tempo (fine del tratto precedente) farebbe scadere le note di quelle appena create.
+	_router.release_all()
+	# Il pannello della Pratica può riavviare anche dalla pausa o durante il conto alla rovescia.
+	_countdown.visible = false
+	_pause_menu.hide()
+	_set_board_dimmed(false)
 	_skip_until = 0
 	_skip.disabled = false
 	_skip.modulate.a = 1
@@ -390,7 +397,6 @@ func _start_play() -> void:
 	_mania.set_beatmap(_map)
 	_mania.reset_effects()
 	_clock.set_rate(_rate, not ModSystem.changes_pitch(_settings))
-	_router.release_all()
 	_router.enabled = not _autoplay
 	_state = PlayState.PLAYING
 	_clock.start(_loop_a if _settings.practice else 0.0, true)
@@ -624,9 +630,6 @@ func _resume() -> void:
 
 
 func _retry() -> void:
-	_pause_menu.hide()
-	_set_board_dimmed(false)
-	_countdown.visible = false
 	_clock.stop()
 	_start_play()
 

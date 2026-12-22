@@ -68,6 +68,7 @@ func _ready() -> void:
 	await _phase_anchors()
 	await _phase_catalog()
 	await _phase_wizard()
+	await _phase_practice()
 	await _phase_flow()
 	if saved_cfg.is_empty():
 		DirAccess.remove_absolute(Settings.PATH)
@@ -117,6 +118,41 @@ func _phase_instantiate() -> void:
 		inst.queue_free()
 		await get_tree().process_frame
 		print("  OK      ", path)
+
+
+# ------------------------------------------------------------------ pratica
+
+## Il pannello della Pratica riavvia il tratto in qualunque momento. Con una corsia tenuta il
+## rilascio arrivava alle regole appena create con il tempo vecchio (tutte le note fino a lì
+## diventavano MISS); durante il conto alla rovescia il numero restava sullo schermo.
+func _phase_practice() -> void:
+	print("- pratica")
+	Game.play_settings = Settings.make_play_settings(Game.selected_info.osu_path)
+	Game.play_settings.practice = true
+	var screen := (load("res://src/gameplay/gameplay_screen.tscn") as PackedScene).instantiate() as Control
+	add_child(screen)
+	await get_tree().process_frame
+	(screen.get("_clock") as SongClock).seek(20000.0)
+	var down := InputEventKey.new()
+	down.keycode = OS.find_keycode_from_string(Settings.keys_mania[0])
+	down.pressed = true
+	var router := screen.get("_router") as TouchInputRouter
+	router.handle_event(down)
+	if not router.is_lane_down(0):
+		_fail("pratica: la corsia di prova non risulta premuta")
+	screen.call("_on_practice_changed", "rate", 0.05)
+	var judged: int = (screen.get("_ruleset") as Ruleset).events.size()
+	if judged > 0:
+		_fail("pratica: %d giudizi appena riavviato il tratto" % judged)
+	screen.call("_pause")
+	screen.call("_resume")
+	screen.call("_on_practice_changed", "a", 1000.0)
+	if (screen.get("_countdown") as Label).visible or (screen.get("_pause_menu") as Control).visible:
+		_fail("pratica: conto alla rovescia o menu rimasti sullo schermo dopo il riavvio")
+	screen.queue_free()
+	await get_tree().process_frame
+	_prepare_fake_result()
+	print("  OK      riavvio del tratto")
 
 
 # ------------------------------------------------------------------ fase 2
