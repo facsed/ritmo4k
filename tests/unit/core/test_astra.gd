@@ -22,6 +22,7 @@ func test_overrides() -> void:
 			var result := score.build_result(null)
 			var record := ScoreStorage.result_from_entry(ScoreStorage.entry_from_result(result))
 			assert_eq(record.custom_od, values.x >= 0)
+			assert_eq(record.custom_hp, values.y >= 0, "HP personalizzato salvato")
 			assert_eq(record.chart_hp, b.hp_drain)
 			assert_eq(record.chart_od, b.overall_difficulty)
 			var bands := HitWindows.bands_for(raw, record)
@@ -31,6 +32,7 @@ func test_overrides() -> void:
 	var old := ScoreStorage.result_from_entry({"rate": 1.0})
 	assert_eq(old.chart_od, -1.0)
 	assert_eq(old.custom_od, false)
+	assert_eq(old.custom_hp, false, "voci vecchie senza HP personalizzato")
 
 
 func test_custom_lighting_and_body() -> void:

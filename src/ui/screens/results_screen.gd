@@ -162,6 +162,8 @@ func _build_left(row: BoxContainer) -> void:
 			badges.add_child(Ui.badge(String(d["name"]), Palette.ACCENT_MANIA))
 	if _result.custom_od:
 		badges.add_child(Ui.badge("OD " + UiFormat.decimal(_result.chart_od, 1), Palette.ACCENT_GOLD))
+	if _result.custom_hp:
+		badges.add_child(Ui.badge("HP " + UiFormat.decimal(_result.chart_hp, 1), Palette.ACCENT_GOLD))
 	if not is_equal_approx(_result.rate, 1.0):
 		badges.add_child(Ui.badge(UiFormat.rate(_result.rate), Palette.ACCENT_GOLD))
 	if not _result.passed:

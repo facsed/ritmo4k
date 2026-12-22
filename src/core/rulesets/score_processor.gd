@@ -99,6 +99,7 @@ func build_result(health: HealthProcessor) -> PlayResult:
 	r.chart_od = beatmap.overall_difficulty
 	r.chart_hp = beatmap.hp_drain
 	r.custom_od = settings.od_override >= 0.0
+	r.custom_hp = settings.hp_override >= 0.0
 	r.scoring_mode = settings.scoring_mode
 	r.score = score
 	r.accuracy = accuracy()

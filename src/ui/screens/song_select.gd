@@ -575,7 +575,7 @@ func _show_candidate(i: int, from_slider: bool) -> void:
 	_candidate_artist.text = info.display_artist().to_upper()
 	_candidate_version.text = info.version if info.version != "" else "Standard"
 	var rate := _effective_rate()
-	_candidate_stats.text = "%d BPM     %s     %s NPS" % [roundi(info.bpm_dominant),
+	_candidate_stats.text = "%s BPM     %s     %s NPS" % [SongListLogic.bpm_text(info, rate),
 			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)),
 			UiFormat.decimal(SongListLogic.nps_of(info) * rate, 1)]
 
@@ -969,9 +969,7 @@ func _fill_stats() -> void:
 		return
 	var info: BeatmapInfo = _current
 	var r: float = _effective_rate()
-	var bpm_text: String = str(roundi(info.bpm_dominant))
-	if absf(info.bpm_max - info.bpm_min) > 0.5:
-		bpm_text = "%d–%d (%d)" % [roundi(info.bpm_min), roundi(info.bpm_max), roundi(info.bpm_dominant)]
+	var bpm_text: String = SongListLogic.bpm_text(info, r)
 	_numbers.text = "%s BPM     %s     %s NPS" % [bpm_text, UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, r)), UiFormat.decimal(SongListLogic.nps_of(info) * r, 1)]
 	_numbers.tooltip_text = _numbers.text
 	_numbers.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -1022,6 +1020,8 @@ func _fill_best(info: BeatmapInfo) -> void:
 			extra += " " + UiFormat.rate(r.rate)
 		if r.custom_od:
 			extra += " OD " + UiFormat.decimal(r.chart_od, 1)
+		if r.custom_hp:
+			extra += " HP " + UiFormat.decimal(r.chart_hp, 1)
 		var caption := "%s   %s   %s   %s" % [r.grade, UiFormat.score(r.score), UiFormat.percent(r.accuracy), extra]
 		if r.guest_name != "":
 			caption += "\n" + r.guest_name + " · " + r.guest_datetime

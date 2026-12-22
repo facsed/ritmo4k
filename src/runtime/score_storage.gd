@@ -229,7 +229,7 @@ static func entry_from_result(r: PlayResult) -> Dictionary:
 	var data := {
 		"osu_path": r.osu_path, "title": r.title, "artist": r.artist, "version": r.version,
 		"mode": int(r.mode), "mods": r.mods.duplicate(), "rate": _finite(r.rate),
-		"chart_od": _finite(r.chart_od), "chart_hp": _finite(r.chart_hp), "custom_od": r.custom_od,
+		"chart_od": _finite(r.chart_od), "chart_hp": _finite(r.chart_hp), "custom_od": r.custom_od, "custom_hp": r.custom_hp,
 		"scoring_mode": int(r.scoring_mode), "score": r.score, "accuracy": _finite(r.accuracy),
 		"max_combo": r.max_combo, "max_possible_combo": r.max_possible_combo, "counts": counts,
 		"unstable_rate": _finite(r.unstable_rate), "mean_offset_ms": _finite(r.mean_offset_ms),
