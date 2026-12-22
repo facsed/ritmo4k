@@ -29,7 +29,6 @@ $wh = $Size.Split("x")
 $res = @("--resolution", "$($wh[0])x$($wh[1])")
 
 $mania = "res://songs/ritmo_tenute_140/ritmo_tenute_140_note_lunghe.osu"
-$taiko = "res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu"
 $hub = "res://src/ui/screens/main_hub.tscn"
 $ss = "res://src/ui/screens/song_select.tscn"
 $gp = "res://src/gameplay/gameplay_screen.tscn"
@@ -39,16 +38,11 @@ $set = "res://src/ui/screens/settings_screen.tscn"
 $shots = [ordered]@{
     "hub"              = @($hub, @())
     "song_select_4k"   = @($ss, @("--mappa=$mania"))
-    "song_select_tamburo" = @($ss, @("--mappa=$taiko"))
-    "song_select_mod"  = @($ss, @("--mappa=$taiko", "--azione=mod"))
+    "song_select_mod"  = @($ss, @("--mappa=$mania", "--azione=mod"))
     "gameplay_4k"      = @($gp, @("--mappa=$mania", "--autoplay", "--foto-ms=14000"))
-    "gameplay_tamburo" = @($gp, @("--mappa=$taiko", "--autoplay", "--foto-ms=13400"))
-    "gameplay_tamburo_girandola" = @($gp, @("--mappa=$taiko", "--autoplay", "--foto-ms=15200"))
     "gameplay_pausa"   = @($gp, @("--mappa=$mania", "--autoplay", "--pausa-ms=6000"))
     "impostazioni_touch" = @($set, @("--scheda=2", "--mouse-touch"))
-    "impostazioni_touch_tamburo" = @($set, @("--scheda=2", "--mouse-touch", "--azione=tamburo"))
     "risultati_4k"     = @($gp, @("--mappa=$mania", "--autoplay"))
-    "risultati_tamburo" = @($gp, @("--mappa=$taiko", "--autoplay"))
 }
 foreach ($name in $shots.Keys) {
     if ($Solo -and $name -notlike "*$Solo*") { continue }

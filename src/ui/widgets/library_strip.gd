@@ -6,7 +6,8 @@ signal thumbnail_ready
 signal opened
 signal browsing(slot: int)
 const Job := preload("res://src/ui/logic/cover_job.gd")
-const Atlas := preload("res://assets/resonance/covers.png")
+const CoverPlaceholder := preload("res://src/ui/logic/cover_placeholder.gd")
+const Atlas := CoverPlaceholder.ATLAS
 const DETAIL_DELAY_US := 120000
 var _direction := 1
 var _detail_path := ""
@@ -148,7 +149,7 @@ func _process(_delta: float) -> void:
 		return
 	if _detail_path != "" and _cache.has(_detail_path) and _cache.get_value(_detail_path) == null:
 		_detail_path = ""
-	if _detail_path != "" and Time.get_ticks_usec() >= _due and _cache.has(_detail_path):
+	if _detail_path != "" and Time.get_ticks_usec() >= _due and (_cache.has(_detail_path) or _todo.is_empty()):
 		_queue.submit(Job.new(_detail_path, 512))
 		_detail_path = ""
 	elif not _todo.is_empty():
@@ -229,9 +230,18 @@ func _gui_input(event: InputEvent) -> void:
 					var v := _velocity if Time.get_ticks_usec() - _last < 90000 else 0.0
 					_settle(roundi(cursor + clampf(v * 0.14, -3, 3)))
 				else:
-					var dx: float = event.position.x - size.x * 0.5
+					var dx: float = event.position.x - _center_x()
 					if absf(dx) < _step() * (0.50 if artwork else 0.41):
-						select(roundi(cursor))
+						# Un tap può interrompere lo snap prima del callback chosen.
+						var slot := _position(roundi(cursor))
+						if slot < 0:
+							return
+						if slot != index or _candidate >= 0:
+							chosen.emit(slot)
+							if index != slot:
+								return
+						if cursor != float(index):
+							select(index, _selected)
 						opened.emit()
 					else:
 						_settle(roundi(cursor) + signi(roundi(dx)))
@@ -251,10 +261,25 @@ func _gui_input(event: InputEvent) -> void:
 		accept_event()
 
 
+func _center_x() -> float:
+	var center := size.x * 0.5
+	if artwork or labels.is_empty() or cursor >= 2.0:
+		return center
+	# Il primo pack non ha un vicino a sinistra. Allinea anche il bersaglio del tap.
+	var font := get_theme_font("font", "MoonTitle")
+	var width := minf(_step() * 0.81, font.get_string_size(labels[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 30).x)
+	var first := 26.0 + width * 0.5
+	# Non compensare interamente il trascinamento col movimento del centro.
+	return lerpf(minf(center, first), center, clampf(cursor * 0.5, 0.0, 1.0))
+
+
 func _draw() -> void:
 	if count() == 0:
 		return
 	var mid := size * 0.5
+	mid.x = _center_x()
+	if not artwork:
+		draw_line(Vector2(5, 10), Vector2(5, size.y - 10), Color(Palette.MIST, 0.5), 1)
 	var step := _step()
 	for offset in [-2, 2, -1, 1, 0]:
 		var raw := roundi(cursor) + int(offset)
@@ -306,13 +331,11 @@ func _draw_cover(rect: Rect2, i: int, weight: float) -> void:
 		var source := Rect2((tex.get_size() - Vector2.ONE * side) / 2, Vector2.ONE * side)
 		draw_texture_rect_region(tex, rect, source, Color(light,light,light))
 	if weight > 0.1:
-		draw_rect(rect, Color(Palette.MOONLIGHT, weight), false, 4)
+		draw_rect(rect.grow(5), Color(Palette.LAVENDER, weight * 0.09), false, 8)
+		draw_rect(rect.grow(2), Color(Palette.LAVENDER, weight * 0.15), false, 3)
+		draw_rect(rect, Color(Color("e6deff"), 0.82 * weight), false, 2)
 
 
 func _draw_placeholder(rect: Rect2, info: BeatmapInfo, light: float) -> void:
-	var seed_value := SongListLogic.set_key(info).hash()
-	var hue := 0.59 + float(seed_value % 21) / 100.0
-	var tint := Color.from_hsv(hue, 0.48, 0.83 * light)
-	var cell := Atlas.get_size() * 0.5
-	var source := Rect2(Vector2(seed_value % 2, (seed_value >> 1) % 2) * cell, cell).grow(-3)
-	draw_texture_rect_region(Atlas, rect, source, Color.WHITE.lerp(tint, 0.38) * Color(light,light,light))
+	# Stessi valori della partita: vedi CoverPlaceholder.
+	draw_texture_rect_region(Atlas, rect, CoverPlaceholder.region(info), CoverPlaceholder.tint(info, light))

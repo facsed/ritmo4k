@@ -92,8 +92,6 @@ func test_compatibilita() -> void:
 	assert_false(ModSystem.is_compatible([ModId.Id.MIRROR] as Array[int], ModId.Id.RANDOM))
 	assert_false(ModSystem.is_compatible([ModId.Id.HOLD_OFF] as Array[int], ModId.Id.INVERT))
 	assert_true(ModSystem.is_compatible([ModId.Id.HIDDEN] as Array[int], ModId.Id.HARD))
-	assert_false(ModSystem.is_available(BeatmapData.Mode.TAIKO, ModId.Id.MIRROR))
-	assert_true(ModSystem.is_available(BeatmapData.Mode.MANIA, ModId.Id.INVERT))
 
 
 func test_rate_e_visive() -> void:
@@ -103,7 +101,7 @@ func test_rate_e_visive() -> void:
 	assert_true(ModSystem.is_visual_only(ModId.Id.HIDDEN))
 	assert_false(ModSystem.is_visual_only(ModId.Id.MIRROR))
 	# VELOCITÀ COSTANTE non tocca la mappa
-	var b: BeatmapData = OsuParser.parse_file(CoreTestHelpers.REFERENCE_MAPS[3])
+	var b: BeatmapData = OsuParser.parse_file(CoreTestHelpers.REFERENCE_MAPS[2])
 	var c: BeatmapData = _apply(b, [ModId.Id.CONSTANT_SPEED])
 	assert_eq(c.timing_points.size(), b.timing_points.size())
 	assert_eq(c.hit_objects.size(), b.hit_objects.size())
@@ -116,11 +114,28 @@ func test_comparsa() -> void:
 	assert_almost(ModSystem.fade_in_coverage(9999), 0.7)
 
 
-func test_tamburo_facile_duro_girandole() -> void:
-	var b: BeatmapData = OsuParser.parse_file(CoreTestHelpers.REFERENCE_MAPS[2])
-	var hr: BeatmapData = _apply(b, [ModId.Id.HARD])
-	var ez: BeatmapData = _apply(b, [ModId.Id.EASY])
-	for i in b.hit_objects.size():
-		if b.hit_objects[i].kind == HitObjectData.Kind.SWELL:
-			assert_true(hr.hit_objects[i].required_hits >= b.hit_objects[i].required_hits)
-			assert_true(ez.hit_objects[i].required_hits < b.hit_objects[i].required_hits)
+## Il moltiplicatore di ogni riga del pannello mod deve coincidere con quello applicato al
+## punteggio: in Moderna Immortale non dimezza, in Classica sì.
+func test_moltiplicatore_per_mod_segue_la_modalita_di_punteggio() -> void:
+	var modern := PlaySettings.ScoringMode.MODERN
+	var classic := PlaySettings.ScoringMode.CLASSIC
+	assert_almost(ModSystem.mod_multiplier(ModId.Id.NO_FAIL, modern), 1.0)
+	assert_almost(ModSystem.mod_multiplier(ModId.Id.NO_FAIL, classic), 0.5)
+	for scoring in [modern, classic]:
+		for d in ModSystem.definitions():
+			var s := PlaySettings.new()
+			s.scoring_mode = scoring
+			var only: Array[int] = [int(d["id"])]
+			s.mods = only
+			assert_almost(ModSystem.mod_multiplier(int(d["id"]), scoring),
+					ModSystem.score_multiplier(s), 0.0001, "riga e totale divergono per %s" % d["acronym"])
+
+
+## Il punteggio MODERNO chiede il moltiplicatore a ogni giudizio: la definizione di una mod
+## deve venire da un indice già costruito, senza ricreare l'elenco (niente allocazioni per nota).
+func test_definizione_mod_senza_ricostruire_l_elenco() -> void:
+	var a: Dictionary = ModSystem.definition(ModId.Id.HIDDEN)
+	var b: Dictionary = ModSystem.definition(ModId.Id.HIDDEN)
+	assert_true(is_same(a, b), "stessa voce indicizzata")
+	assert_eq(String(a.get("acronym", "")), "NA")
+	assert_true(ModSystem.definition(9999).is_empty(), "id sconosciuto")

@@ -186,7 +186,9 @@ func _read_report() -> void:
 
 func _progress(phase: String, n: int, total: int) -> void:
 	if _phase != phase:
-		_log(ImportProgress.phase_label(phase))
+		var line: String = ImportProgress.log_line(phase)
+		if not line.is_empty():
+			_log(line)
 	if _phase != phase or _done != n or _total != total:
 		_last = Time.get_ticks_msec()
 	_phase = phase
@@ -202,6 +204,10 @@ func _skin_finished(title: String, ok: bool) -> void:
 	if ok:
 		skins += 1
 		_log("✓ Skin " + title)
+		# Skin in uso appena sostituita: la copia in memoria ha le texture vecchie. La prossima
+		# schermata che ne ha bisogno la ricarica (dalla cache appena preparata).
+		if title == Settings.skin_name:
+			Game.skin = null
 	else:
 		_error(_skin.error)
 	_skin = null

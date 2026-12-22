@@ -49,42 +49,6 @@ func test_mania_lane_at() -> void:
 	assert_eq(TouchLayout.mania_lane_at(z, Vector2(5, 700)), -1, "fuori dallo stage")
 
 
-# ------------------------------------------------------------------ zone Tamburo
-
-func test_taiko_preset_a_fasce() -> void:
-	var attese: Dictionary = {"KDDK": [0, 1, 2, 3], "DDKK": [1, 2, 0, 3], "KKDD": [0, 3, 1, 2]}
-	for preset in attese:
-		var z: Array[Dictionary] = TouchLayout.taiko_zones(SCHERMO, preset, 0.5, 0.35, 0.7, false)
-		assert_eq(z.size(), 4, preset)
-		for i in 4:
-			assert_eq(int(z[i]["lane"]), int(attese[preset][i]), "%s fascia %d" % [preset, i])
-		var r: Rect2 = z[0]["rect"]
-		assert_almost(r.position.y, 360.0, 0.01, "metà inferiore")
-		assert_almost(r.size.x, 320.0, 0.01)
-	var k: Array[Dictionary] = TouchLayout.taiko_zones(SCHERMO, "KDDK", 0.5, 0.35, 0.7, false)
-	assert_eq(TouchLayout.taiko_lane_at(k, Vector2(100, 600)), 0, "bordo sx")
-	assert_eq(TouchLayout.taiko_lane_at(k, Vector2(500, 600)), 1, "centro sx")
-	assert_eq(TouchLayout.taiko_lane_at(k, Vector2(1200, 600)), 3, "bordo dx")
-	assert_eq(TouchLayout.taiko_lane_at(k, Vector2(500, 100)), -1, "metà alta: niente")
-
-
-func test_taiko_tamburo_tattile() -> void:
-	var z: Array[Dictionary] = TouchLayout.taiko_zones(SCHERMO, "DRUM", 0.5, 0.35, 0.7, false)
-	var g: Dictionary = TouchLayout.drum_geometry(SCHERMO, 0.5, 0.35, 0.7)
-	var c: Vector2 = g["center"]
-	var r_in: float = g["inner"]
-	var r_out: float = g["outer"]
-	assert_eq(TouchLayout.taiko_lane_at(z, c + Vector2(-10, -r_in * 0.5)), 1, "interno sx = centro sx")
-	assert_eq(TouchLayout.taiko_lane_at(z, c + Vector2(10, -r_in * 0.5)), 2, "interno dx = centro dx")
-	var corona: float = (r_in + r_out) * 0.5
-	assert_eq(TouchLayout.taiko_lane_at(z, c + Vector2(-corona, 0).rotated(0.3)), 0, "corona sx = bordo sx")
-	assert_eq(TouchLayout.taiko_lane_at(z, c + Vector2(0, -corona).rotated(0.2)), 3, "corona dx = bordo dx")
-	assert_eq(TouchLayout.taiko_lane_at(z, Vector2(30, 30)), -1, "fuori dal tamburo: niente")
-	var tutto: Array[Dictionary] = TouchLayout.taiko_zones(SCHERMO, "DRUM", 0.5, 0.35, 0.7, true)
-	assert_eq(TouchLayout.taiko_lane_at(tutto, Vector2(30, 30)), 0, "schermo esterno = bordo (sx)")
-	assert_eq(TouchLayout.taiko_lane_at(tutto, Vector2(1250, 30)), 3, "schermo esterno = bordo (dx)")
-
-
 func test_area_sicura_in_viewport() -> void:
 	# finestra 640×360 a (100, 50); viewport logico 1280×720 (scala 2); area sicura dello schermo
 	# che taglia 20 px a sinistra della finestra
@@ -100,7 +64,7 @@ func test_area_sicura_in_viewport() -> void:
 # ------------------------------------------------------------------ dito -> corsia
 
 func test_accordo_a_quattro_dita() -> void:
-	var t := FingerLaneTracker.new(4, true, true)
+	var t := FingerLaneTracker.new(4)
 	var ev: Array[Vector2i] = []
 	for f in 4:
 		ev.append_array(t.touch_down(f, f))
@@ -110,7 +74,7 @@ func test_accordo_a_quattro_dita() -> void:
 
 
 func test_rilascio_legato_allo_stesso_dito() -> void:
-	var t := FingerLaneTracker.new(4, true, true)
+	var t := FingerLaneTracker.new(4)
 	assert_eq(t.touch_down(7, 2), [Vector2i(2, 1)] as Array[Vector2i])
 	# il dito scivola fuori dalle zone: la corsia resta premuta (nota lunga salva)
 	assert_eq(t.touch_move(7, -1).size(), 0)
@@ -119,29 +83,22 @@ func test_rilascio_legato_allo_stesso_dito() -> void:
 
 
 func test_due_dita_stessa_colonna_4k() -> void:
-	var t := FingerLaneTracker.new(4, true, true)
+	var t := FingerLaneTracker.new(4)
 	t.touch_down(1, 0)
 	assert_eq(t.touch_down(2, 0).size(), 0, "il secondo dito non ripreme")
 	assert_eq(t.touch_up(1).size(), 0, "la colonna resta premuta dal secondo dito")
 	assert_eq(t.touch_up(2), [Vector2i(0, 0)] as Array[Vector2i])
 
 
-func test_tamburo_ogni_tocco_e_un_colpo() -> void:
-	var t := FingerLaneTracker.new(4, false, false)
-	assert_eq(t.touch_down(1, 1).size(), 1)
-	assert_eq(t.touch_down(2, 1), [Vector2i(1, 1)] as Array[Vector2i], "secondo dito sulla stessa fascia = nuovo colpo")
-	assert_eq(t.touch_move(2, 3).size(), 0, "niente scivolamento nel Tamburo")
-
-
 func test_scivolamento_tra_colonne_4k() -> void:
-	var t := FingerLaneTracker.new(4, true, true)
+	var t := FingerLaneTracker.new(4)
 	t.touch_down(3, 1)
 	assert_eq(t.touch_move(3, 2), [Vector2i(1, 0), Vector2i(2, 1)] as Array[Vector2i])
 	assert_eq(t.finger_lane(3), 2)
 
 
 func test_tastiera_ignora_ripetizioni_e_rilascio_perso() -> void:
-	var t := FingerLaneTracker.new(4, true, true)
+	var t := FingerLaneTracker.new(4)
 	assert_eq(t.key_down(0).size(), 1)
 	assert_eq(t.key_down(0).size(), 0, "ripetizione ignorata")
 	assert_eq(t.key_up(0).size(), 1)
@@ -151,7 +108,7 @@ func test_tastiera_ignora_ripetizioni_e_rilascio_perso() -> void:
 
 
 func test_release_all() -> void:
-	var t := FingerLaneTracker.new(4, true, true)
+	var t := FingerLaneTracker.new(4)
 	t.touch_down(0, 0)
 	t.key_down(3)
 	assert_eq(t.release_all(), [Vector2i(0, 0), Vector2i(3, 0)] as Array[Vector2i])

@@ -8,9 +8,7 @@
 class_name SdfBatch
 extends MultiMeshInstance2D
 
-## DRUM: il colore NON è un colore ma le intensità delle 4 corsie (r = bordo sx, g = centro sx,
-## b = centro dx, a = bordo dx). RECT: rettangolo pieno (pannelli che devono coprire le forme).
-enum Shape { NOTE = 0, BODY = 1, RECEPTOR = 2, CIRCLE = 3, RING = 4, CAPSULE = 5, SWELL = 6, DIAMOND = 7, DRUM = 8, RECT = 9 }
+enum Shape { NOTE = 0, BODY = 1, RECEPTOR = 2 }
 
 const SHADER_PATH := "res://src/gameplay/shaders/sdf_shapes.gdshader"
 ## Margine per il bagliore attorno a ogni forma (pixel), uguale all'uniform glow_px dello shader.
@@ -19,6 +17,8 @@ const STRIDE := 16
 
 var capacity: int = 0
 var count: int = 0
+## Forme scartate nel frame corrente perché il lotto era pieno.
+var dropped: int = 0
 var _buf := PackedFloat32Array()
 var _mm_rid: RID
 
@@ -41,9 +41,6 @@ func _init(p_capacity: int = 512) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = shader()
 	mat.set_shader_parameter("glow_px", GLOW_PX)
-	mat.set_shader_parameter("drum_center_colour", Palette.ACCENT_DON)
-	mat.set_shader_parameter("drum_rim_colour", Palette.ACCENT_KAT)
-	mat.set_shader_parameter("drum_base_colour", Palette.SURFACE_CARD)
 	material = mat
 
 
@@ -69,6 +66,7 @@ static func unit_quad() -> ArrayMesh:
 
 func begin() -> void:
 	count = 0
+	dropped = 0
 
 
 ## Tempo delle animazioni dello shader (secondi): dal tempo della canzone, non dall'orologio.
@@ -79,6 +77,7 @@ func set_anim_time(seconds: float) -> void:
 ## Forma centrata in centre, mezza dimensione half (pixel), colore e bagliore 0..1.
 func add(shape: int, centre: Vector2, half: Vector2, colour: Color, glow: float = 0.0) -> void:
 	if count >= capacity:
+		dropped += 1
 		return
 	var o: int = count * STRIDE
 	var qw: float = half.x * 2.0 + GLOW_PX * 2.0
@@ -112,6 +111,22 @@ func add_rect(shape: int, r: Rect2, colour: Color, glow: float = 0.0) -> void:
 func commit() -> void:
 	if count > 0:
 		RenderingServer.multimesh_set_buffer(_mm_rid, _buf)
+	multimesh.visible_instance_count = count
+	# Frame pieno: si cresce per i frame successivi (potenze di due, quindi poche volte per
+	# partita e mai per nota). Le forme scartate mancano solo in questo frame.
+	if dropped > 0:
+		_grow(count + dropped)
+
+
+func _grow(needed: int) -> void:
+	var new_capacity: int = maxi(1, capacity)
+	while new_capacity < needed:
+		new_capacity *= 2
+	capacity = new_capacity
+	_buf.resize(capacity * STRIDE)
+	multimesh.instance_count = capacity
+	# Cambiare instance_count svuota il MultiMesh: si ricarica subito il frame appena disegnato.
+	RenderingServer.multimesh_set_buffer(_mm_rid, _buf)
 	multimesh.visible_instance_count = count
 
 

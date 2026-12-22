@@ -4,7 +4,7 @@
 ## Fasi:
 ##   importa: crea un .osk dalla skin sintetica completa dei test di rendering, lo "trascina" sulla
 ##            schermata Importa (segnale files_dropped della finestra, come fa Windows), aspetta la
-##            fine, la sceglie dalla scheda Skin delle Impostazioni e gioca 4K e Tamburo in automatico
+##            fine, la sceglie dalla scheda Skin delle Impostazioni e gioca in automatico
 ##            controllando che il campo di gioco disegni dall'atlas della skin;
 ##   esci:    avvia l'importazione di una skin e chiude il gioco subito (niente "Thread destroyed",
 ##            niente risorse in uso all'uscita: lo si legge nell'output di Godot);
@@ -15,7 +15,6 @@ extends Node
 const RenderFixtures := preload("res://tests/unit/render/render_skin_fixtures.gd")
 const SKIN_NAME := "qa_skin_completa"
 const MANIA := "res://songs/ritmo_tenute_140/ritmo_tenute_140_note_lunghe.osu"
-const TAIKO := "res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu"
 const MAX_FRAMES := 1200
 
 var _failures: int = 0
@@ -100,8 +99,7 @@ func _import_and_play() -> void:
 		return
 	print("  OK      scelta nelle Impostazioni (%d pagine atlas)" % Game.skin.pages.size())
 	await _photo_if_requested("impostazioni")
-	for path in [MANIA, TAIKO]:
-		await _play(path)
+	await _play(MANIA)
 
 
 func _play(path: String) -> void:
@@ -113,7 +111,7 @@ func _play(path: String) -> void:
 	if gp == null:
 		_fail("la partita non parte: " + path.get_file())
 		return
-	var field: Node = gp.get("_taiko") if gp.get("_taiko") != null else gp.get("_mania")
+	var field: Node = gp.get("_mania")
 	# qualche secondo di partita vera (orologio audio), poi la foto
 	var clock: SongClock = gp.get("_clock")
 	var end_usec: int = Time.get_ticks_usec() + 15_000_000

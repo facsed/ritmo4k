@@ -1,0 +1,4 @@
+# Impostazioni locali di ritmo4k per i checkout considerati attendibili.
+sandbox_mode = "workspace-write"
+approval_policy = "on-request"
+model_reasoning_effort = "high"

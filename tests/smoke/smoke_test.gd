@@ -68,6 +68,7 @@ func _ready() -> void:
 	await _phase_anchors()
 	await _phase_catalog()
 	await _phase_wizard()
+	await _phase_practice()
 	await _phase_flow()
 	if saved_cfg.is_empty():
 		DirAccess.remove_absolute(Settings.PATH)
@@ -119,6 +120,41 @@ func _phase_instantiate() -> void:
 		print("  OK      ", path)
 
 
+# ------------------------------------------------------------------ pratica
+
+## Il pannello della Pratica riavvia il tratto in qualunque momento. Con una corsia tenuta il
+## rilascio arrivava alle regole appena create con il tempo vecchio (tutte le note fino a lì
+## diventavano MISS); durante il conto alla rovescia il numero restava sullo schermo.
+func _phase_practice() -> void:
+	print("- pratica")
+	Game.play_settings = Settings.make_play_settings(Game.selected_info.osu_path)
+	Game.play_settings.practice = true
+	var screen := (load("res://src/gameplay/gameplay_screen.tscn") as PackedScene).instantiate() as Control
+	add_child(screen)
+	await get_tree().process_frame
+	(screen.get("_clock") as SongClock).seek(20000.0)
+	var down := InputEventKey.new()
+	down.keycode = OS.find_keycode_from_string(Settings.keys_mania[0])
+	down.pressed = true
+	var router := screen.get("_router") as TouchInputRouter
+	router.handle_event(down)
+	if not router.is_lane_down(0):
+		_fail("pratica: la corsia di prova non risulta premuta")
+	screen.call("_on_practice_changed", "rate", 0.05)
+	var judged: int = (screen.get("_ruleset") as Ruleset).events.size()
+	if judged > 0:
+		_fail("pratica: %d giudizi appena riavviato il tratto" % judged)
+	screen.call("_pause")
+	screen.call("_resume")
+	screen.call("_on_practice_changed", "a", 1000.0)
+	if (screen.get("_countdown") as Label).visible or (screen.get("_pause_menu") as Control).visible:
+		_fail("pratica: conto alla rovescia o menu rimasti sullo schermo dopo il riavvio")
+	screen.queue_free()
+	await get_tree().process_frame
+	_prepare_fake_result()
+	print("  OK      riavvio del tratto")
+
+
 # ------------------------------------------------------------------ fase 2
 
 func _phase_anchors() -> void:
@@ -166,8 +202,8 @@ static func check_screen_fills(inst: Control, vs: Vector2) -> PackedStringArray:
 		var need: Vector2 = screen.body.get_combined_minimum_size()
 		if need.x > expected.size.x + 0.5 or need.y > expected.size.y + 0.5:
 			out.append("il contenuto chiede %s ma ci sono %s: esce dallo schermo" % [need, expected.size])
-	elif inst.get("_mania") != null or inst.get("_taiko") != null:
-		var field: Control = inst.get("_mania") if inst.get("_mania") != null else inst.get("_taiko")
+	elif inst.get("_mania") != null:
+		var field: Control = inst.get("_mania")
 		if field.size.x < vs.x - 1.0:
 			out.append("campo di gioco largo %.0f su %.0f" % [field.size.x, vs.x])
 	return out
@@ -183,36 +219,34 @@ const WIZARD := "res://src/ui/screens/calibration_wizard.tscn"
 const WIZARD_PHASES: Array[String] = ["0", "1", "1r", "1x", "2", "2t", "3", "3r"]
 
 
-## Wizard a 1280×720, 4K e Tamburo, in tutte le fasi (dati sintetici di --fase=): nessun testo
+## Wizard a 1280×720, in tutte le fasi (dati sintetici di --fase=): nessun testo
 ## di pulsante tagliato, il pannello non costringe a scorrere per raggiungere i controlli e la
-## striscia compatta non copre il titolo. (QA v0.3: «Avanti: allineam» tagliato nel 4K, passi
-## ±1/±10 e «‹ Allineamento» nascosti sotto lo scorrimento nel Tamburo.)
+## striscia compatta non copre il titolo. (QA v0.3: «Avanti: allineam» tagliato, passi
+## ±1/±10 nascosti sotto lo scorrimento.)
 func _phase_wizard() -> void:
 	print("- wizard offset, tutte le fasi")
-	for taiko in [false, true]:
-		for fase in WIZARD_PHASES:
-			var vp := SubViewport.new()
-			vp.size = Vector2i(BASE_SIZE)
-			vp.disable_3d = true
-			add_child(vp)
-			var w: CalibrationWizard = (load(WIZARD) as PackedScene).instantiate() as CalibrationWizard
-			vp.add_child(w)
-			for i in 3:
-				await get_tree().process_frame
-			w._change_mode(BeatmapData.Mode.TAIKO if taiko else BeatmapData.Mode.MANIA)
-			w._apply_debug_phase(fase)
-			for i in 6:
-				await get_tree().process_frame
-			var label: String = "%s fase %s" % ["Tamburo" if taiko else "4K", fase]
-			var problems: PackedStringArray = find_clipped_buttons(w)
-			problems.append_array(wizard_layout_problems(w))
-			for p in problems:
-				_fail("wizard %s: %s" % [label, p])
-			if problems.is_empty():
-				print("  OK      wizard ", label)
-			w._release_audio()
-			vp.queue_free()
+	for fase in WIZARD_PHASES:
+		var vp := SubViewport.new()
+		vp.size = Vector2i(BASE_SIZE)
+		vp.disable_3d = true
+		add_child(vp)
+		var w: CalibrationWizard = (load(WIZARD) as PackedScene).instantiate() as CalibrationWizard
+		vp.add_child(w)
+		for i in 3:
 			await get_tree().process_frame
+		w._apply_debug_phase(fase)
+		for i in 6:
+			await get_tree().process_frame
+		var label: String = "fase " + fase
+		var problems: PackedStringArray = find_clipped_buttons(w)
+		problems.append_array(wizard_layout_problems(w))
+		for p in problems:
+			_fail("wizard %s: %s" % [label, p])
+		if problems.is_empty():
+			print("  OK      wizard ", label)
+		w._release_audio()
+		vp.queue_free()
+		await get_tree().process_frame
 
 
 ## Pulsanti visibili il cui testo non entra (clip_text lo taglierebbe a metà parola).
@@ -250,6 +284,14 @@ static func wizard_layout_problems(w: CalibrationWizard) -> PackedStringArray:
 		var title := Rect2(w._title.global_position, w._title.get_combined_minimum_size())
 		if Rect2(w._mini.global_position, w._mini.size).intersects(title):
 			out.append("la striscia compatta copre il titolo")
+	# Il titolo non entra nelle colonne del 4K (QA 2026-12: la fine del titolo stava
+	# sopra la prima colonna).
+	var title_text := Rect2(w._title.global_position, w._title.get_combined_minimum_size())
+	if w._mania != null and w._mania.is_visible_in_tree():
+		var stage: Rect2 = w._mania.stage_bounds()
+		var stage_left: float = TouchInputRouter.viewport_safe_rect(w.get_viewport_rect().size).position.x + stage.position.x
+		if title_text.end.x + 12.0 > stage_left:  # almeno 12 px di respiro
+			out.append("il titolo (fino a %.0f px) entra nelle colonne (da %.0f px)" % [title_text.end.x, stage_left])
 	return out
 
 
@@ -264,8 +306,6 @@ func _phase_flow() -> void:
 	if infos.is_empty():
 		_fail("nessuna mappa in res://songs")
 		return
-	# Lista completa, senza filtri rimasti da una sessione precedente.
-	Settings.song_filter_mode = -1
 	await _phase_preview()
 	for info in infos:
 		await _play_one(info)
@@ -285,11 +325,7 @@ const OFFSET_MAP_MS := 15.0
 func _phase_offsets(infos: Array[BeatmapInfo]) -> void:
 	print("- offset a 3 livelli diversi da zero")
 	var picked: Array[BeatmapInfo] = []
-	for want_taiko in [false, true]:
-		for info in infos:
-			if (info.mode == BeatmapData.Mode.TAIKO) == want_taiko:
-				picked.append(info)
-				break
+	picked.append(infos[0])
 	Settings.set_device_audio_offset(OFFSET_DEVICE_MS)
 	Settings.set_visual_offset(OFFSET_VISUAL_MS)
 	for info in picked:
@@ -319,7 +355,7 @@ static func check_clock_offsets(clock: SongClock, osu_path: String) -> PackedStr
 
 
 ## Partite in automatico con una skin importata completa (sintetica, generata dal test):
-## rendering dall'atlas in 4K e Tamburo, animazioni, giudizi e corpi LN della skin.
+## rendering dall'atlas, animazioni, giudizi e corpi LN della skin.
 func _phase_skin(infos: Array[BeatmapInfo]) -> void:
 	print("- partite con skin importata (sintetica)")
 	var skin: SkinConfig = SkinLoader.load_skin_dir(RenderFixtures.render_complete())
@@ -327,14 +363,7 @@ func _phase_skin(infos: Array[BeatmapInfo]) -> void:
 		_fail("skin sintetica non caricata")
 		return
 	var picked: Array[BeatmapInfo] = []
-	var seen_taiko: bool = false
-	var seen_mania: bool = false
-	for info in infos:
-		var taiko: bool = info.mode == BeatmapData.Mode.TAIKO
-		if (taiko and not seen_taiko) or (not taiko and not seen_mania):
-			picked.append(info)
-			seen_taiko = seen_taiko or taiko
-			seen_mania = seen_mania or not taiko
+	picked.append(infos[0])
 	var old_skin: SkinConfig = Game.skin
 	Game.skin = skin
 	_expect_skinned = true
@@ -385,19 +414,12 @@ func _play_one(info: BeatmapInfo, rate: float = 1.0) -> void:
 	gp.set("_clock", fake)
 	(gp.get("_router") as TouchInputRouter).set("_clock", fake)
 
-	var taiko: TaikoPlayfield = gp.get("_taiko")
 	if _expect_skinned:
-		var field: Node = taiko if taiko != null else gp.get("_mania")
+		var field: Node = gp.get("_mania")
 		await get_tree().process_frame
 		if field == null or not bool(field.get("_skinned")):
 			_fail(name + ": la skin sintetica non è usata dal campo di gioco")
-	var swell_seen: int = 0
-	var swells: int = 0
-	if taiko != null:
-		for o in taiko.beatmap.hit_objects:
-			if o.kind == HitObjectData.Kind.SWELL:
-				swells += 1
-	var drawn: Control = taiko if taiko != null else gp.get("_mania")
+	var drawn: Control = gp.get("_mania")
 	var visual_errors: int = 0
 	var limit: int = int((info.duration_ms + 10000.0) / STEP_MS)
 	var frames: int = 0
@@ -414,8 +436,6 @@ func _play_one(info: BeatmapInfo, rate: float = 1.0) -> void:
 			if absf(got - want) > 0.01:
 				visual_errors += 1
 				_fail("%s: il playfield disegna a %.2f ms invece di %.2f (offset visivo %.1f ms × %.2f)" % [name, got, want, fake.visual_offset_ms, fake.get_rate()])
-		if taiko != null:
-			swell_seen = maxi(swell_seen, int(taiko.get("_swell_hits")))
 		var hud: GameHud = gp.get("_hud")
 		var acc_text: String = String(hud.get("_acc_text")) if hud != null else ""
 		if acc_text.to_lower().contains("nan") or acc_text.to_lower().contains("inf"):
@@ -427,8 +447,6 @@ func _play_one(info: BeatmapInfo, rate: float = 1.0) -> void:
 		return
 	for p in check_result(Game.last_result, info.osu_path):
 		_fail(name + ": " + p)
-	if swells > 0 and swell_seen == 0:
-		_fail(name + ": il contatore della girandola non ha ricevuto colpi")
 	for p in find_bad_texts(res):
 		_fail(name + ": testo nei Risultati " + p)
 	for p in check_bands(Game.load_selected_beatmap()):
@@ -672,12 +690,6 @@ func _phase_preview() -> void:
 		_fail("chiusura anteprima ha spostato il clock")
 	screen._practice_button.button_pressed = false
 	screen._set_rate(1.0)
-	screen._list.select_path("res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu",true)
-	if await _preview_loaded(screen):
-		screen._toggle_preview()
-		if not screen._preview.is_taiko or not screen._preview.playfield is TaikoPlayfield:
-			_fail("renderer Tamburo in anteprima")
-		screen.handle_back()
 	# _wait_scene deve osservare un vero cambio scena prima della prossima partita.
 	screen.handle_back()
 	if await _wait_scene(Router.HUB) == null:

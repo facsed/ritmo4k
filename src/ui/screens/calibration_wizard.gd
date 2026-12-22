@@ -3,7 +3,7 @@
 ## Le decisioni (fasi, offset da provare, stime) stanno in CalibrationFlow, logica pura e testata.
 ## Questa schermata fa da adattatore:
 ##  - SongClock riproduce CalibrationTrack.generate() (metronomo sintetico a 120 BPM);
-##  - il playfield (ManiaPlayfield o TaikoPlayfield, la modalità scelta) disegna CalibrationChart;
+##  - il playfield (ManiaPlayfield) disegna CalibrationChart;
 ##  - TouchInputRouter manda tastiera, tocchi e mouse (come un dito) con il tempo dell'evento;
 ##  - nessun hitsound in tutto il wizard: si sente solo il metronomo.
 ##
@@ -11,7 +11,7 @@
 ## Esc / tasto Indietro: chiede conferma e, se si esce, non salva nulla. La traccia audio
 ## viene liberata all'uscita.
 ##
-## Argomenti di prova (dopo "--"): --modo=4k|tamburo  --fase=0|1|1r|1x|2|2t|3|3r
+## Argomenti di prova (dopo "--"): --fase=0|1|1r|1x|2|2t|3|3r
 ## (1r = stima affidabile, 1x = stima non affidabile, 2t = tocca a vista, 3r = risultato),
 ## più quelli di UiScreen: --foto= --size= --attesa=.
 class_name CalibrationWizard
@@ -22,12 +22,10 @@ const ALIGN_LOOP_END_MS := 58000.0
 ## Volume minimo del metronomo (anche con la musica quasi a zero bisogna sentirlo).
 const MIN_VOLUME := 0.5
 const PANEL_MAX_W := 470.0
-## Tamburo: altezza della corsia (frazione dell'area sicura). Il pannello sta sotto: con 0,28 a
-## 720 px i pulsanti di passo della fase 2 finivano tagliati a metà in fondo allo scorrimento.
-const TAIKO_LANE_FRACTION := 0.24
-## Tamburo: spazio tra corsia e pannello con e senza la barra degli errori (alta 48 px).
-const TAIKO_GAP_WITH_BAR := 66.0
-const TAIKO_GAP_NO_BAR := 12.0
+## Titolo della barra in alto: dimensione piena e minima, respiro dalla prima colonna del 4K.
+const TITLE_FONT_SIZE := 28
+const TITLE_MIN_FONT_SIZE := 18
+const TITLE_MARGIN := 16.0
 ## Pulsanti «avanti» delle fasi 1 e 2. «Avanti: allineamento ›» e «Avanti: verifica ›» non
 ## entravano nel pannello del 4K (470 px al massimo) e venivano tagliati: stesso stile di «‹ Fase 1».
 const AVANTI_FASE_2 := "Fase 2  ›"
@@ -39,7 +37,6 @@ var _router: TouchInputRouter
 var _track: AudioStreamWAV
 var _skin: SkinConfig
 var _mania: ManiaPlayfield
-var _taiko: TaikoPlayfield
 var _pressed: Array[bool] = [false, false, false, false]
 ## true mentre il metronomo gira per la fase corrente.
 var _running: bool = false
@@ -89,7 +86,7 @@ func _build() -> void:
 	if not OS.has_feature("mobile"):
 		Settings.refresh_audio_profile(false)  # PC: profilo dal dispositivo d'uscita attuale
 	var cfg: OffsetConfig = Settings.offset_config()
-	_flow = CalibrationFlow.new(_start_mode(), cfg.active_profile, cfg.audio_offset_ms(),
+	_flow = CalibrationFlow.new(cfg.active_profile, cfg.audio_offset_ms(),
 			cfg.visual_offset_ms(Settings.current_refresh_hz()))
 	_skin = Game.skin if Game.skin != null else SkinLoader.load_by_name(Settings.skin_name)
 
@@ -163,49 +160,23 @@ func _build() -> void:
 		_apply_debug_phase.call_deferred(str(user_args()["fase"]))
 
 
-func _start_mode() -> int:
-	var arg: String = str(user_args().get("modo", "")).to_lower()
-	if arg == "tamburo" or arg == "taiko":
-		return BeatmapData.Mode.TAIKO
-	if arg == "4k":
-		return BeatmapData.Mode.MANIA
-	if Game.selected_info != null and Game.selected_info.mode == BeatmapData.Mode.TAIKO:
-		return BeatmapData.Mode.TAIKO
-	return BeatmapData.Mode.MANIA
-
-
-func _is_taiko() -> bool:
-	return _flow.mode == BeatmapData.Mode.TAIKO
-
-
-## Crea (o ricrea, se cambia la modalità) il playfield vero. Si usa solo la sua API pubblica.
+## Crea il playfield vero. Si usa solo la sua API pubblica.
 func _build_playfield() -> void:
 	if _mania != null:
 		_mania.queue_free()
 		_mania = null
-	if _taiko != null:
-		_taiko.queue_free()
-		_taiko = null
-	_empty_map = CalibrationChart.make_beatmap(_flow.mode, 0.0)  # solo il punto di tempo, nessuna nota
+	_empty_map = CalibrationChart.make_beatmap(0.0)  # solo il punto di tempo, nessuna nota
 	var b: BeatmapData = _empty_map
-	if _is_taiko():
-		_taiko = TaikoPlayfield.new()
-		_taiko.skin = _skin
-		_taiko.scroll_multiplier = Settings.taiko_scroll_multiplier
-		add_child(_taiko)
-		move_child(_taiko, _clock.get_index() + 1)  # sotto pannelli e sovrimpressioni
-		_set_beatmap(b)
-	else:
-		_mania = ManiaPlayfield.new()
-		_mania.skin = _skin
-		_mania.scroll_speed = Settings.scroll_speed
-		add_child(_mania)
-		move_child(_mania, _clock.get_index() + 1)
-		_set_beatmap(b)
+	_mania = ManiaPlayfield.new()
+	_mania.skin = _skin
+	_mania.scroll_speed = Settings.scroll_speed
+	add_child(_mania)
+	move_child(_mania, _clock.get_index() + 1)
+	_set_beatmap(b)
 
 
 func _setup_router() -> void:
-	_router.setup(_clock, _flow.mode, 4)
+	_router.setup(_clock, 4)
 	_router.mouse_as_touch = not OS.has_feature("mobile")  # su PC il mouse fa da dito
 
 
@@ -216,7 +187,7 @@ func _build_top_bar() -> void:
 	back.custom_minimum_size = Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)
 	back.add_theme_font_size_override("font_size", 30)
 	_top.add_child(back)
-	_title = Menu.heading("", 28)
+	_title = Menu.heading("", TITLE_FONT_SIZE)
 	_title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_top.add_child(_title)
 
@@ -224,8 +195,7 @@ func _build_top_bar() -> void:
 # ------------------------------------------------------------------ disposizione
 
 ## Posiziona playfield, pannelli e barra secondo viewport, area sicura e layout touch.
-## 4K: playfield a tutto schermo con le colonne VERE del layout touch, pannello nel lato libero.
-## Tamburo: corsia in alto, pannello sotto.
+## Playfield a tutto schermo con le colonne VERE del layout touch, pannello nel lato libero.
 func _layout() -> void:
 	if _flow == null:
 		return
@@ -236,33 +206,25 @@ func _layout() -> void:
 	_top.size = Vector2(safe.size.x * 0.45, UiTheme.BUTTON_HEIGHT)
 	var top_bottom: float = _top.position.y + UiTheme.BUTTON_HEIGHT + 10.0
 	var panel_rect: Rect2
-	if _is_taiko():
-		_taiko.position = Vector2(safe.position.x, top_bottom + 6.0)
-		_taiko.size = Vector2(safe.size.x, safe.size.y * TAIKO_LANE_FRACTION)
-		var below: float = _taiko.position.y + _taiko.size.y
-		_error_bar.position = Vector2(safe.get_center().x - 220.0, below + 10.0)
-		# Il pannello sta sotto la barra degli errori quando è visibile (risultato della verifica),
-		# altrimenti subito sotto la corsia: a 720 px di altezza ogni riga conta.
-		var panel_top: float = taiko_panel_top(below, _error_bar.visible)
-		panel_rect = Rect2(safe.position.x + 16.0, panel_top, safe.size.x - 32.0, safe.end.y - panel_top - 16.0)
-		_center.position = Vector2(safe.get_center().x - 100.0, _taiko.position.y + _taiko.size.y * 0.5 - 70.0)
-	else:
-		_mania.layout_visual(safe)
-		var stage := _mania.stage_bounds()
-		var bottom := safe.end.y
-		var left := safe.position.x + stage.position.x
-		var right := safe.position.x + stage.end.x
-		var stage_mid: float = (left + right) * 0.5
-		var hit_y: float = safe.position.y + safe.size.y * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
-		_error_bar.position = Vector2(stage_mid - 220.0, minf((hit_y + bottom) * 0.5 - 12.0, bottom - 54.0))
-		var space_r: float = safe.end.x - right
-		var space_l: float = left - safe.position.x
-		var w: float = clampf(maxf(space_r, space_l) - 40.0, 300.0, PANEL_MAX_W)
-		var x: float = safe.position.x + (space_l - w) * 0.5
-		if space_r + 40.0 >= space_l:  # a pari spazio il pannello va a destra
-			x = right + (space_r - w) * 0.5
-		panel_rect = Rect2(x, top_bottom, w, safe.end.y - top_bottom - 16.0)
-		_center.position = Vector2(stage_mid - 100.0, bottom * 0.30)
+	_mania.layout_visual(safe)
+	var stage := _mania.stage_bounds()
+	var bottom := safe.end.y
+	var left := safe.position.x + stage.position.x
+	var right := safe.position.x + stage.end.x
+	var stage_mid: float = (left + right) * 0.5
+	var hit_y: float = safe.position.y + safe.size.y * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
+	_error_bar.position = Vector2(stage_mid - 220.0, minf((hit_y + bottom) * 0.5 - 12.0, bottom - 54.0))
+	var space_r: float = safe.end.x - right
+	var space_l: float = left - safe.position.x
+	var w: float = clampf(maxf(space_r, space_l) - 40.0, 300.0, PANEL_MAX_W)
+	var x: float = safe.position.x + (space_l - w) * 0.5
+	if space_r + 40.0 >= space_l:  # a pari spazio il pannello va a destra
+		x = right + (space_r - w) * 0.5
+	panel_rect = Rect2(x, top_bottom, w, safe.end.y - top_bottom - 16.0)
+	_center.position = Vector2(stage_mid - 100.0, bottom * 0.30)
+	# Il titolo sta nel margine a sinistra delle colonne: su schermi stretti si rimpicciolisce
+	# invece di finire sopra la prima colonna.
+	_fit_title(left - _top.position.x - UiTheme.BUTTON_HEIGHT - 12.0 - TITLE_MARGIN)
 	_error_bar.size = Vector2(440.0, 48.0)
 	_center.size = Vector2(200.0, 140.0)
 	_panel.position = panel_rect.position
@@ -275,16 +237,21 @@ func _layout() -> void:
 	_mini.size = ms
 	_hint.visible = _mini.visible
 	_hint.text = _tap_hint()
-	_hint.position = Vector2(safe.end.x - 616.0, _mini.position.y + ms.y + 6.0)
+	var hint_y: float = _mini.position.y + ms.y + 6.0
+	_hint.position = Vector2(safe.end.x - 616.0, hint_y)
 	_hint.size = Vector2(600.0, 24.0)
 	# Router: i tocchi sui pannelli non sono colpi. I pannelli sono registrati come Control
 	# bloccanti (_build): qui resta solo un bordo di respiro attorno al «‹», piccolo bersaglio.
 	_router.blocked_rects = [Rect2(_top.position, Vector2(UiTheme.BUTTON_HEIGHT, UiTheme.BUTTON_HEIGHT)).grow(8.0)]
 
 
-## Tamburo: quota del pannello sotto la corsia (lane_bottom = fondo della corsia).
-static func taiko_panel_top(lane_bottom: float, error_bar_visible: bool) -> float:
-	return lane_bottom + (TAIKO_GAP_WITH_BAR if error_bar_visible else TAIKO_GAP_NO_BAR)
+## Dimensione del titolo: la più grande, fino a TITLE_FONT_SIZE, che entra in max_w.
+func _fit_title(max_w: float) -> void:
+	var font: Font = _title.get_theme_font("font")
+	var fs: int = TITLE_FONT_SIZE
+	while fs > TITLE_MIN_FONT_SIZE and font.get_string_size(_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > max_w:
+		fs -= 1
+	_title.add_theme_font_size_override("font_size", fs)
 
 
 # ------------------------------------------------------------------ pannelli: costruzione
@@ -324,7 +291,7 @@ func _header(phase: int, name: String) -> void:
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_panel_col.add_child(l)
 	_panel_col.add_child(Menu.divider())
-	_title.text = "Calibrazione guidata · " + ("Tamburo" if _is_taiko() else "4K")
+	_title.text = "Calibrazione guidata"
 
 
 func _text(t: String, variation: String = "") -> Label:
@@ -385,7 +352,7 @@ func _show_profile() -> void:
 	if not OS.has_feature("mobile"):
 		var dev: String = AudioServer.output_device
 		_text("Dispositivo d'uscita: %s (profilo preselezionato)" % ("predefinito di sistema" if dev == "Default" else dev), "SmallLabel")
-	# Profili in una griglia che va a capo: 2 per riga nel pannello stretto (4K), 4 in quello largo (Tamburo).
+	# Profili in una griglia che va a capo: di solito 2 per riga.
 	var flow := HFlowContainer.new()
 	_panel_col.add_child(flow)
 	var group := ButtonGroup.new()
@@ -401,14 +368,6 @@ func _show_profile() -> void:
 		flow.add_child(b)
 	_saved_label = _text("", "SmallLabel")
 	_refresh_saved_label()
-	var mode_row := Ui.hbox(12)
-	_panel_col.add_child(mode_row)
-	var ml := Ui.label("Modalità")
-	ml.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mode_row.add_child(ml)
-	var chips := UiChoiceChips.new(["4K", "Tamburo"], 1 if _is_taiko() else 0)
-	chips.selected.connect(func(i: int) -> void: _change_mode(BeatmapData.Mode.TAIKO if i == 1 else BeatmapData.Mode.MANIA))
-	mode_row.add_child(chips)
 	_buttons("Esci", func() -> void: handle_back(), "Inizia  ›", _show_listen_intro)
 
 
@@ -420,16 +379,6 @@ func _refresh_saved_label() -> void:
 	_saved_label.text = "Salvati ora: audio %s (%s) · visivo %s (%d Hz)" % [
 			UiFormat.signed_ms(cfg.audio_offset_ms(_flow.profile), 0), OffsetConfig.profile_label(_flow.profile),
 			UiFormat.signed_ms(cfg.visual_offset_ms(hz), 0), OffsetConfig.refresh_bucket(hz)]
-
-
-func _change_mode(m: int) -> void:
-	if m == _flow.mode:
-		return
-	_flow.set_mode(m)
-	_build_playfield()
-	_setup_router()
-	_set_playfield_dim(0.35)
-	_layout.call_deferred()
 
 
 # ------------------------------------------------------------------ fase 1: ascolto cieco
@@ -453,14 +402,11 @@ func _show_listen_intro() -> void:
 ## Dove si tocca nelle fasi con i tocchi (tasti da Settings, zone del layout touch).
 func _tap_hint() -> String:
 	var k: PackedStringArray = _keys()
-	if _is_taiko():
-		var centre: String = (k[1] + " " + k[2]) if k.size() >= 3 else "F J"
-		return "Centro: %s, oppure tocca le zone del centro" % centre
 	return "Tasti %s oppure tocca le colonne" % " ".join(k)
 
 
 func _keys() -> PackedStringArray:
-	return Settings.keys_taiko if _is_taiko() else Settings.keys_mania
+	return Settings.keys_mania
 
 
 func _start_listen() -> void:
@@ -468,7 +414,7 @@ func _start_listen() -> void:
 	_flow.start_listen()
 	_clear_panel()
 	_use_big_panel(false)
-	_mini_label("Fase 1 · Ascolto cieco", Palette.ACCENT_MANIA)
+	_mini_label("Fase 1 · Ascolto cieco", Palette.LAVENDER)
 	_mini_label("Tocca a tempo con il click")
 	_mini_row.add_child(Ui.button("Annulla", _show_listen_intro, "", UiTheme.TOUCH_MIN))
 	_center.visible = true
@@ -520,7 +466,7 @@ func _show_align(restart: bool = true) -> void:
 	_text("Osserva senza toccare. Le note devono sparire al click. Se sono in ritardo scegli «Note prima», se in anticipo «Note dopo». Audio già corretto di %s." % UiFormat.signed_ms(_flow.audio_offset_ms, 0), "MutedLabel")
 	var vrow := Ui.hbox(12)
 	_panel_col.add_child(vrow)
-	_visual_value = Ui.mono("", 34, Palette.ACCENT_MANIA)
+	_visual_value = Ui.mono("", 34, Palette.LAVENDER)
 	vrow.add_child(_visual_value)
 	_visual_dir = Ui.label("", "MutedLabel")
 	_visual_dir.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -541,15 +487,7 @@ func _show_align(restart: bool = true) -> void:
 	ends.add_child(a)
 	var steps := Ui.hbox(8)
 	steps.alignment = BoxContainer.ALIGNMENT_CENTER
-	if _is_taiko():
-		# Pannello largo e basso (sotto la corsia): i passi stanno sulla riga di «Note prima/dopo».
-		a.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		ends.add_child(steps)
-		var spacer := Control.new()
-		Ui.expand(spacer)
-		ends.add_child(spacer)
-	else:
-		_panel_col.add_child(steps)
+	_panel_col.add_child(steps)
 	var b_label := Ui.label("Note dopo ›", "SmallLabel", HORIZONTAL_ALIGNMENT_RIGHT)
 	b_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	ends.add_child(b_label)
@@ -583,7 +521,7 @@ func _start_align_tap() -> void:
 	_flow.start_align_tap()
 	_clear_panel()
 	_use_big_panel(false)
-	_mini_label("Fase 2 · A vista, senza audio", Palette.ACCENT_MANIA)
+	_mini_label("Fase 2 · A vista, senza audio", Palette.LAVENDER)
 	_mini_label("Tocca quando la nota tocca la linea")
 	_live_count = _mini_label("0", Palette.ACCENT_GOLD)
 	_mini_row.add_child(Ui.button("Annulla", func() -> void:
@@ -615,7 +553,7 @@ func _start_verify() -> void:
 	_error_bar.visible = true
 	_clear_panel()
 	_use_big_panel(false)
-	_mini_label("Fase 3 · Verifica", Palette.ACCENT_MANIA)
+	_mini_label("Fase 3 · Verifica", Palette.LAVENDER)
 	_live_count = _mini_label("")
 	_live_mean = _mini_label("", Palette.ACCENT_GOLD)
 	_mini_row.add_child(_step_button("−1 ms", func() -> void: _nudge_audio(-1.0)))
@@ -627,10 +565,7 @@ func _start_verify() -> void:
 
 
 func _on_verify_judged(e: HitEvent) -> void:
-	if _mania != null:
-		_mania.on_judged(e)
-	else:
-		_taiko.on_judged(e)
+	_mania.on_judged(e)
 	if e.has_offset() and Judgement.is_basic(e.judgement) and not e.is_tail:
 		_error_bar.add(e.offset_ms, e.judgement)
 	_refresh_live()
@@ -676,17 +611,11 @@ func _show_verify_result() -> void:
 			"Ritocca l'offset audio di ±1 ms finché lo scarto è vicino a zero, oppure ripeti.")
 	_text(verdict)
 	var arow := Ui.hbox(8)
-	if _is_taiko():
-		# pannello basso: etichetta e pulsanti sulla stessa riga (una riga in meno da scorrere)
-		var al := Ui.label("Ritocco fine dell'offset audio:", "SmallLabel")
-		al.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		arow.add_child(al)
-	else:
-		_text("Ritocco fine dell'offset audio:", "SmallLabel")
-		arow.alignment = BoxContainer.ALIGNMENT_CENTER
+	_text("Ritocco fine dell'offset audio:", "SmallLabel")
+	arow.alignment = BoxContainer.ALIGNMENT_CENTER
 	_panel_col.add_child(arow)
 	arow.add_child(_step_button("−1", func() -> void: _nudge_audio(-1.0)))
-	_audio_value = Ui.mono("", 24, Palette.ACCENT_MANIA)
+	_audio_value = Ui.mono("", 24, Palette.LAVENDER)
 	_audio_value.custom_minimum_size.x = 110
 	_audio_value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_audio_value.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -696,15 +625,8 @@ func _show_verify_result() -> void:
 	_text("Si salva: profilo «%s» audio %s · schermo %d Hz visivo %s" % [OffsetConfig.profile_label(_flow.profile),
 			UiFormat.signed_ms(_flow.audio_offset_ms, 0), OffsetConfig.refresh_bucket(hz),
 			UiFormat.signed_ms(_flow.visual_offset_ms, 0)], "SmallLabel")
-	if _is_taiko():
-		# pannello basso del Tamburo: «‹ Allineamento» va nella riga dei pulsanti, sempre visibile
-		var tb := Ui.button("‹  Allineamento", func() -> void: _show_align(), "", 60)
-		tb.clip_text = true
-		Ui.expand(tb)
-		_panel_buttons.add_child(tb)
-	else:
-		var back := Ui.button("‹  Allineamento", func() -> void: _show_align(), "GhostButton", UiTheme.TOUCH_MIN)
-		_panel_col.add_child(back)
+	var back := Ui.button("‹  Allineamento", func() -> void: _show_align(), "GhostButton", UiTheme.TOUCH_MIN)
+	_panel_col.add_child(back)
 	_buttons("Ripeti", _start_verify, "Salva sul profilo", _save)
 	_refresh_live()
 	# Il valore "dal vivo" diventa qui un'etichetta grande: lo aggiorniamo con lo stesso codice.
@@ -747,10 +669,7 @@ func _process(_delta: float) -> void:
 		return
 	for l in 4:
 		_pressed[l] = _router.is_lane_down(l)
-	if _taiko != null:
-		_taiko.pressed = _pressed
-	else:
-		_mania.pressed = _pressed
+	_mania.pressed = _pressed
 	if not _running or _confirm.visible:
 		return
 	var t: float = _clock.time_ms()
@@ -774,17 +693,11 @@ func _process(_delta: float) -> void:
 			_set_states(_flow.verify_states())
 			if _flow.verify_update(t):
 				_show_verify_result()
-	if _taiko != null:
-		_taiko.set_time(vt)
-	else:
-		_mania.set_time(vt)
+	_mania.set_time(vt)
 
 
 func _set_states(s: PackedByteArray) -> void:
-	if _taiko != null:
-		_taiko.states = s
-	else:
-		_mania.states = s
+	_mania.states = s
 
 
 ## Nuova mappa al playfield (set_beatmap riparte anche con i cursori interni) con stati tutti
@@ -795,26 +708,18 @@ func _set_beatmap(b: BeatmapData) -> void:
 	fresh.resize(b.hit_objects.size())
 	fresh.fill(Ruleset.ObjectState.PENDING)
 	_set_states(fresh)
-	if _taiko != null:
-		_taiko.set_beatmap(b)
-	else:
-		_mania.set_beatmap(b)
+	_mania.set_beatmap(b)
 
 
 ## "Oscurato": modulazione del playfield. Sotto 0,5 si nascondono anche le note.
 func _set_playfield_dim(alpha: float) -> void:
 	var pf: Control = _mania
-	if _taiko != null:
-		pf = _taiko
 	if pf == null:
 		return
 	pf.modulate = Color(1, 1, 1, alpha)
 	if alpha < 0.5:
 		_set_beatmap(_empty_map)
-		if _taiko != null:
-			_taiko.set_time(0.0)
-		else:
-			_mania.set_time(0.0)
+		_mania.set_time(0.0)
 
 
 # ------------------------------------------------------------------ input
@@ -933,7 +838,7 @@ func _apply_debug_phase(fase: String) -> void:
 			var upto: int = objs.size() if (fase == "3r" or fase == "risultato") else 9
 			for i in upto:
 				var t: float = float(objs[i].time_ms) + rng.randfn(2.0, 9.0)
-				var lane: int = TaikoRuleset.Lane.DON_LEFT if _is_taiko() else objs[i].column
+				var lane: int = objs[i].column
 				_flow.verify_press(lane, t)
 				_flow.verify_release(lane, t + 40.0)
 				_flow.verify_update(t)
@@ -960,7 +865,7 @@ func _run_demo_autoplay(t: float) -> void:
 		return
 	var objs: Array[HitObjectData] = _flow.verify_beatmap.hit_objects
 	while _demo_next < objs.size() and float(objs[_demo_next].time_ms) + 4.0 <= t:
-		var lane: int = TaikoRuleset.Lane.DON_LEFT if _is_taiko() else objs[_demo_next].column
+		var lane: int = objs[_demo_next].column
 		_flow.verify_press(lane, t)
 		_flow.verify_release(lane, t + 40.0)
 		_demo_next += 1

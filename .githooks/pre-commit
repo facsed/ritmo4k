@@ -1,0 +1,18 @@
+#!/bin/sh
+# Ritmo4K · protezione dei file al momento del commit (vale per ogni agente e persona).
+# Limite noto: git commit --no-verify la salta. Non usarlo (AGENTS.md).
+# Blocca un commit che aggiunge, cambia, rinomina o cancella: .env e .env.*, file audio,
+# tests/fixtures/**/*.replay.json, immagini golden in tests/unit/render/golden/.
+# Attivazione (una volta per checkout): git config core.hooksPath .githooks
+# Sblocco esplicito per un commit voluto dal Director: RITMO_ALLOW_PROTECTED=1 git commit ...
+if [ -n "$RITMO_ALLOW_PROTECTED" ]; then
+	exit 0
+fi
+hits=$(git diff --cached --name-only --diff-filter=ACMRDT -z | tr '\0' '\n' | grep -iE '(^|/)\.env(\.[^/]*)?$|\.(wav|ogg|mp3|flac|opus|m4a)$|(^|/)tests/fixtures/(.*/)?[^/]*\.replay\.json$|^tests/unit/render/golden/')
+if [ -n "$hits" ]; then
+	echo "Commit bloccato: tocca file protetti (AGENTS.md: audio master, .env, replay delle fixture, golden)." >&2
+	echo "$hits" | sed 's/^/  - /' >&2
+	echo "Se la modifica è voluta dal Director: RITMO_ALLOW_PROTECTED=1 git commit ..." >&2
+	exit 1
+fi
+exit 0

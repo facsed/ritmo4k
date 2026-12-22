@@ -7,7 +7,7 @@ const Bench := preload("res://tests/unit/perf/test_perf_library.gd")
 func test_parser_intestazioni_e_completo() -> void:
 	var texts: PackedStringArray = []
 	for i in 40:
-		texts.append(Bench.osu_text(i, 1200, i % 4 == 3))
+		texts.append(Bench.osu_text(i, 1200))
 	var report: Dictionary = {}
 	var best_h: float = INF
 	var best_f: float = INF

@@ -10,15 +10,8 @@
 ##   (vedi _compute_hp_multiplier_normal). Si parte da 1, a 0 si fallisce (salvo IMMORTALE).
 ##   Note lunghe tenute: lenta rigenerazione richiesta dalla specifica (non presente in lazer):
 ##   ogni nota tenuta ridà per secondo quanto un MAX (HOLD_REGEN_PER_SECOND × aumento MAX).
-## Tamburo, "Norma" (ppy/osu TaikoHealthProcessor.cs, TaikoJudgement.cs, TaikoSwellJudgement.cs):
-##   parte da 0, niente drain, si passa con >= 50% alla fine.
-##   colpo riuscito: valore × 1 / (3 × colpi_totali × DifficultyRange(DR, 0.5, 0.75, 0.98))
-##     con valore OTTIMO 3,0 e BUONO 1,1 (quindi OTTIMO >> BUONO);
-##   MISS: -1,0 × DifficultyRange(DR, 0.0018, 0.0075, 0.0120); girandola non completata: -0,65 × stesso fattore;
-##   tick di rullo e colpi di girandola: 0 (TaikoDrumRollTickJudgement: HealthIncreaseFor = 0).
-##   Se la mappa non ha colpi che danno salute la barra va a 1.
 ## Mod: MORTE IMPROVVISA (fallisce al primo MISS / combo rotta), PERFEZIONE (fallisce al primo giudizio
-## non massimo: 4K MODERN solo MAX, 4K CLASSIC MAX o 300, Tamburo solo OTTIMO), IMMORTALE (non fallisce mai).
+## non massimo: 4K MODERN solo MAX, 4K CLASSIC MAX o 300), IMMORTALE (non fallisce mai).
 class_name HealthProcessor
 extends RefCounted
 
@@ -26,23 +19,17 @@ signal failed_now
 
 ## Rigenerazione delle note lunghe tenute, in "aumenti di un MAX" al secondo per nota.
 const HOLD_REGEN_PER_SECOND := 1.0
-## Norma del Tamburo.
-const TAIKO_PASS_HP := 0.5
 
 var beatmap: BeatmapData
 var settings: PlaySettings
 ## 0..1
 var hp: float = 1.0
 var failed: bool = false
-var _is_taiko: bool = false
 var _last_time: float = NAN
 var _classic: bool = false
 ## 4K: moltiplicatore degli aumenti (HpMultiplierNormal).
 var hp_multiplier_normal: float = 1.0
-## Tamburo: moltiplicatori per colpi riusciti e per i MISS.
-var _taiko_hit_multiplier: float = 0.0
-var _taiko_miss_multiplier: float = 0.0
-## Fallito per una mod (MORTE IMPROVVISA / PERFEZIONE): vale anche nel Tamburo.
+## Fallito per una mod (MORTE IMPROVVISA / PERFEZIONE).
 var _mod_failed: bool = false
 
 
@@ -55,21 +42,12 @@ static func create(b: BeatmapData, s: PlaySettings, judgeable: int) -> HealthPro
 func setup(b: BeatmapData, s: PlaySettings, _judgeable: int) -> void:
 	beatmap = b
 	settings = s if s != null else PlaySettings.new()
-	_is_taiko = b.mode == BeatmapData.Mode.TAIKO
 	_classic = settings.scoring_mode == PlaySettings.ScoringMode.CLASSIC
 	failed = false
 	_mod_failed = false
 	_last_time = NAN
-	var dr: float = b.hp_drain
-	if _is_taiko:
-		var hits: int = b.count_kind(HitObjectData.Kind.TAIKO_HIT)
-		_taiko_hit_multiplier = 1.0 / (3.0 * maxi(1, hits) * HitWindows.difficulty_range(dr, 0.5, 0.75, 0.98))
-		_taiko_miss_multiplier = HitWindows.difficulty_range(dr, 0.0018, 0.0075, 0.0120)
-		# nessun oggetto che dà salute: barra piena per non rendere la mappa impossibile
-		hp = 0.0 if hits > 0 else 1.0
-	else:
-		hp = 1.0
-		hp_multiplier_normal = _compute_hp_multiplier_normal()
+	hp = 1.0
+	hp_multiplier_normal = _compute_hp_multiplier_normal()
 
 
 ## Variazione di salute per un evento (senza applicarla). Utile anche ai test.
@@ -78,17 +56,6 @@ func health_delta(e: HitEvent) -> float:
 	var o: HitObjectData = null
 	if e.object_index >= 0 and e.object_index < beatmap.hit_objects.size():
 		o = beatmap.hit_objects[e.object_index]
-	if _is_taiko:
-		if o == null:
-			return 0.0
-		if o.kind == HitObjectData.Kind.TAIKO_HIT:
-			match e.judgement:
-				Judgement.Type.GREAT: return 3.0 * _taiko_hit_multiplier
-				Judgement.Type.OK: return 1.1 * _taiko_hit_multiplier
-				Judgement.Type.MISS: return -1.0 * _taiko_miss_multiplier
-		elif o.kind == HitObjectData.Kind.SWELL and e.is_tail and e.judgement == Judgement.Type.TICK_MISS:
-			return -0.65 * _taiko_miss_multiplier
-		return 0.0
 	# 4K
 	var is_ln_part: bool = o != null and o.kind == HitObjectData.Kind.HOLD and not _classic
 	match e.judgement:
@@ -114,7 +81,7 @@ func apply(e: HitEvent) -> void:
 	if _fails_by_mod(e):
 		_fail(true)
 		return
-	if not _is_taiko and hp <= 0.0 and not settings.has_mod(ModId.Id.NO_FAIL):
+	if hp <= 0.0 and not settings.has_mod(ModId.Id.NO_FAIL):
 		_fail(false)
 
 
@@ -123,9 +90,13 @@ func update(time_ms: float, holding: int) -> void:
 	if is_nan(_last_time):
 		_last_time = time_ms
 		return
-	var dt: float = maxf(0.0, time_ms - _last_time)
+	# Un tempo precedente (input acquisito prima dell'ultimo frame) non riporta indietro
+	# l'orologio: altrimenti lo stesso tratto si conterebbe due volte.
+	if time_ms <= _last_time:
+		return
+	var dt: float = time_ms - _last_time
 	_last_time = time_ms
-	if not _is_taiko and holding > 0 and not failed:
+	if holding > 0 and not failed:
 		var per_ms: float = HOLD_REGEN_PER_SECOND * hp_multiplier_normal * _perfect_increase() / 1000.0
 		hp = minf(1.0, hp + per_ms * dt * holding)
 
@@ -136,8 +107,6 @@ func passed() -> bool:
 		return false
 	if settings.has_mod(ModId.Id.NO_FAIL):
 		return true
-	if _is_taiko:
-		return hp >= TAIKO_PASS_HP
 	return not failed
 
 
@@ -147,16 +116,14 @@ func _perfect_increase() -> float:
 
 func _fails_by_mod(e: HitEvent) -> bool:
 	var j: Judgement.Type = e.judgement
-	# nel 4K il "rilascio durante il corpo" (TICK_MISS senza coda) rompe la combo
-	var combo_break: bool = j == Judgement.Type.MISS or (not _is_taiko and j == Judgement.Type.TICK_MISS)
+	# il "rilascio durante il corpo" (TICK_MISS senza coda) rompe la combo
+	var combo_break: bool = j == Judgement.Type.MISS or j == Judgement.Type.TICK_MISS
 	if settings.has_mod(ModId.Id.SUDDEN_DEATH) and combo_break:
 		return true
 	if settings.has_mod(ModId.Id.PERFECT_ONLY):
 		if combo_break:
 			return true
 		if Judgement.is_basic(j):
-			if _is_taiko:
-				return j != Judgement.Type.GREAT
 			if _classic:
 				return j != Judgement.Type.PERFECT and j != Judgement.Type.GREAT
 			return j != Judgement.Type.PERFECT
@@ -167,7 +134,7 @@ func _fail(by_mod: bool) -> void:
 	failed = true
 	_mod_failed = _mod_failed or by_mod
 	if by_mod:
-		hp = 0.0 if not _is_taiko else hp
+		hp = 0.0
 	failed_now.emit()
 
 

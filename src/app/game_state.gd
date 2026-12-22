@@ -101,9 +101,10 @@ func load_scores_raw() -> Array:
 
 ## Migliori risultati per una mappa (ordinati per punteggio). Leggono solo l'indice:
 ## hit_events è vuoto, per gli eventi usa load_events(r).
-func best_scores(osu_path: String, limit: int = 10) -> Array[PlayResult]:
+## mode >= 0: solo i risultati di quella modalità (BeatmapData.Mode).
+func best_scores(osu_path: String, limit: int = 10, mode: int = -1) -> Array[PlayResult]:
 	_wait_scores()
-	return scores.best_scores(osu_path, limit)
+	return scores.best_scores(osu_path, limit, mode)
 
 
 ## Eventi di un risultato: quelli in memoria (partita appena finita) o, per un punteggio

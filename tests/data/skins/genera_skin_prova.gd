@@ -21,7 +21,6 @@ func _init() -> void:
 	ln.save_png(DEST + "/mania-note2L.png")
 	# Solo il primo fotogramma di un'animazione: deve essere trovato come fallback.
 	_box(40, 20, Color("#FFD700")).save_png(DEST + "/mania-hit300g-0.png")
-	_box(64, 64, Color.WHITE).save_png(DEST + "/TaikoHitCircle.png")
 	print("skin di prova generata in ", DEST)
 	quit(0)
 

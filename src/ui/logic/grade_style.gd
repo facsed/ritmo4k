@@ -23,9 +23,9 @@ static func color(grade: String, mods: Array[int]) -> Color:
 		"SS": return Palette.ACCENT_GOLD
 		"S": return Palette.ACCENT_GOLD.lerp(Palette.TEXT_PRIMARY, 0.25)
 		"A": return Color("#4ADE80")
-		"B": return Palette.ACCENT_KAT
+		"B": return Palette.ACCENT_BLUE
 		"C": return Color("#A78BFA")
-	return Palette.ACCENT_DON
+	return Palette.ACCENT_RED
 
 
 ## Sigle delle mod attive separate da spazi, con i nomi italiani di ModSystem (es. "VE NA").

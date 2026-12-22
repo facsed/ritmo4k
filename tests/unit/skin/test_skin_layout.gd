@@ -1,4 +1,4 @@
-## Test delle funzioni di layout 4K e Tamburo (logica pura, dimensioni in pixel SD).
+## Test delle funzioni di layout 4K (logica pura, dimensioni in pixel SD).
 extends TestCase
 
 const SIZE := Vector2(1280, 720)
@@ -145,53 +145,3 @@ func test_elementi_statici_ordine_e_regole() -> void:
 	assert_not_null(j)
 	assert_almost(j.rect.get_center().y, L.score_y, 0.001)
 	assert_almost(j.rect.get_center().x, L.stage_rect.get_center().x, 0.001)
-
-
-func test_taiko_layout() -> void:
-	var spec: SkinSpec = SkinSpec.from_text("[General]\nVersion: 2.7\n")
-	var sizes: Dictionary = {
-		"taiko_bar_left": Vector2(181, 200), "taiko_bar_right": Vector2(900, 200),
-		"taiko_drum_inner": Vector2(90, 200), "taiko_drum_outer": Vector2(90, 200),
-		"taiko_hitcircle": Vector2(118, 118), "taiko_hitcircle_overlay": Vector2(118, 118),
-		"taiko_roll_middle": Vector2(1, 128), "taiko_roll_end": Vector2(64, 128),
-		"taiko_barline": Vector2(4, 175), "taiko_glow": Vector2(200, 200), "approachcircle": Vector2(126, 126),
-	}
-	var lane := Rect2(0, 100, 1280, 200)
-	var L: TaikoLayout = TaikoLayout.compute(spec, lane, sizes)
-	assert_almost(L.px_per_sd, 1.0)
-	assert_almost(L.hit_target.x, 256.0)
-	assert_almost(L.hit_target.y, 200.0)
-	assert_almost(L.note_diameter, 95.0)
-	assert_almost(L.big_note_diameter, 95.0 / 0.65)
-	var note: Array[SkinDrawItem] = L.note_items(500.0, false, false)
-	assert_eq(note.size(), 2)
-	assert_eq(note[0].colour, spec.taiko.colour_don, "la base è tinta")
-	assert_eq(note[1].colour, Color.WHITE, "l'overlay no")
-	assert_almost(note[0].rect.size.x, 118.0 * 95.0 / 128.0, 0.001, "sprite pensato per 128")
-	var kat: Array[SkinDrawItem] = L.note_items(500.0, true, true)
-	assert_eq(kat[0].key, "taiko_hitcircle", "nota grande senza taikobigcircle: ripiego")
-	assert_eq(kat[0].colour, spec.taiko.colour_kat)
-	var roll: Array[SkinDrawItem] = L.roll_items(400.0, 900.0, false, 1.0)
-	assert_almost(roll[0].rect.size.x, 500.0)
-	assert_eq(roll[0].colour, spec.taiko.colour_roll_end)
-	assert_almost(roll[1].rect.position.x, 900.0, 0.001, "coda attaccata a destra del corpo")
-	assert_almost(roll[1].rect.size.x, 64.0 * 95.0 / 128.0, 0.001, "coda 'fit' in altezza")
-	var flips: Dictionary = {}
-	for it in L.items:
-		var item: SkinDrawItem = it
-		if item.id.begins_with("drum_"):
-			flips[item.id] = item.flip_h
-	assert_false(flips["drum_inner_left"])
-	assert_true(flips["drum_inner_right"], "metà destra del centro specchiata")
-	assert_true(flips["drum_outer_left"], "metà sinistra del bordo specchiata")
-	assert_false(flips["drum_outer_right"])
-	assert_almost(L.barline_item(700.0).rect.size.y, 200.0 * 0.88)
-	var br: SkinDrawItem = _item(L, "bar_right")
-	assert_almost(br.rect.position.x, 180.0, 0.001, "la barra destra parte dal bordo del tamburo")
-
-
-func test_overlay_a_tempo() -> void:
-	assert_eq(TaikoLayout.overlay_frame(10, 100.0, 500.0), 0, "sotto 50 di combo fermo")
-	assert_eq(TaikoLayout.overlay_frame(60, 100.0, 500.0), 1)
-	assert_eq(TaikoLayout.overlay_frame(60, 600.0, 500.0), 0, "alterna ogni battuta")
-	assert_eq(TaikoLayout.overlay_frame(200, 300.0, 500.0), 0, "da 150 ogni mezza battuta")

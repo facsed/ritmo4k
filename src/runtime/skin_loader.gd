@@ -34,21 +34,6 @@ const MANIA_SINGLE: Dictionary = {
 	"hit300": ["Hit300", "mania-hit300"],
 	"hit300g": ["Hit300g", "mania-hit300g"],
 }
-const TAIKO_FILES: Dictionary = {
-	"taiko_bar_left": "taiko-bar-left",
-	"taiko_bar_right": "taiko-bar-right",
-	"taiko_bar_right_glow": "taiko-bar-right-glow",
-	"taiko_drum_inner": "taiko-drum-inner",
-	"taiko_drum_outer": "taiko-drum-outer",
-	"taiko_barline": "taiko-barline",
-	"taiko_hitcircle": "taikohitcircle",
-	"taiko_hitcircle_overlay": "taikohitcircleoverlay",
-	"taiko_bigcircle": "taikobigcircle",
-	"taiko_bigcircle_overlay": "taikobigcircleoverlay",
-	"taiko_roll_middle": "taiko-roll-middle",
-	"taiko_roll_end": "taiko-roll-end",
-	"slider_score_point": "sliderscorepoint",
-}
 
 ## Opzioni di compilazione (null = consigliate per la piattaforma). La UI può cambiarle, es.
 ## SkinLoader.build_options.high_fidelity = true per "Alta fedeltà".
@@ -119,7 +104,7 @@ static func import_osk_to(path: String, root: String) -> String:
 	var name: String = OszImporter.sanitize_name(path.get_file().get_basename())
 	if name == "":
 		return ""
-	return name if SkinFiles.extract_osk(path, root.path_join(name)) else ""
+	return name if SkinFiles.install_osk(path, root.path_join(name)) else ""
 
 
 ## Importa un .osk in background: estrazione, compilazione in atlas e cache.

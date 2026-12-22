@@ -58,14 +58,28 @@ var _failed := {}
 var _dirty := true
 var _results := false
 var _hub_wanted: bool = false
+## La libreria è cambiata: il brano corrente va riconciliato al prossimo ingresso nell'hub.
+var _dirty_current: bool = false
+var _meter_bus := StringName("RitmoMenuSpectrum_%d" % get_instance_id())
+var _meter_users := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Library.library_changed.connect(_library_changed)
+	# Solo i due deck del menu, dopo le dissolvenze. Nessun effetto su Master o SongClock.
+	AudioServer.add_bus()
+	var bus := AudioServer.bus_count - 1
+	AudioServer.set_bus_name(bus, _meter_bus)
+	AudioServer.set_bus_send(bus, &"Master")
+	var analyzer := AudioEffectSpectrumAnalyzer.new()
+	analyzer.fft_size = AudioEffectSpectrumAnalyzer.FFT_SIZE_1024
+	analyzer.buffer_length = 0.15
+	AudioServer.add_bus_effect(bus, analyzer)
+	AudioServer.set_bus_effect_enabled(bus, 0, false)
 	for i in 2:
 		var p := AudioStreamPlayer.new()
-		p.bus = "Master"
+		p.bus = _meter_bus
 		p.volume_db = -80.0
 		p.finished.connect(_on_finished.bind(i))
 		add_child(p)
@@ -80,9 +94,26 @@ func _exit_tree() -> void:
 	for deck in _decks:
 		deck.stop()
 		deck.stream = null
+	var bus := AudioServer.get_bus_index(_meter_bus)
+	if bus > 0:
+		AudioServer.remove_bus(bus)
 
 
 # ------------------------------------------------------------------ API
+
+## Le card possono sovrapporsi durante una transizione tra schermate.
+func listen_spectrum(enable: bool) -> void:
+	_meter_users = maxi(0, _meter_users + (1 if enable else -1))
+	var bus := AudioServer.get_bus_index(_meter_bus)
+	if bus > 0:
+		AudioServer.set_bus_effect_enabled(bus, 0, _meter_users > 0)
+
+
+func menu_spectrum() -> AudioEffectSpectrumAnalyzerInstance:
+	var bus := AudioServer.get_bus_index(_meter_bus)
+	if bus <= 0 or _meter_users == 0:
+		return null
+	return AudioServer.get_bus_effect_instance(bus, 0) as AudioEffectSpectrumAnalyzerInstance
 
 ## L'hub vuole la musica: riprende il brano corrente o carica il più recente della cronologia.
 func enter_hub() -> void:
@@ -90,6 +121,20 @@ func enter_hub() -> void:
 	_results = false
 	if _dirty:
 		rebuild_history()
+	# Dopo una riscansione il brano corrente può essere stato rimosso o sostituito: un brano
+	# rimosso non deve restare nella card (né suonare); uno sostituito aggiorna i metadati.
+	if current != null and _dirty_current:
+		_dirty_current = false
+		var now: BeatmapInfo = Library.find_by_path(current.osu_path)
+		if now == null:
+			current = null
+			_load_gen += 1  # un caricamento in corso del brano rimosso non va più applicato
+		elif now.audio_path != current.audio_path:
+			play_map(now)  # stessa mappa, audio diverso: va caricato il nuovo
+			return
+		elif now != current:
+			current = now
+			metadata_changed.emit(current)
 	if current == null or _failed.has(current.audio_path):
 		_advance()
 	else:
@@ -116,6 +161,7 @@ func set_queue_mode(mode: int) -> void:
 
 func _library_changed() -> void:
 	_dirty = true
+	_dirty_current = true
 	_failed.clear()
 
 
@@ -309,6 +355,7 @@ func _advance() -> void:
 		track_looped.emit()
 	else:
 		current = null
+		_load_gen += 1
 		_fade(_active, 0.0, FADE_OUT_SEC)
 		metadata_changed.emit(null)
 		playback_state_changed.emit(false)

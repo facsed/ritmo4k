@@ -39,7 +39,7 @@ var _finished_count: int = 0
 
 ## Fabbrica: il ruleset giusto per la modalità della mappa.
 static func create(b: BeatmapData, s: PlaySettings) -> Ruleset:
-	var r: Ruleset = TaikoRuleset.new() if b.mode == BeatmapData.Mode.TAIKO else ManiaRuleset.new()
+	var r: Ruleset = ManiaRuleset.new()
 	r.setup(b, s)
 	return r
 
@@ -96,7 +96,7 @@ func on_seek(_time_ms: float) -> void:
 	pass
 
 
-## Numero di corsie di input (4K: 4; Tamburo: 4 = bordo sx, centro sx, centro dx, bordo dx).
+## Numero di corsie di input.
 func lane_count() -> int:
 	return 4
 
@@ -109,7 +109,7 @@ func release(_lane: int, _time_ms: float) -> void:
 	pass
 
 
-## Da chiamare a ogni frame: MISS automatici, fine delle note lunghe, rulli, girandole.
+## Da chiamare a ogni frame: MISS automatici, fine delle note lunghe.
 func update(_time_ms: float) -> void:
 	pass
 

@@ -1,6 +1,8 @@
 extends Node
 
 var errors := 0
+var screen: ImportScreen
+var scan_seen := false
 
 
 func check(ok: bool, label: String) -> void:
@@ -10,9 +12,21 @@ func check(ok: bool, label: String) -> void:
 
 
 func view() -> ImportScreen:
-	var screen := preload("res://src/ui/screens/import_screen.tscn").instantiate()
-	add_child(screen)
-	return screen
+	var node := preload("res://src/ui/screens/import_screen.tscn").instantiate() as ImportScreen
+	add_child(node)
+	return node
+
+
+## La scansione può finire tra due frame: la ripresa si prova nell'istante in cui comincia, e la
+## schermata diventa quella attiva perché le miniature si preparano solo da Home e Importa.
+func _on_scan_started() -> void:
+	if scan_seen or not Imports._scan:
+		return
+	screen.free()
+	screen = view()
+	scan_seen = screen._busy
+	screen.reparent(get_tree().root)
+	get_tree().current_scene = screen
 
 
 func wait_end() -> void:
@@ -28,7 +42,8 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	Library.scan_now()
-	var screen := view()
+	var base := Library.get_all().size()
+	screen = view()
 	var osk := "user://demo.osk"
 	var osz := "user://demo.osz"
 	check(ImportScreen._make_demo_osk(osk), "Skin")
@@ -50,8 +65,8 @@ func _ready() -> void:
 	check(screen._busy and screen._progress_box.visible, "Ripresa OSZ")
 	screen._import_files(PackedStringArray(["user://bad.xyz"]))
 	var skin_seen := false
-	var scan_seen := false
 	var original := get_tree().current_scene
+	Library.scan_started.connect(_on_scan_started)
 	for i in 3000:
 		if not Imports.busy:
 			break
@@ -59,13 +74,8 @@ func _ready() -> void:
 			screen.free()
 			screen = view()
 			skin_seen = screen._busy
-		if not scan_seen and Imports._scan:
-			screen.free()
-			screen = view()
-			scan_seen = screen._busy
-			screen.reparent(get_tree().root)
-			get_tree().current_scene = screen
 		await get_tree().process_frame
+	Library.scan_started.disconnect(_on_scan_started)
 	check(skin_seen and scan_seen, "Ripresa skin e scansione")
 	for frame in 300:
 		await get_tree().process_frame
@@ -82,7 +92,7 @@ func _ready() -> void:
 	Imports.cancel()
 	await wait_end()
 	check(Imports.maps == 1 and Imports.skins == 0 and not FileAccess.file_exists(Imports.MARKER), "Annulla")
-	check(Library.get_all().size() == 9, "Chart installate")
+	check(Library.get_all().size() == base + 2, "Chart installate")
 	var pack := "user://demo.zip"
 	zip.open(pack)
 	zip.start_file("Pack/Song/map.ssc")
@@ -98,13 +108,13 @@ func _ready() -> void:
 	check(screen._busy, "Rientro Etterna")
 	await wait_end()
 	check(Imports.maps == 1 and Imports.errors == 1 and Imports.failed == PackedStringArray(["user://broken.zip"]), "Archivio corrotto")
-	check(Library.get_all().size() == 10 and Library.load_cache_file(Library.cache_path).size() == 10, "Cache con Etterna")
+	check(Library.get_all().size() == base + 3 and Library.load_cache_file(Library.cache_path).size() == base + 3, "Cache con Etterna")
 	var cache := Library.cache_path
 	Library.cache_path = "user://cartella_assente/cache.bin"
 	Imports.submit(PackedStringArray([pack]))
 	await wait_end()
 	check(Imports.errors == 1 and Imports.failed.is_empty(), "Errore cache separato dagli archivi")
 	Library.cache_path = cache
-	check(Library.load_cache_file(cache).size() == 10, "Cache precedente intatta")
+	check(Library.load_cache_file(cache).size() == base + 3, "Cache precedente intatta")
 	print("RESUME failures=", errors)
 	get_tree().quit(1 if errors else 0)

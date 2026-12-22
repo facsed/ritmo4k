@@ -71,10 +71,15 @@ func _build() -> void:
 	row.add_child(Menu.vertical_line())
 	var rcol := Ui.vbox(12)
 	row.add_child(Ui.expand(rcol,true,true,0.9))
-	rcol.add_child(Menu.heading("Attività", 32))
+	var activity := PanelContainer.new()
+	activity.add_theme_stylebox_override("panel",UiTheme.box(Color("101329bf"),Color.TRANSPARENT,0,10,14,12))
+	rcol.add_child(activity)
+	var summary_column := Ui.vbox(10)
+	activity.add_child(summary_column)
+	summary_column.add_child(Menu.heading("Attività", 32))
 	_summary = Ui.label("In attesa di file", "MutedLabel")
 	_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rcol.add_child(_summary)
+	summary_column.add_child(_summary)
 	rcol.add_child(Menu.divider())
 	# Avanzamento della coda: visibile solo durante un'importazione.
 	_progress_box = Ui.vbox(6)
@@ -120,6 +125,7 @@ func _build_pc(col: VBoxContainer) -> void:
 	var drop := PanelContainer.new()
 	drop.add_theme_stylebox_override("panel", UiTheme.box(Color(Palette.OCEAN, 0.42), Palette.MIST, 1, 6, 18, 24))
 	drop.custom_minimum_size.y = 150
+	drop.draw.connect(_draw_drop_border.bind(drop))
 	col.add_child(drop)
 	var dcol := Ui.vbox(6)
 	dcol.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -216,6 +222,13 @@ func _open_dialog(filter: String) -> void:
 	_dialog.files_selected.connect(func(paths: PackedStringArray) -> void: _import_files(paths))
 	add_child(_dialog)
 	_dialog.popup_centered_ratio(0.8)
+
+
+func _draw_drop_border(drop: Control) -> void:
+	var r := Rect2(Vector2(8,8),drop.size-Vector2(16,16))
+	var corners := [r.position, Vector2(r.end.x,r.position.y), r.end, Vector2(r.position.x,r.end.y)]
+	for i in 4:
+		drop.draw_dashed_line(corners[i],corners[(i+1)%4],Color(Palette.LAVENDER,0.54),1.4,6)
 
 
 func _on_files_dropped(files: PackedStringArray) -> void:

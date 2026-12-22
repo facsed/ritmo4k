@@ -5,7 +5,6 @@ extends RefCounted
 const REFERENCE_MAPS: Array[String] = [
 	"res://songs/ritmo_corrente_170/ritmo_corrente_170_stream.osu",
 	"res://songs/ritmo_tenute_140/ritmo_tenute_140_note_lunghe.osu",
-	"res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu",
 	"res://songs/ritmo_cambi_bpm/ritmo_cambi_bpm_cambi.osu",
 ]
 

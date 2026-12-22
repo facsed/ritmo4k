@@ -28,4 +28,4 @@ func test_niente_silenzio_iniziale() -> void:
 
 
 func test_suoni_deterministici() -> void:
-	assert_eq(SfxSynth.make("kat").data, SfxSynth.make("kat").data, "stesso seed, stesso suono")
+	assert_eq(SfxSynth.make("hit").data, SfxSynth.make("hit").data, "stesso seed, stesso suono")

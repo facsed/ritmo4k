@@ -8,8 +8,8 @@ const SURFACE_CARD := Color("#141923")
 const SURFACE_ELEVATED := Color("#1C2333")
 const BORDER := Color("#252E42")
 const ACCENT_MANIA := Color("#00D4FF")
-const ACCENT_DON := Color("#FF4757")
-const ACCENT_KAT := Color("#2E86DE")
+const ACCENT_RED := Color("#FF4757")
+const ACCENT_BLUE := Color("#2E86DE")
 const ACCENT_GOLD := Color("#FFC312")
 const TEXT_PRIMARY := Color("#F1F5F9")
 const TEXT_MUTED := Color("#94A3B8")
@@ -25,13 +25,17 @@ static func judgement_color(j: Judgement.Type) -> Color:
 		Judgement.Type.GOOD: return Color("#4ADE80")
 		Judgement.Type.OK: return Color("#60A5FA")
 		Judgement.Type.MEH: return TEXT_MUTED
-		Judgement.Type.MISS: return ACCENT_DON
+		Judgement.Type.MISS: return ACCENT_RED
 	return TEXT_MUTED
 
-# Resonance · solo menu
-const NIGHT := Color("#090F2B")
-const OCEAN := Color("#101D46")
-const IVORY := Color("#FFF3DE")
-const LAVENDER := Color("#E6B9FA")
-const MOONLIGHT := Color("#F8F6FF")
+# Resonance · menu, pausa e pannelli
+const NIGHT := Color("#0D1023")
+const OCEAN := Color("#242740")
+const IVORY := Color("#FFE5B6")
+const LAVENDER := Color("#D6B2FA")
+const MOONLIGHT := Color("#FCF8FF")
 const MIST := Color("#C6C9E9")
+## Superfici opache degli stessi menu (pannelli laterali, popup, avvisi): blu notte virato al viola.
+const VEIL_CARD := Color("#171A30")
+const VEIL_RAISED := Color("#20233D")
+const VEIL_LINE := Color("#46486A")

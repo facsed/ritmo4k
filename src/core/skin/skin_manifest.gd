@@ -15,7 +15,7 @@ var skin_id: String = ""
 var folder: String = ""
 ## Opzioni di compilazione (compressione, mipmap, dimensione pagina, ...): parte della validità.
 var options: Dictionary = {}
-## Pagine: { "group": "mania"|"taiko", "size": [w, h], "file": "page_0.res", "format": "rgba8"|"etc2"|"astc",
+## Pagine: { "group": "mania", "size": [w, h], "file": "page_0.res", "format": "rgba8"|"etc2"|"astc",
 ##           "mipmaps": bool }
 var pages: Array[Dictionary] = []
 ## chiave -> SkinElement
@@ -38,7 +38,7 @@ func has_element(key: String) -> bool:
 	return elements.has(key)
 
 
-## Dimensioni in pixel SD di tutti gli elementi (per ManiaLayout/TaikoLayout).
+## Dimensioni in pixel SD di tutti gli elementi (per ManiaLayout).
 func sd_sizes() -> Dictionary:
 	var out: Dictionary = {}
 	for k in elements:

@@ -13,6 +13,8 @@ var rate: float = 1.0
 var chart_od := -1.0
 var chart_hp := -1.0
 var custom_od := false
+## HP della mappa cambiato dal giocatore (PlaySettings.hp_override): va segnalato come l'OD.
+var custom_hp := false
 var scoring_mode: PlaySettings.ScoringMode = PlaySettings.ScoringMode.MODERN
 
 var score: int = 0
@@ -32,7 +34,7 @@ var mean_offset_ms: float = 0.0
 ## "SS", "S", "A", "B", "C", "D" (le varianti argento si mostrano con HIDDEN/FADE_IN/FLASHLIGHT).
 var grade: String = "D"
 var passed: bool = true
-## Salute finale 0..1 (Tamburo: deve essere >= 0.5 per passare).
+## Salute finale 0..1.
 var final_hp: float = 1.0
 var practice: bool = false
 var autoplay: bool = false
@@ -75,7 +77,7 @@ func to_dict() -> Dictionary:
 		ev.append(e.to_dict())
 	var data := {
 		"osu_path": osu_path, "title": title, "artist": artist, "version": version,
-		"mode": mode, "mods": mods, "rate": rate, "chart_od": chart_od, "chart_hp": chart_hp, "custom_od": custom_od, "scoring_mode": scoring_mode,
+		"mode": mode, "mods": mods, "rate": rate, "chart_od": chart_od, "chart_hp": chart_hp, "custom_od": custom_od, "custom_hp": custom_hp, "scoring_mode": scoring_mode,
 		"score": score, "accuracy": accuracy, "max_combo": max_combo,
 		"max_possible_combo": max_possible_combo, "counts": counts,
 		"unstable_rate": unstable_rate, "mean_offset_ms": mean_offset_ms, "grade": grade,
@@ -98,7 +100,7 @@ func add_identity(data: Dictionary) -> void:
 
 static func from_dict(d: Dictionary) -> PlayResult:
 	var r := PlayResult.new()
-	for k in ["osu_path", "title", "artist", "version", "rate", "chart_od", "chart_hp", "custom_od", "score", "accuracy", "max_combo",
+	for k in ["osu_path", "title", "artist", "version", "rate", "chart_od", "chart_hp", "custom_od", "custom_hp", "score", "accuracy", "max_combo",
 			"max_possible_combo", "unstable_rate", "mean_offset_ms", "grade", "passed",
 			"final_hp", "practice", "autoplay", "timestamp", "guest_name", "guest_datetime", "sequence"]:
 		if d.has(k):

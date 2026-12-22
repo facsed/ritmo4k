@@ -94,10 +94,45 @@ class _TimeQuery:
 		slots[i].value = FileAccess.get_modified_time(paths[i])
 
 
+## Cartella di lavoro delle importazioni, accanto a quella delle skin (non dentro): nessun nome
+## di skin valido può coincidere con una cartella temporanea e l'elenco delle skin non la vede.
+static func staging_root(skins_root: String) -> String:
+	return skins_root.trim_suffix("/") + "_import"
+
+
+## Installa un .osk in dest sostituendo la skin con lo stesso nome. Si estrae in una cartella
+## temporanea e si sostituisce quella installata solo se OGNI file è stato scritto: estraendo
+## sopra la skin vecchia i suoi file (e un suo skin.ini alla radice) resterebbero mescolati ai
+## nuovi. La skin vecchia viene spostata in una copia di riserva e ripristinata se lo
+## spostamento della nuova non riesce: un errore non lascia l'utente senza skin.
+static func install_osk(zip_path: String, dest: String, progress: Callable = Callable()) -> bool:
+	var work: String = staging_root(dest.get_base_dir())
+	var stamp: String = "%s-%d" % [dest.get_file(), Time.get_ticks_usec()]
+	var staging: String = work.path_join(stamp)
+	var backup: String = work.path_join(stamp + "-vecchia")
+	DirAccess.make_dir_recursive_absolute(work)
+	DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
+	if not extract_osk(zip_path, staging, progress, true):
+		SkinCache.remove_dir(staging)
+		return false
+	var had_old: bool = DirAccess.dir_exists_absolute(dest)
+	if had_old and DirAccess.rename_absolute(dest, backup) != OK:
+		SkinCache.remove_dir(staging)
+		return false
+	if DirAccess.rename_absolute(staging, dest) != OK:
+		if had_old:
+			DirAccess.rename_absolute(backup, dest)
+		SkinCache.remove_dir(staging)
+		return false
+	SkinCache.remove_dir(backup)
+	return true
+
+
 ## Estrae un archivio .osk (zip) in dest. progress(done, total) viene chiamato dopo ogni file
 ## (dal thread che esegue l'estrazione). Percorsi pericolosi ("..", assoluti) vengono saltati.
-## Restituisce true se l'archivio è stato aperto ed è stato estratto almeno un file.
-static func extract_osk(zip_path: String, dest: String, progress: Callable = Callable()) -> bool:
+## Restituisce true se l'archivio è stato aperto ed è stato estratto almeno un file; con strict
+## anche se ogni file ammesso è stato scritto per intero (installazione che sostituisce una skin).
+static func extract_osk(zip_path: String, dest: String, progress: Callable = Callable(), strict: bool = false) -> bool:
 	var zip := ZIPReader.new()
 	if zip.open(zip_path) != OK:
 		return false
@@ -114,10 +149,14 @@ static func extract_osk(zip_path: String, dest: String, progress: Callable = Cal
 		DirAccess.make_dir_recursive_absolute(out_path.get_base_dir())
 		var data: PackedByteArray = zip.read_file(files[i])
 		var f := FileAccess.open(out_path, FileAccess.WRITE)
+		var ok: bool = f != null and f.store_buffer(data)
 		if f != null:
-			f.store_buffer(data)
 			f.close()
+		if ok:
 			written += 1
+		elif strict:
+			zip.close()
+			return false
 		if progress.is_valid():
 			progress.call(i + 1, files.size())
 	zip.close()

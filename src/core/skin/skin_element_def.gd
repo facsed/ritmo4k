@@ -10,13 +10,13 @@ enum FrameMode {
 	LOOP,       ## animazione continua
 	ONCE,       ## animazione che parte a ogni evento e si ferma sull'ultimo fotogramma
 	HOLD_LOOP,  ## gira solo mentre la nota lunga è tenuta, altrimenti fotogramma 0
-	BEAT,       ## fotogrammi scelti a tempo di musica (overlay del Tamburo, mascotte)
-	VARIANTS,   ## immagini alternative: se ne sceglie una a ogni evento (taiko-flower-group)
+	BEAT,       ## fotogrammi scelti a tempo di musica (nessun elemento 4K lo usa oggi)
+	VARIANTS,   ## immagini alternative: se ne sceglie una a ogni evento
 }
 
-## Chiave interna (es. "note0", "taiko_hitcircle"): è la chiave di SkinConfig.textures.
+## Chiave interna (es. "note0"): è la chiave di SkinConfig.textures.
 var key: String = ""
-## "mania" o "taiko": decide in quale gruppo di pagine atlas finisce.
+## Oggi solo "mania": decide in quale gruppo di pagine atlas finisce.
 var group: String = "mania"
 ## Nomi file da provare in ordine (senza estensione e senza @2x): prima l'eventuale nome scelto
 ## in skin.ini, poi il nome predefinito. Se nessuno esiste si ripiega su fallback_keys e infine
@@ -36,7 +36,7 @@ var use_config_framerate: bool = false
 var percy: bool = false
 ## Rifila i bordi trasparenti per risparmiare spazio nell'atlas (l'offset viene conservato).
 var trim: bool = true
-## Se > 0, lato massimo in unità logiche: oltre si ritaglia al centro (cerchi del Tamburo).
+## Se > 0, lato massimo in unità logiche: oltre si ritaglia al centro.
 var max_logical: float = 0.0
 ## Chiavi da usare (in ordine) se questo elemento manca, prima del disegno procedurale.
 var fallback_keys: PackedStringArray = PackedStringArray()

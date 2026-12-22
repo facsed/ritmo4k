@@ -1,7 +1,10 @@
 # Cache di Godot (si rigenera da sola)
 .godot/
+docs/screenshots/*.png.import
 # APK esportati
 build/
 # Chiavi di firma: MAI nel repository
 *.keystore
 *.jks
+# Worktree locali di Claude Code
+.claude/worktrees/

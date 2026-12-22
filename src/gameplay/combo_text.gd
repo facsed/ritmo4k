@@ -42,7 +42,7 @@ const BREAK_FALL_PX := 18.0
 const BREAK_MIN := 10
 const BREAK_COLOUR := Color(1.0, 0.32, 0.36)
 
-## Testo dopo il numero (es. "×" nell'HUD del Tamburo); cambiarlo rifà la stringa.
+## Testo dopo il numero (es. "×" nell'HUD); cambiarlo rifà la stringa.
 var suffix: String = ""
 ## Combo minima per mostrare il numero.
 var min_visible: int = 2

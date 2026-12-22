@@ -1,6 +1,5 @@
 ## Punteggio, combo e accuracy. Riceve gli HitEvent del ruleset.
-## Interfaccia CONGELATA. Implementazioni: ManiaScoreProcessor (CLASSIC = ScoreV1, MODERN = lazer)
-## e TaikoScoreProcessor (CLASSIC = ScoreV1, MODERN = lazer).
+## Interfaccia CONGELATA. Implementazione: ManiaScoreProcessor (CLASSIC = ScoreV1, MODERN = lazer).
 class_name ScoreProcessor
 extends RefCounted
 
@@ -18,12 +17,10 @@ var max_combo: int = 0
 ## Judgement.Type (int) -> conteggio
 var counts: Dictionary = {}
 var events: Array[HitEvent] = []
-## Parte "bonus" del punteggio (MODERN: rulli, girandole, note grandi a due mani), già dentro score.
-var bonus_score: int = 0
 
 
 static func create(b: BeatmapData, s: PlaySettings, judgeable: int) -> ScoreProcessor:
-	var p: ScoreProcessor = TaikoScoreProcessor.new() if b.mode == BeatmapData.Mode.TAIKO else ManiaScoreProcessor.new()
+	var p: ScoreProcessor = ManiaScoreProcessor.new()
 	p.setup(b, s, judgeable)
 	return p
 
@@ -35,7 +32,6 @@ func setup(b: BeatmapData, s: PlaySettings, judgeable: int) -> void:
 	score = 0
 	combo = 0
 	max_combo = 0
-	bonus_score = 0
 	counts.clear()
 	events.clear()
 
@@ -99,6 +95,7 @@ func build_result(health: HealthProcessor) -> PlayResult:
 	r.chart_od = beatmap.overall_difficulty
 	r.chart_hp = beatmap.hp_drain
 	r.custom_od = settings.od_override >= 0.0
+	r.custom_hp = settings.hp_override >= 0.0
 	r.scoring_mode = settings.scoring_mode
 	r.score = score
 	r.accuracy = accuracy()
@@ -137,7 +134,7 @@ func _update_score() -> void:
 
 
 ## Parte "combo" del punteggio lazer per un giudizio: base × clamp(log4(combo), 0.5, log4(400)).
-## Fonte: ppy/osu ManiaScoreProcessor/TaikoScoreProcessor.GetComboScoreChange (combo_base = 4).
+## Fonte: ppy/osu ManiaScoreProcessor.GetComboScoreChange (combo_base = 4).
 static func lazer_combo_factor(combo_after: int) -> float:
 	if combo_after <= 0:
 		return 0.5

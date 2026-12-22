@@ -8,11 +8,18 @@ extends Button
 
 signal open_requested(osu_path: String)
 
-const HEIGHT := 88.0
+const HEIGHT := 84.0
 const COVER := 60.0
 const CONTROL_SIZE := 56.0
 const PROGRESS_HZ := 15.0
+const BANDS := 32
+const SPECTRUM_HZ := 30.0
+var _levels := PackedFloat32Array()
+var _edges := PackedFloat32Array()
+var _listening := false
+var _spectrum_tick := 0.0
 
+var _row := HBoxContainer.new()
 var _cover: TextureRect
 var _time: Label
 var _elapsed_sec := -1
@@ -35,6 +42,12 @@ var _requests := Latest.new()
 
 
 func _ready() -> void:
+	_levels.resize(BANDS)
+	_edges.resize(BANDS + 1)
+	var upper := minf(16000.0, AudioServer.get_mix_rate() * 0.48)
+	for i in BANDS + 1:
+		# Bande più strette sui bassi senza ripetere la stessa cella FFT.
+		_edges[i] = 32.0 + 300.0 * (pow(1.0 + (upper - 32.0) / 300.0, float(i) / BANDS) - 1.0)
 	custom_minimum_size = Vector2(0, HEIGHT)
 	focus_mode = Control.FOCUS_ALL
 	clip_contents = true
@@ -45,12 +58,17 @@ func _ready() -> void:
 		else:
 			open_requested.emit(""))
 
-	var row := HBoxContainer.new()
+	var row := _row
+	for state in ["normal", "hover", "pressed"]:
+		var panel := UiTheme.box(Color("1d1e32f2") if state == "normal" else Color("31324bef"), Color("787490"), 2, 13, 0, 0)
+		panel.shadow_color = Color("05061477")
+		panel.shadow_size = 6
+		add_theme_stylebox_override(state, panel)
 	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.offset_left = 12
-	row.offset_right = -12
-	row.offset_top = 10
-	row.offset_bottom = -14
+	row.offset_left = 16
+	row.offset_right = -16
+	row.offset_top = 12
+	row.offset_bottom = -12
 	row.add_theme_constant_override("separation", 14)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(row)
@@ -62,6 +80,7 @@ func _ready() -> void:
 	_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_cover.clip_contents = true
 	row.add_child(_cover)
+	_cover.draw.connect(_draw_disc)
 
 	var text := VBoxContainer.new()
 	text.add_theme_constant_override("separation", 0)
@@ -70,8 +89,12 @@ func _ready() -> void:
 	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(text)
 	_title = _label(text, "")
-	_title.add_theme_font_size_override("font_size", 20)
+	_title.add_theme_font_size_override("font_size", 22)
 	_artist = _label(text, "MutedLabel")
+	_artist.add_theme_font_size_override("font_size", 18)
+	_artist.add_theme_color_override("font_color", Color("d3cfe0"))
+	text.size_flags_stretch_ratio = 0.95
+	row.add_child(_separator())
 
 	_progress = ProgressBar.new()
 	_progress.show_percentage = false
@@ -80,29 +103,41 @@ func _ready() -> void:
 	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_progress.custom_minimum_size = Vector2(48, 4)
 	_progress.add_theme_stylebox_override("background", UiTheme.box(Color(Palette.MIST, 0.4), Palette.MIST, 0, 2, 0, 0))
-	_progress.add_theme_stylebox_override("fill", UiTheme.box(Palette.IVORY, Palette.IVORY, 0, 2, 0, 0))
+	_progress.add_theme_stylebox_override("fill", UiTheme.box(Palette.LAVENDER, Palette.LAVENDER, 0, 2, 0, 0))
 	_track.custom_minimum_size = Vector2(48, 48)
 	_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_track)
 	_track.add_child(_progress)
+	_track.draw.connect(_draw_spectrum)
+	_progress.value_changed.connect(func(_value: float) -> void: _track.queue_redraw())
 	_progress.anchor_right = 1
 	_progress.anchor_top = 0.5
 	_progress.anchor_bottom = 0.5
-	_progress.offset_top = -2
-	_progress.offset_bottom = 2
+	_progress.offset_top = 20
+	_progress.offset_bottom = 24
 	_track.gui_input.connect(_scrub)
 	_time = Ui.label("")
-	_time.add_theme_font_override("font", UiTheme.mono_font())
+	_time.size_flags_vertical = Control.SIZE_SHRINK_END
+	_time.custom_minimum_size.x = 96
+	_time.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_time.add_theme_color_override("font_color",Color("dcd7ea"))
 	_time.add_theme_font_size_override("font_size", 16)
 	_time.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(_time)
+	row.add_child(_separator())
 
 	var mode := OptionButton.new()
 	for caption in ["Mix", "Recenti", "Libreria", "Ripeti 1"]:
 		mode.add_item(caption)
 	mode.select(MusicService.queue_mode)
 	mode.tooltip_text = "Coda musicale · Mix dà priorità ai brani recenti"
-	mode.custom_minimum_size.y = CONTROL_SIZE
+	mode.custom_minimum_size = Vector2(110, 38)
+	mode.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mode.fit_to_longest_item = false
+	mode.clip_text = true
+	mode.add_theme_font_size_override("font_size", 18)
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		mode.add_theme_stylebox_override(state, UiTheme.box(Color("45455c") if state == "normal" else Color("5b5772"), Color("9390a4"), 1, 7, 11, 3))
 	mode.item_selected.connect(MusicService.set_queue_mode)
 	row.add_child(mode)
 	_prev = _control(TransportButton.Icon.PREV, "Brano precedente", func() -> void: MusicService.prev_history())
@@ -111,10 +146,94 @@ func _ready() -> void:
 	for b in [_prev, _play, _next]:
 		row.add_child(b)
 
+	resized.connect(_fit_row)
+	_fit_row()
 	MusicService.metadata_changed.connect(_on_metadata)
 	MusicService.playback_state_changed.connect(_on_state)
 	_on_metadata(MusicService.current)
 	_on_state(MusicService.is_playing())
+
+
+func _fit_row() -> void:
+	_row.add_theme_constant_override("separation", 14 if size.x >= 940 else 5)
+	_time.visible = _info != null and size.x >= 720
+	_cover.visible = _info != null and size.x >= 760
+	_track.queue_redraw()
+
+
+func _separator() -> Control:
+	var gap := Control.new()
+	gap.custom_minimum_size.x = 12
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	gap.draw.connect(func() -> void:
+		gap.draw_line(Vector2(6,3), Vector2(6,gap.size.y-3), Color("c9bed969"), 1.3, true))
+	return gap
+
+
+## Disco di riserva durante il caricamento o per brani privi di copertina.
+func _draw_disc() -> void:
+	if _cover.texture != null:
+		return
+	var c := _cover.size * 0.5
+	_cover.draw_style_box(UiTheme.box(Color("c3c4e1"), Color.WHITE, 1, 6), Rect2(Vector2.ZERO, _cover.size))
+	for i in 12:
+		_cover.draw_circle(c, 27.0-i*2.0, Color("7c7fad").lerp(Color("f7f1ff"), i/12.0), true, -1, true)
+		_cover.draw_arc(c, 27.0-i*2.0, i, i+3.0, 32, Color("ffffff77"), 1.0, true)
+	_cover.draw_circle(c, 3.0, Palette.OCEAN, true, -1, true)
+
+
+## Attiva l'analizzatore solo durante la riproduzione con la card visibile.
+func _listen(enable: bool) -> void:
+	if enable == _listening:
+		return
+	_listening = enable
+	MusicService.listen_spectrum(enable)
+	_levels.fill(0.0)
+	_track.queue_redraw()
+
+
+func _sample_spectrum(delta: float) -> void:
+	_spectrum_tick += delta
+	if _spectrum_tick < 1.0 / SPECTRUM_HZ:
+		return
+	var dt := _spectrum_tick
+	_spectrum_tick = 0.0
+	var was_listening := _listening
+	_listen(HubBackdrop.motion and _track.is_visible_in_tree() and MusicService.is_playing())
+	# Lascia passare un mix dopo aver riattivato l'effetto.
+	if not _listening or not was_listening:
+		return
+	var fft := MusicService.menu_spectrum()
+	if fft == null:
+		return
+	var decay := exp(-dt / 0.14)
+	for i in BANDS:
+		var stereo := fft.get_magnitude_for_frequency_range(_edges[i], _edges[i + 1])
+		var db := linear_to_db(maxf(0.00001, maxf(stereo.x, stereo.y)))
+		var level := clampf((db + 68.0) / 60.0, 0.0, 1.0)
+		_levels[i] = maxf(level * level, _levels[i] * decay)
+	_track.queue_redraw()
+
+
+func _draw_spectrum() -> void:
+	var ratio := float(_progress.value) / 100.0
+	var width := _track.size.x
+	if _time.visible:
+		width += _row.get_theme_constant("separation") + _time.size.x
+	var count := maxi(1, int(width / 6))
+	# Lo spettro prosegue sopra il tempo, ma il seek termina al bordo della traccia.
+	var cursor_x := _track.size.x * ratio
+	var fade := maxf(1.0, width * 0.06)
+	var y := _track.size.y * 0.5
+	for i in count:
+		var t := (i + 0.5) / count
+		var band := t * (BANDS - 1)
+		var k := floori(band)
+		var h := 2.0 + 33.0 * lerpf(_levels[k], _levels[k + 1], band - k)
+		var x := t * width
+		var col := Color("ffdb9c").lerp(Color("c3a6ef"), smoothstep(cursor_x - fade, cursor_x + fade, x))
+		_track.draw_line(Vector2(x,y+6), Vector2(x,y+6-h), col, 3, true)
+	_track.draw_circle(Vector2(cursor_x,y+22),6,Color.WHITE,true,-1,true)
 
 
 func _label(parent: Control, variation: String) -> Label:
@@ -140,14 +259,19 @@ func _control(icon: int, tip: String, on_press: Callable) -> Button:
 
 
 func _on_metadata(info: BeatmapInfo) -> void:
+	_on_state(MusicService.is_playing())
+	_levels.fill(0.0)
+	if info == null:
+		_listen(false)
 	_info = info
 	var has: bool = info != null
-	_time.visible = has
+	_time.visible = has and size.x >= 720
 	_elapsed_sec = -1
 	_time.text = ""
 	set_process(has or _requests.active != null)
 	_title.text = info.display_title() if has else "Scegli un brano da suonare"
-	var origin := "Etterna" if has and info.osu_path.get_slice("#", 0).get_extension().to_lower() in ["sm", "ssc"] else "osu!"
+	# Modalità del brano invece della provenienza: niente nomi di altri giochi (AGENTS.md).
+	var origin: String = Ui.mode_name(info.key_count) if has else ""
 	_artist.text = ("%s  ·  %s  ·  %s" % [info.artist, info.version, origin]) if has else "Nessun audio disponibile nella coda"
 	for b in [_prev, _play, _next]:
 		b.visible = has
@@ -155,11 +279,14 @@ func _on_metadata(info: BeatmapInfo) -> void:
 	_track.visible = has
 	_requests.invalidate()
 	_cover.texture = _request_cover(info.background_path) if has else null
-	_cover.visible = _cover.texture != null
+	_cover.visible = has and size.x >= 760
+	_cover.queue_redraw()
 	_progress.value = 0.0
 
 
 func _on_state(playing: bool) -> void:
+	if not playing:
+		_listen(false)
 	(_play as TransportButton).icon_kind = TransportButton.Icon.PAUSE if playing else TransportButton.Icon.PLAY
 	_play.queue_redraw()
 	_play.tooltip_text = "Pausa" if playing else "Riproduci"
@@ -172,10 +299,11 @@ func _process(delta: float) -> void:
 		if job != null and job.image != null and _info != null and _info.background_path == job.path:
 			_cover.texture = ImageTexture.create_from_image(job.image)
 			_covers.put(job.path, _cover.texture, job.image.get_data_size())
-			_cover.visible = true
+			_cover.visible = size.x >= 760
 	if _info == null:
 		set_process(_requests.active != null)
 		return
+	_sample_spectrum(delta)
 	_tick += delta
 	if _tick < 1.0 / PROGRESS_HZ:
 		return
@@ -203,6 +331,7 @@ func _request_cover(path: String) -> Texture2D:
 
 
 func _exit_tree() -> void:
+	_listen(false)
 	var job := _requests.detach()
 	if job != null:
 		Library.retire_job(job)
@@ -215,8 +344,8 @@ class TransportButton extends Button:
 
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
-		var s: float = 9.0
-		var col: Color = Palette.TEXT_PRIMARY if not disabled else Palette.TEXT_MUTED
+		var s: float = 13.0
+		var col: Color = Color("ffda9d") if not disabled else Palette.TEXT_MUTED
 		match icon_kind:
 			Icon.PLAY:
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-s * 0.7, -s), c + Vector2(s, 0), c + Vector2(-s * 0.7, s)]), col)
@@ -225,11 +354,8 @@ class TransportButton extends Button:
 				draw_rect(Rect2(c + Vector2(s * 0.2, -s), Vector2(s * 0.6, s * 2.0)), col)
 			Icon.PREV, Icon.NEXT:
 				var d: float = -1.0 if icon_kind == Icon.PREV else 1.0
-				for k in 2:
-					var x0: float = (k - 1.0) * s * d * 0.9
-					draw_colored_polygon(PackedVector2Array([c + Vector2(x0 - s * 0.45 * d, -s * 0.8),
-							c + Vector2(x0 + s * 0.55 * d, 0), c + Vector2(x0 - s * 0.45 * d, s * 0.8)]), col)
-				draw_rect(Rect2(c + Vector2(s * 1.05 * d - (2.0 if d > 0 else 0.0), -s * 0.8), Vector2(2.5, s * 1.6)), col)
+				draw_colored_polygon(PackedVector2Array([c + Vector2(-10*d,-10), c + Vector2(7*d,0), c + Vector2(-10*d,10)]), col)
+				draw_line(c+Vector2(9*d,-10), c+Vector2(9*d,10), col, 4, true)
 
 
 func _scrub(event: InputEvent) -> void:
@@ -239,8 +365,12 @@ func _scrub(event: InputEvent) -> void:
 	var id: int = event.index if touch else -1
 	var button := event is InputEventScreenTouch or event is InputEventMouseButton
 	var duration := MusicService.get_length_ms()
+	if button and event.canceled and id != _pointer:
+		return
 	if duration <= 0 or MusicService.current != _info or (button and event.canceled):
 		_pointer = -2
+		# In pausa il secondo corrente resta invariato dopo l'annullamento.
+		_elapsed_sec = -1
 		return
 	if button and event.pressed and _pointer == -2:
 		_pointer = id

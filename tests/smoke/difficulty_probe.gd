@@ -38,7 +38,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	get_tree().current_scene = holder
 	Library.scan_now()
-	for path in [A, B, "res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu"]:
+	for path in [A, B]:
 		Game.select(Library.find_by_path(path))
 		Router.goto_root(Router.SONG_SELECT)
 		var screen := await _scene(Router.SONG_SELECT)

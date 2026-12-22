@@ -12,6 +12,7 @@ signal speed_step(delta: int)
 var _title: Label
 var _box: VBoxContainer
 var _resume: Button
+var _retry: Button
 var _offset_row: HBoxContainer
 var _speed_row: HBoxContainer
 var _offset_label: Label
@@ -49,13 +50,8 @@ func _ready() -> void:
 	_title.add_theme_font_size_override("font_size", 36)
 	_box.add_child(_title)
 	_resume = _button("Riprendi", func() -> void: resume_requested.emit())
-	for state in ["normal", "hover", "pressed", "hover_pressed"]:
-		var fill := Palette.IVORY if state == "normal" else Palette.LAVENDER
-		_resume.add_theme_stylebox_override(state, UiTheme.box(fill, fill, 1, 5, 10, 6))
-		_resume.add_theme_color_override("font_color" if state == "normal" else "font_" + state + "_color", Palette.OCEAN)
-	_resume.add_theme_color_override("font_focus_color", Palette.OCEAN)
-	_resume.add_theme_stylebox_override("focus", UiTheme.box(Color.TRANSPARENT, Palette.LAVENDER, 3, 5, 10, 6))
-	_button("Riprova", func() -> void: retry_requested.emit())
+	_set_primary(_resume, true)
+	_retry = _button("Riprova", func() -> void: retry_requested.emit())
 	_offset_row = _stepper("Offset", func() -> void: offset_step.emit(-5.0), func() -> void: offset_step.emit(5.0))
 	_offset_label = _offset_row.get_child(1) as Label
 	_speed_row = _stepper("Velocità", func() -> void: speed_step.emit(-1), func() -> void: speed_step.emit(1))
@@ -76,13 +72,33 @@ func _ready() -> void:
 func open(mode: String) -> void:
 	var failed: bool = mode == "fallito"
 	_title.text = "Partita fallita" if failed else "Pausa"
-	_title.add_theme_color_override("font_color", Palette.ACCENT_DON if failed else Palette.MOONLIGHT)
+	_title.add_theme_color_override("font_color", Palette.ACCENT_RED if failed else Palette.MOONLIGHT)
 	_resume.visible = not failed
 	_offset_row.visible = not failed
+	# Da fallita l'azione principale è Riprova: stesso stile e fuoco di Riprendi nella pausa.
+	_set_primary(_retry, failed)
 	_speed_row.visible = not failed
 	show()
-	if not failed:
-		_resume.grab_focus()
+	(_retry if failed else _resume).grab_focus()
+
+
+## Stile del pulsante principale (avorio, testo scuro) o ritorno allo stile del tema.
+func _set_primary(b: Button, on: bool) -> void:
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var colour_name: String = "font_color" if state == "normal" else "font_" + state + "_color"
+		if on:
+			var fill := Palette.IVORY if state == "normal" else Palette.LAVENDER
+			b.add_theme_stylebox_override(state, UiTheme.box(fill, fill, 1, 5, 10, 6))
+			b.add_theme_color_override(colour_name, Palette.OCEAN)
+		else:
+			b.remove_theme_stylebox_override(state)
+			b.remove_theme_color_override(colour_name)
+	if on:
+		b.add_theme_color_override("font_focus_color", Palette.OCEAN)
+		b.add_theme_stylebox_override("focus", UiTheme.box(Color.TRANSPARENT, Palette.LAVENDER, 3, 5, 10, 6))
+	else:
+		b.remove_theme_color_override("font_focus_color")
+		b.remove_theme_stylebox_override("focus")
 
 
 func set_values(offset_text: String, speed_text: String) -> void:

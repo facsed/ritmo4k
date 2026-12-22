@@ -92,12 +92,12 @@ func test_resolver_regole() -> void:
 		"mania-note1@2x.png": "/a", "mania-note1.png": "/b",
 		"lightingn-0@2x.png": "/l0", "lightingn-1.png": "/l1", "lightingn-3.png": "/l3",
 		"note/freccia.png": "/f", "mania-hit300g-0.png": "/h",
-		"pippidonidle0.png": "/p0", "pippidonidle1.png": "/p1", "taiko-hit0.jpg": "/j",
+		"sequenza0.png": "/p0", "sequenza1.png": "/p1", "foto.jpg": "/j",
 	}
 	assert_eq(SkinResolver.find_image(index, "Mania-Note1")["path"], "/a", "@2x preferita")
 	assert_true(SkinResolver.find_image(index, "mania-note1.png")["hd"], "estensione nel nome ignorata")
 	assert_eq(SkinResolver.find_image(index, "Note\\FRECCIA")["path"], "/f", "separatore e maiuscole")
-	assert_eq(SkinResolver.find_image(index, "taiko-hit0")["path"], "/j", "anche JPG")
+	assert_eq(SkinResolver.find_image(index, "foto")["path"], "/j", "anche JPG")
 	var anim := SkinElementDef.make("lighting_n", "mania", ["lightingN"], SkinElementDef.FrameMode.ONCE)
 	var r: Dictionary = SkinResolver.resolve(anim, index)
 	assert_eq((r["frames"] as Array).size(), 2, "si ferma al primo indice mancante (2)")
@@ -107,7 +107,7 @@ func test_resolver_regole() -> void:
 	assert_eq(SkinResolver.resolve(stat, index)["frames"][0]["path"], "/h", "statico: ripiego sul fotogramma 0")
 	var fb := SkinElementDef.make("note0", "mania", ["inesistente", "mania-note1"])
 	assert_eq(int(SkinResolver.resolve(fb, index)["level"]), 1, "secondo nome")
-	var pip := SkinElementDef.make("pippidon_idle", "taiko", ["pippidonidle"], SkinElementDef.FrameMode.BEAT)
-	pip.separator = ""
-	assert_eq((SkinResolver.resolve(pip, index)["frames"] as Array).size(), 2)
+	var joined := SkinElementDef.make("sequenza", "mania", ["sequenza"], SkinElementDef.FrameMode.BEAT)
+	joined.separator = ""
+	assert_eq((SkinResolver.resolve(joined, index)["frames"] as Array).size(), 2)
 	assert_true(SkinResolver.resolve(SkinElementDef.make("x", "mania", ["nulla"]), index).is_empty())

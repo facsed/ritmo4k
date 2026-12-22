@@ -1,8 +1,8 @@
-## Esiti possibili di un giudizio, comuni a tutte le modalità.
+## Esiti possibili di un giudizio, del 4K.
 ## CONTRATTO CONGELATO (docs/CONTRATTI.md).
 ##
-## 4K usa PERFECT(MAX/320), GREAT(300), GOOD(200), OK(100), MEH(50), MISS.
-## Tamburo usa GREAT, OK, MISS (+ TICK_* per rulli e girandole).
+## Punti: PERFECT(MAX/320), GREAT(300), GOOD(200), OK(100), MEH(50), MISS.
+## I valori numerici sono salvati nei replay: non vanno rinumerati.
 class_name Judgement
 extends RefCounted
 
@@ -14,8 +14,8 @@ enum Type {
 	OK = 3,        ## 100
 	MEH = 4,       ## 50
 	MISS = 5,
-	TICK_HIT = 6,  ## tick di rullo o colpo di girandola: niente combo, punti fissi
-	TICK_MISS = 7,
+	TICK_HIT = 6,  ## riservato: compare solo nei replay delle vecchie versioni
+	TICK_MISS = 7, ## combo rotta durante il corpo di una nota lunga (nessun punto)
 }
 
 ## Tutti i tipi "veri" (esclusi NONE), in ordine dal migliore al peggiore.
@@ -33,15 +33,6 @@ static func label(t: Type) -> String:
 		Type.TICK_HIT: return "tick"
 		Type.TICK_MISS: return "tick miss"
 	return ""
-
-
-## Etichetta per il Tamburo (GREAT/OK/MISS hanno nomi diversi).
-static func label_taiko(t: Type) -> String:
-	match t:
-		Type.GREAT: return "OTTIMO"
-		Type.OK: return "BUONO"
-		Type.MISS: return "MANCATO"
-	return label(t)
 
 
 ## True se il giudizio rompe la combo.

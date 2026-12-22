@@ -1,5 +1,5 @@
 ## Test della matematica dello scorrimento: posizioni integrate con gli SV, velocità costante,
-## tempo a schermo 4K, velocità del Tamburo e barline.
+## tempo a schermo 4K e barline.
 extends TestCase
 
 const MAPPA_SV := """osu file format v14
@@ -21,25 +21,6 @@ OverallDifficulty:8
 [HitObjects]
 64,192,500,1,0,0:0:0:0:
 64,192,4000,1,0,0:0:0:0:
-"""
-
-const MAPPA_TAMBURO := """osu file format v14
-
-[General]
-AudioFilename: a.mp3
-Mode: 1
-
-[Difficulty]
-OverallDifficulty:5
-SliderMultiplier:1.4
-
-[TimingPoints]
-0,500,4,1,0,60,1,0
-2000,-50,4,1,0,60,0,1
-
-[HitObjects]
-256,192,1000,1,0,0:0:0:0:
-256,192,3000,1,8,0:0:0:0:
 """
 
 
@@ -92,31 +73,11 @@ func test_tempo_a_schermo() -> void:
 	assert_almost(ScrollMapper.mania_time_on_screen(0.0, 480.0), 13720.0, 0.001, "velocità limitata a 1..40")
 
 
-func test_velocita_tamburo() -> void:
-	var b: BeatmapData = _mappa(MAPPA_TAMBURO)
-	# 245 unità ogni 375 ms anche a 120 BPM
-	assert_almost(ScrollMapper.taiko_velocity(b, 1000.0), 245.0 / 375.0, 0.0001)
-	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0), 490.0 / 375.0, 0.0001, "SV 2")
-	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.5), 735.0 / 375.0, 0.0001, "moltiplicatore utente")
-	assert_almost(ScrollMapper.taiko_velocity(b, 3000.0, 1.0, true), 245.0 / 375.0, 0.0001, "velocità costante")
-
-
 func test_barline() -> void:
 	var b: BeatmapData = _mappa(MAPPA_SV)
 	var bars: PackedFloat64Array = ScrollMapper.barline_times(b, 4500.0)
 	# rosso 500 ms × 4 = 2000 ms da 0 a 3000; poi 400 × 3 = 1200 ms da 3000 a 4500
 	assert_eq(bars, PackedFloat64Array([0.0, 2000.0, 3000.0, 4200.0]))
-
-
-func test_real_scroll() -> void:
-	var field := TaikoPlayfield.new()
-	for bpm in [90.0, 180.0]:
-		var b := _mappa(MAPPA_TAMBURO.replace("0,500,4", "0,%s,4" % (60000.0 / bpm)))
-		for speed in [0.75, 1.0, 1.25, 1.5]:
-			field.rate = speed
-			var distance: float = 100.0 * speed * ScrollMapper.taiko_velocity(b, 1000.0) * field._scroll_scale()
-			assert_almost(distance, 65.33333, 0.001)
-	field.free()
 
 
 func test_real_scroll_mania() -> void:

@@ -12,7 +12,7 @@ const Menu := preload("res://src/ui/theme/resonance_menu.gd")
 ## Grado disegnato in grande dentro un anello (grafica procedurale).
 class GradeBadge extends Control:
 	var grade: String = "D"
-	var color: Color = Palette.ACCENT_DON
+	var color: Color = Palette.ACCENT_RED
 
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
@@ -30,6 +30,8 @@ class GradeBadge extends Control:
 var historical: PlayResult
 var _result: PlayResult
 var _apply_button: Button
+var _row: BoxContainer
+var _split: Control
 ## Scarto medio / UR dei soli tocchi (CalibrationMath.press_offset_stats).
 var _press_stats: Dictionary = {"mean": 0.0, "ur": 0.0, "count": 0}
 ## Eventi della partita (per "Applica lo scarto medio").
@@ -69,15 +71,32 @@ func _build() -> void:
 	titles.add_child(detail)
 	if _result.guest_name != "":
 		body.add_child(Ui.label(_result.guest_name + " · " + _result.guest_datetime, "MutedLabel"))
-	head.add_child(Ui.badge(Ui.mode_name(_result.mode), Ui.mode_color(_result.mode)))
+	head.add_child(Ui.badge(Ui.mode_name(), Palette.LAVENDER))
 
 	body.add_child(Menu.divider())
-	var row := Ui.hbox(int(UiTheme.GAP) + 4)
+	# Due colonne affiancate; su uno schermo verticale (telefono in verticale) si impilano:
+	# affiancate lasciavano il voto a metà altezza e un grafico alto come lo schermo.
+	var row := BoxContainer.new()
+	row.add_theme_constant_override("separation", int(UiTheme.GAP) + 4)
 	Ui.expand(row, true, true)
 	body.add_child(row)
 	_build_left(row)
-	row.add_child(Menu.vertical_line())
+	_split = Menu.vertical_line()
+	row.add_child(_split)
 	_build_right(row)
+	_row = row
+	_fit_orientation()
+	if not resized.is_connected(_fit_orientation):
+		resized.connect(_fit_orientation)
+
+
+## Colonne impilate quando lo schermo è più alto che largo.
+func _fit_orientation() -> void:
+	if _row == null:
+		return
+	var stacked: bool = size.y > size.x
+	_row.vertical = stacked
+	_split.custom_minimum_size = Vector2(0, 1) if stacked else Vector2(1, 0)
 
 
 func _build_empty() -> void:
@@ -93,7 +112,7 @@ func _build_empty() -> void:
 	box.add_child(b)
 
 
-func _column(row: HBoxContainer, weight: float, action: Control) -> VBoxContainer:
+func _column(row: BoxContainer, weight: float, action: Control) -> VBoxContainer:
 	var section := Ui.vbox(8)
 	Ui.expand(section, true, true, weight)
 	row.add_child(section)
@@ -109,7 +128,7 @@ func _column(row: HBoxContainer, weight: float, action: Control) -> VBoxContaine
 	return col
 
 
-func _build_left(row: HBoxContainer) -> void:
+func _build_left(row: BoxContainer) -> void:
 	var buttons := Ui.hbox(10)
 	var col := _column(row, 0.75, buttons)
 	var badge := GradeBadge.new()
@@ -140,13 +159,15 @@ func _build_left(row: HBoxContainer) -> void:
 			continue  # lo dice già il badge "Automatico: non salvato" qui sotto
 		var d: Dictionary = ModSystem.definition(m)
 		if not d.is_empty():
-			badges.add_child(Ui.badge(String(d["name"]), Palette.ACCENT_MANIA))
+			badges.add_child(Ui.badge(String(d["name"]), Palette.LAVENDER))
 	if _result.custom_od:
 		badges.add_child(Ui.badge("OD " + UiFormat.decimal(_result.chart_od, 1), Palette.ACCENT_GOLD))
+	if _result.custom_hp:
+		badges.add_child(Ui.badge("HP " + UiFormat.decimal(_result.chart_hp, 1), Palette.ACCENT_GOLD))
 	if not is_equal_approx(_result.rate, 1.0):
 		badges.add_child(Ui.badge(UiFormat.rate(_result.rate), Palette.ACCENT_GOLD))
 	if not _result.passed:
-		badges.add_child(Ui.badge("FALLITA", Palette.ACCENT_DON))
+		badges.add_child(Ui.badge("FALLITA", Palette.ACCENT_RED))
 	if _result.practice:
 		badges.add_child(Ui.badge("Pratica: non salvato", Palette.TEXT_MUTED))
 	if _result.autoplay:
@@ -168,7 +189,7 @@ func _stat(grid: GridContainer, name: String, value: String) -> void:
 	grid.add_child(Ui.mono(value, 22))
 
 
-func _build_right(row: HBoxContainer) -> void:
+func _build_right(row: BoxContainer) -> void:
 	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset, "", 64)
 	var col := _column(row, 1.0, _apply_button)
 	col.add_child(Menu.heading("Giudizi", 26))
@@ -196,26 +217,30 @@ func _build_right(row: HBoxContainer) -> void:
 		var legacy := events.any(func(e: HitEvent) -> bool: return e.judgement == Judgement.Type.MISS and not e.has_meta("target_ms"))
 		col.add_child(Ui.label("○ Coda   │ Miss" + (" (tempo di giudizio storico)" if legacy else ""), "SmallLabel"))
 
+	# Punteggio storico senza replay: niente eventi da cui ricalcolare, ma l'indice conserva UR
+	# e scarto medio della partita. Mostrarli è meglio di uno zero che sembra un risultato.
+	var ur: float = float(_press_stats["ur"])
+	var shown_mean: float = mean_ms
+	if historical != null and events.is_empty():
+		ur = _result.unstable_rate
+		shown_mean = _result.mean_offset_ms
 	var stats := Ui.hbox(18)
 	col.add_child(stats)
 	stats.add_child(Ui.label("Unstable Rate", "MutedLabel"))
-	stats.add_child(Ui.mono(UiFormat.decimal(float(_press_stats["ur"]), 1), 20, Palette.LAVENDER))
+	stats.add_child(Ui.mono(UiFormat.decimal(ur, 1), 20, Palette.LAVENDER))
 	stats.add_child(Ui.label("Scarto medio", "MutedLabel"))
-	stats.add_child(Ui.mono(UiFormat.signed_ms(mean_ms), 20,
-			Palette.ACCENT_GOLD if absf(mean_ms) >= 3.0 else Palette.TEXT_PRIMARY))
+	stats.add_child(Ui.mono(UiFormat.signed_ms(shown_mean), 20,
+			Palette.ACCENT_GOLD if absf(shown_mean) >= 3.0 else Palette.TEXT_PRIMARY))
 	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta (in ms di brano: scarto × rate)."
 	_apply_button.disabled = _result.osu_path == "" or absf(mean_ms) < 0.5 or int(_press_stats["count"]) == 0
 
 
 func _judgement_rows() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var taiko: bool = _result.mode == BeatmapData.Mode.TAIKO
 	var types: Array[Judgement.Type] = [Judgement.Type.PERFECT, Judgement.Type.GREAT, Judgement.Type.GOOD,
 			Judgement.Type.OK, Judgement.Type.MEH, Judgement.Type.MISS]
-	if taiko:
-		types = [Judgement.Type.GREAT, Judgement.Type.OK, Judgement.Type.MISS]
 	for j in types:
-		out.append({"judgement": j, "label": Judgement.label_taiko(j) if taiko else Judgement.label(j), "count": _result.count(j)})
+		out.append({"judgement": j, "label": Judgement.label(j), "count": _result.count(j)})
 	return out
 
 
@@ -270,7 +295,7 @@ func _on_retry() -> void:
 				Game.select(info)
 				break
 	if Game.selected_info == null:
-		UiToast.show_on(self, "Mappa non trovata nella libreria", Palette.ACCENT_DON)
+		UiToast.show_on(self, "Mappa non trovata nella libreria", Palette.ACCENT_RED)
 		return
 	if Game.play_settings == null:
 		Game.play_settings = Settings.make_play_settings(_result.osu_path)

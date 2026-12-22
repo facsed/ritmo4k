@@ -19,10 +19,3 @@ func test_mania_densa() -> void:
 	var r: Ruleset = Ruleset.create(b, PlaySettings.new())
 	var avg: float = _report("4K 6000 note", r, PerfHelpers.simulate_frames(r))
 	assert_true(avg < 300.0, "update medio sotto 0,3 ms (%.1f us)" % avg)
-
-
-func test_taiko_densa() -> void:
-	var b: BeatmapData = PerfHelpers.dense_taiko(5000)
-	var r: Ruleset = Ruleset.create(b, PlaySettings.new())
-	var avg: float = _report("Tamburo 5000 oggetti", r, PerfHelpers.simulate_frames(r))
-	assert_true(avg < 300.0, "update medio sotto 0,3 ms (%.1f us)" % avg)

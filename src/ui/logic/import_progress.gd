@@ -46,3 +46,10 @@ static func overall(file_index: int, file_count: int, current_fraction: float) -
 
 static func phase_label(phase: String) -> String:
 	return str(PHASE_LABELS.get(phase, phase))
+
+
+## Riga del registro per una fase: vuota se la fase non ha nome (niente righe bianche),
+## altrimenti con l'iniziale maiuscola come le altre righe.
+static func log_line(phase: String) -> String:
+	var label: String = phase_label(phase)
+	return label.left(1).to_upper() + label.substr(1)

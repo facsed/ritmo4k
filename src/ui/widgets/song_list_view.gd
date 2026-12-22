@@ -34,6 +34,7 @@ var _last_drag_usec: int = 0
 var _font: Font
 var _mono: Font
 const Covers := preload("res://src/ui/widgets/library_strip.gd")
+const CoverPlaceholder := preload("res://src/ui/logic/cover_placeholder.gd")
 var thumbnails: Covers
 var _sb_header: StyleBoxFlat
 var _sb_diff: StyleBoxFlat
@@ -318,12 +319,12 @@ func _draw_header(rect: Rect2, g: Dictionary) -> void:
 	draw_style_box(_sb_selected if active else _sb_header, rect)
 	var infos: Array[BeatmapInfo] = g["infos"]
 	var first: BeatmapInfo = infos[0] if not infos.is_empty() else null
-	var mode_c: Color = Ui.mode_color(first.mode) if first != null else Palette.ACCENT_MANIA
+	var mode_c: Color = Palette.LAVENDER
 	draw_rect(Rect2(rect.position.x + 1, rect.position.y + 10, 4, rect.size.y - 20), mode_c)
 	# Badge delle modalità presenti nel set, a destra.
 	var modes: Dictionary = {}
 	for info in infos:
-		modes[Ui.mode_name(info.mode, info.key_count)] = Ui.mode_color(info.mode)
+		modes[Ui.mode_name(info.key_count)] = mode_c
 	var bx: float = rect.end.x - 12.0
 	for name in modes:
 		var tw: float = _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 16
@@ -348,6 +349,11 @@ func _draw_header(rect: Rect2, g: Dictionary) -> void:
 			var side := minf(texture.get_width(), texture.get_height())
 			var crop := Rect2((texture.get_size() - Vector2.ONE * side) / 2, Vector2.ONE * side)
 			draw_texture_rect_region(texture, Rect2(tx, rect.position.y + 7, 48, 48), crop)
+		else:
+			# Senza immagine (o ancora in caricamento) la stessa copertina procedurale della
+			# striscia: altrimenti resta un buco tra la freccia e il titolo.
+			draw_texture_rect_region(CoverPlaceholder.ATLAS, Rect2(tx, rect.position.y + 7, 48, 48),
+					CoverPlaceholder.region(first), CoverPlaceholder.tint(first))
 		tx += 60
 	var avail: float = bx - tx - 8.0
 	draw_string(_font, Vector2(tx, rect.position.y + 27), _fit(String(g["title"]), avail, 19, _font), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Palette.TEXT_PRIMARY)
@@ -362,7 +368,7 @@ func _draw_diff(rect: Rect2, info: BeatmapInfo) -> void:
 	var c: Color = DensityGraphMath.intensity_color(nps / 10.0)
 	draw_circle(Vector2(rect.position.x + 20, rect.get_center().y), 7.0, c)
 	var stats: String = "%s NPS  %s  %d BPM" % [UiFormat.decimal(nps, 1),
-			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)), roundi(info.bpm_dominant)]
+			UiFormat.mm_ss(DensityGraphMath.real_time(info.duration_ms, rate)), roundi(info.bpm_dominant * rate)]
 	var sw: float = _mono.get_string_size(stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
 	draw_string(_mono, Vector2(rect.end.x - sw - 14, rect.position.y + 33), stats, HORIZONTAL_ALIGNMENT_LEFT, -1, 14,
 			Palette.TEXT_PRIMARY if selected else Palette.TEXT_MUTED)

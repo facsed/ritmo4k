@@ -1,5 +1,5 @@
 ## Anteprima live della mappa nel Song Select: riusa lo STESSO renderer del gameplay
-## (ManiaPlayfield o TaikoPlayfield di Agent B) in sola lettura (`preview_mode`), dentro un
+## (ManiaPlayfield) in sola lettura (`preview_mode`), dentro un
 ## Control con `clip_contents` così le note non escono dal riquadro.
 ## Il Song Select lo guida con `set_time(preview_time_ms)` a ogni frame.
 ##
@@ -16,7 +16,6 @@ var rate := 1.0:
 		if playfield != null:
 			playfield.set("rate", rate)
 			playfield.queue_redraw()
-var is_taiko: bool = false
 var playfield: Control = null
 
 ## Salto in avanti oltre il quale non si "recuperano" i colpi saltati ma si riparte da lì.
@@ -43,26 +42,15 @@ func _ready() -> void:
 	add_child(_status)
 
 
-## Crea (o riusa) il renderer giusto per la modalità della mappa.
-func set_mode(taiko: bool) -> void:
-	if playfield != null and taiko == is_taiko:
-		return
-	is_taiko = taiko
+## Crea il renderer alla prima mappa e poi lo riusa.
+func ensure_playfield() -> void:
 	if playfield != null:
-		playfield.hide()
-		playfield.queue_free()
-	if taiko:
-		var t := TaikoPlayfield.new()
-		t.preview_mode = true
-		t.scroll_multiplier = Settings.taiko_scroll_multiplier
-		t.aspect_lock = Settings.taiko_aspect_lock
-		playfield = t
-	else:
-		var m := ManiaPlayfield.new()
-		m.preview_mode = true
-		m.scroll_speed = Settings.scroll_speed
-		m.particles_enabled = false  # nel riquadro piccolo le scintille sono solo rumore
-		playfield = m
+		return
+	var m := ManiaPlayfield.new()
+	m.preview_mode = true
+	m.scroll_speed = Settings.scroll_speed
+	m.particles_enabled = false  # nel riquadro piccolo le scintille sono solo rumore
+	playfield = m
 	playfield.set("rate", rate)
 	playfield.set("preview_effects", true)
 	playfield.set("autoplay", _auto)
@@ -72,8 +60,7 @@ func set_mode(taiko: bool) -> void:
 
 
 func set_beatmap(b: BeatmapData, skin: SkinConfig, visual_mods: Array[int]) -> void:
-	if playfield == null:
-		set_mode(b != null and b.mode == BeatmapData.Mode.TAIKO)
+	ensure_playfield()
 	playfield.set("skin", skin)
 	playfield.set("visual_mods", visual_mods)
 	playfield.call("set_beatmap", b)
@@ -109,22 +96,16 @@ func _advance(t: float) -> void:
 	_last_t = t
 	playfield.set("combo", _auto.combo)
 	var lanes: Array[bool] = playfield.get("pressed")
-	if not is_taiko:
-		for c in lanes.size():
-			lanes[c] = _auto.lane_lit(c, t)
+	for c in lanes.size():
+		lanes[c] = _auto.lane_lit(c, t)
 	for k in _auto.event_count():
 		var oi: int = _auto.event_object(k)
 		_ev.object_index = oi
 		_ev.is_tail = _auto.event_is_tail(k)
 		_ev.time_ms = t
 		_ev.offset_ms = 0.0
-		if is_taiko:
-			_ev.judgement = Judgement.Type.GREAT
-			var kat: bool = (playfield.get("beatmap") as BeatmapData).hit_objects[oi].is_kat
-			_ev.lane = TaikoRuleset.Lane.KAT_LEFT if kat else TaikoRuleset.Lane.DON_LEFT
-		else:
-			_ev.judgement = Judgement.Type.PERFECT
-			_ev.lane = _auto.event_lane(k)
+		_ev.judgement = Judgement.Type.PERFECT
+		_ev.lane = _auto.event_lane(k)
 		playfield.call("on_judged", _ev)
 
 
@@ -152,15 +133,11 @@ func _fit_playfield() -> void:
 	var vs := get_viewport_rect().size
 	var safe := TouchInputRouter.viewport_safe_rect(vs)
 	var bounds: Rect2
-	if is_taiko:
-		playfield.size = safe.size * Vector2(1, 0.34)
-		bounds = Rect2(Vector2.ZERO, playfield.size)
-	else:
-		var mania := playfield as ManiaPlayfield
-		if mania.skin == null:
-			return
-		mania.layout_visual(safe)
-		bounds = mania.stage_bounds()
+	var mania := playfield as ManiaPlayfield
+	if mania.skin == null:
+		return
+	mania.layout_visual(safe)
+	bounds = mania.stage_bounds()
 	var factor := minf(size.x / maxf(1, bounds.size.x), size.y / maxf(1, bounds.size.y))
 	playfield.scale = Vector2.ONE * factor
 	playfield.position = size * 0.5 - bounds.get_center() * factor

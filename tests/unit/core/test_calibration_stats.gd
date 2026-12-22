@@ -121,8 +121,8 @@ func test_catena_completa_calibrazione_e_giudizio() -> void:
 	assert_almost(mean_err, 0.0, 0.5, "con l'offset salvato i tocchi sono in orario")
 
 
-func test_mappa_sintetica_4k_e_tamburo() -> void:
-	var m: BeatmapData = CalibrationChart.make_beatmap(BeatmapData.Mode.MANIA)
+func test_mappa_sintetica() -> void:
+	var m: BeatmapData = CalibrationChart.make_beatmap()
 	assert_eq(m.mode, BeatmapData.Mode.MANIA)
 	assert_eq(m.hit_objects.size(), 118, "battiti da 1 s a 59,5 s ogni 500 ms")
 	assert_eq(m.hit_objects[0].time_ms, 1000)
@@ -131,11 +131,6 @@ func test_mappa_sintetica_4k_e_tamburo() -> void:
 	assert_eq(m.hit_objects[5].index, 5)
 	assert_almost(m.bpm_at(2000.0), 120.0, 0.001)
 	assert_eq(m.key_count(), 4)
-	var fixed: BeatmapData = CalibrationChart.make_beatmap(BeatmapData.Mode.MANIA, 5000.0, 500.0, 1000.0, 4, 2)
+	var fixed: BeatmapData = CalibrationChart.make_beatmap(5000.0, 500.0, 1000.0, 4, 2)
 	for o in fixed.hit_objects:
 		assert_eq(o.column, 2)
-	var t: BeatmapData = CalibrationChart.make_beatmap(BeatmapData.Mode.TAIKO)
-	assert_eq(t.mode, BeatmapData.Mode.TAIKO)
-	assert_eq(t.hit_objects[0].kind, HitObjectData.Kind.TAIKO_HIT)
-	assert_false(t.hit_objects[0].is_kat, "colpi al centro")
-	assert_eq(t.hit_objects.size(), 118)

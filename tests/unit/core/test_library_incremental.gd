@@ -139,3 +139,28 @@ func test_ricerca() -> void:
 	if fuzzy.size() == 1:
 		assert_eq(fuzzy[0].title, "Notte stellata")
 	assert_eq(Library.search(infos, "zzzzqqq").size(), 0)
+
+
+## Codex: dopo una riscansione load_full() restituiva ancora la mappa vecchia dalla cache LRU
+## se il file era stato sostituito allo stesso percorso.
+func test_riscansione_scarta_la_mappa_completa_cambiata() -> void:
+	var path: String = _write(0)
+	var lib: Node = Library.new()
+	var infos: Array[BeatmapInfo] = Library.scan_folders([_songs()], {})
+	var lookup: Dictionary = {}
+	for i in infos:
+		lookup[i.osu_path] = i
+	lib._publish_scan(infos, {}, lookup, true)
+	var old_count: int = lib.load_full(lib.find_by_path(path)).hit_objects.size()
+	# stessa mappa con una nota in più, allo stesso percorso
+	var f := FileAccess.open(path, FileAccess.READ_WRITE)
+	f.seek_end()
+	f.store_string("64,192,99000,1,0,0:0:0:0:\n")
+	f.close()
+	var again: Array[BeatmapInfo] = Library.scan_folders([_songs()], {})
+	var lookup2: Dictionary = {}
+	for i in again:
+		lookup2[i.osu_path] = i
+	lib._publish_scan(again, {}, lookup2, true)
+	assert_eq(lib.load_full(lib.find_by_path(path)).hit_objects.size(), old_count + 1, "mappa riletta dopo la riscansione")
+	lib.free()

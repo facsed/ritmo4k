@@ -135,7 +135,13 @@ func on_seek(time_ms: float) -> void:
 
 
 func press(lane: int, time_ms: float) -> void:
-	if lane < 0 or lane >= _next.size() or _holding[lane] >= 0:
+	if lane < 0 or lane >= _next.size():
+		return
+	# Prima si fa scadere ciò che all'istante dell'input è già oltre il limite: altrimenti una
+	# nota scaduta prenderebbe il colpo della successiva a seconda di quando è girato l'ultimo
+	# update (stesso esito di un update a frequenza infinita).
+	update(time_ms)
+	if _holding[lane] >= 0:
 		return
 	var idx: int = _find_target(lane, time_ms)
 	if idx < 0:

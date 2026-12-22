@@ -14,8 +14,7 @@ var _router_taps: int = 0
 func _ready() -> void:
 	# Headless: la finestra radice è 64×64. La portiamo alla base del progetto.
 	get_window().size = Vector2i(1280, 720)
-	for mode in [BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO]:
-		await _run(mode)
+	await _run()
 	await _practice_panel()
 	await _music_service()
 	await _player_card()
@@ -36,15 +35,12 @@ func _frames(n: int) -> void:
 		await get_tree().process_frame
 
 
-func _run(mode: int) -> void:
-	var name: String = "Tamburo" if mode == BeatmapData.Mode.TAIKO else "4K"
+func _run() -> void:
+	var name: String = "4K"
 	var w: CalibrationWizard = (load("res://src/ui/screens/calibration_wizard.tscn") as PackedScene).instantiate()
 	add_child(w)
 	await _frames(4)
 	w._router.lane_pressed.connect(func(_l: int, _t: float) -> void: _router_taps += 1)
-	if mode == BeatmapData.Mode.TAIKO:
-		w._change_mode(mode)
-		await _frames(3)
 
 	# --- fase 0: il pulsante principale ha il focus della tastiera
 	var focus: Control = get_viewport().gui_get_focus_owner()
@@ -350,8 +346,7 @@ func _play_point(w: CalibrationWizard) -> Vector2:
 	for y in range(int(vs.y) - 30, 0, -40):
 		for x in range(20, int(vs.x), 40):
 			var p := Vector2(x, y)
-			var lane: int = TouchLayout.taiko_lane_at(w._router.taiko_zones(), p) if w._taiko != null \
-					else TouchLayout.mania_lane_at(w._router.mania_zones(), p)
+			var lane: int = TouchLayout.mania_lane_at(w._router.mania_zones(), p)
 			if lane < 0:
 				continue
 			var free: bool = true

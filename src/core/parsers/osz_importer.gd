@@ -22,13 +22,30 @@ static func import_osz(zip_path: String, songs_root: String = "user://songs", re
 		last_error = "Impossibile aprire l'archivio: " + zip_path
 		return ""
 	var has_osu: bool = false
+	var playable: bool = false
+	var reason: String = ""
 	for f in zip.get_files():
-		if f.get_extension().to_lower() == "osu":
-			has_osu = true
+		if f.get_extension().to_lower() != "osu":
+			continue
+		has_osu = true
+		# Conta solo ciò che l'estrazione scriverà davvero: i percorsi sospetti vengono saltati.
+		if safe_relative_path(f) == "":
+			reason = "percorso rifiutato: " + f
+			continue
+		# Lettura completa, come farà la libreria: le sole intestazioni lascerebbero passare
+		# mappe senza oggetti validi. Il report locale evita lo stato statico condiviso
+		# con le altre letture nei thread (anteprime, scansione).
+		var parse_report: Dictionary = {}
+		if OsuParser.parse_text_report(zip.read_file(f).get_string_from_utf8(), "", false, parse_report) != null:
+			playable = true
 			break
+		reason = str(parse_report.get("error", ""))
 	zip.close()
 	if not has_osu:
 		last_error = "L'archivio non contiene mappe (.osu): " + zip_path.get_file()
+		return ""
+	if not playable:
+		last_error = "Nessuna mappa giocabile (solo 4K) in %s: %s" % [zip_path.get_file(), reason]
 		return ""
 	DirAccess.make_dir_recursive_absolute(songs_root)
 	var dest: String = unique_folder(songs_root, sanitize_name(zip_path.get_file().get_basename()))

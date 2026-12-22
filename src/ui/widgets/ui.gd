@@ -109,12 +109,6 @@ static func badge(text: String, color: Color) -> PanelContainer:
 	return p
 
 
-## Nome e colore della modalità per badge e card ("4K" / "Tamburo").
-static func mode_name(mode: int, key_count: int = 4) -> String:
-	if mode == BeatmapData.Mode.TAIKO:
-		return "Tamburo"
+## Etichetta della modalità per badge e card (es. "4K").
+static func mode_name(key_count: int = 4) -> String:
 	return "%dK" % key_count
-
-
-static func mode_color(mode: int) -> Color:
-	return Palette.ACCENT_DON if mode == BeatmapData.Mode.TAIKO else Palette.ACCENT_MANIA

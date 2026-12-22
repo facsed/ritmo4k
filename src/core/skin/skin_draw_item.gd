@@ -1,4 +1,4 @@
-## Un elemento da disegnare calcolato dalle funzioni di layout (ManiaLayout, TaikoLayout):
+## Un elemento da disegnare calcolato dalle funzioni di layout (ManiaLayout):
 ## dove (rettangolo già posizionato), con che ancora, scala, colore, fusione e ribaltamenti.
 ## Se key è "" (o la skin non ha quell'immagine) il playfield disegna un rettangolo procedurale
 ## col colore indicato.

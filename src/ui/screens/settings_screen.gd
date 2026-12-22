@@ -17,10 +17,9 @@ static var initial_tab: int = TAB_GAME
 var _tab: int = TAB_GAME
 var _tab_buttons: Array[Button] = []
 var _content: Control
-## Tasti: riassegnazione in corso { "key": "keys_mania"|"keys_taiko", "index": int, "button": Button }.
+## Tasti: riassegnazione in corso { "key": "keys_mania", "index": int, "button": Button }.
 var _rebinding: Dictionary = {}
-## Touch: modalità mostrata nell'editor ("mania" | "taiko") e slider da riallineare dopo un drag.
-var _touch_mode: String = "mania"
+## Touch: slider da riallineare dopo un drag nell'editor.
 var _touch_sliders: Dictionary = {}
 var _editor: TouchLayoutEditor
 
@@ -161,11 +160,9 @@ static func _fmt_mult(v: float) -> String:
 func _build_game() -> void:
 	var col := _scroll_column(_content)
 	_section(col, "Velocità")
-	_slider(col, "Velocità di scorrimento 4K", "scroll_speed", 1, 40, 1, func(v: float) -> String: return str(roundi(v)))
-	_slider(col, "Moltiplicatore Tamburo", "taiko_scroll_multiplier", 0.5, 2.0, 0.05, _fmt_mult)
+	_slider(col, "Velocità di scorrimento", "scroll_speed", 1, 40, 1, func(v: float) -> String: return str(roundi(v)))
 	_section(col, "Campo di gioco")
-	_choice(col, "Orientamento 4K in partita", "mania_layout", ["Orizzontale", "Verticale"], ["landscape", "portrait"])
-	_choice(col, "Proporzioni Tamburo", "taiko_aspect_lock", ["4:3", "16:9", "Intero"], ["4:3", "16:9", "full"])
+	_choice(col, "Orientamento in partita", "mania_layout", ["Orizzontale", "Verticale"], ["landscape", "portrait"])
 	_section(col, "Punteggio e audio")
 	_choice(col, "Modalità punteggio", "scoring_mode", ["Classica", "Moderna"],
 			[PlaySettings.ScoringMode.CLASSIC, PlaySettings.ScoringMode.MODERN])
@@ -185,7 +182,6 @@ func _build_game() -> void:
 	_slider(col, "Oscuramento dello sfondo", "background_dim", 0, 0.95, 0.05, _fmt_percent)
 	_toggle(col, "Barra degli errori di tempo", "show_hit_error_bar")
 	_toggle(col, "Mostra HUD (punteggio, vita, combo)", "hud_visible")
-	_toggle(col, "Tamburo: effetti di colpo al centro del recettore", "taiko_snap_hit_effects")
 	_toggle(col, "Pratica: pannello ridotto a linguetta", "practice_panel_collapsed")
 	_toggle(col, "PC: usa il mouse come un dito (prova dei layout touch)", "debug_mouse_touch")
 	_section(col, "Grafica")
@@ -327,13 +323,7 @@ func _build_touch() -> void:
 	var left := Ui.vbox(8)
 	Ui.expand(left, true, true, 1.0)
 	row.add_child(left)
-	var mode_chips := UiChoiceChips.new(["4K", "Tamburo"], 0 if _touch_mode == "mania" else 1)
-	mode_chips.selected.connect(func(i: int) -> void:
-		_touch_mode = "mania" if i == 0 else "taiko"
-		_show_tab(TAB_TOUCH))
-	left.add_child(mode_chips)
 	_editor = TouchLayoutEditor.new()
-	_editor.mode = _touch_mode
 	Ui.expand(_editor, true, true)
 	_editor.changed.connect(_on_editor_changed)
 	_editor.committed.connect(_on_editor_committed)
@@ -346,22 +336,12 @@ func _build_touch() -> void:
 	Ui.expand(right_box, true, true, 1.15)
 	row.add_child(right_box)
 	var col := _scroll_column(right_box)
-	if _touch_mode == "mania":
-		_editor.lane_labels = Settings.keys_mania
-		_editor.device_size = Vector2(720, 1280) if Settings.mania_layout == "portrait" else Vector2(1280, 720)
-		_touch_sliders["mania_hitbox_height"] = _slider(col, "Altezza zone di tocco", "mania_hitbox_height", 0.3, 1.0, 0.01, _fmt_percent)
-		_touch_sliders["mania_column_width"] = _slider(col, "Larghezza zone di tocco", "mania_column_width", 0.5, 1.6, 0.01, _fmt_mult)
-		_touch_sliders["mania_bottom_margin"] = _slider(col, "Estensione inferiore", "mania_bottom_margin", 0.0, 0.4, 0.01, _fmt_percent)
-		_touch_sliders["mania_stage_offset_x"] = _slider(col, "Spostamento orizzontale", "mania_stage_offset_x", -0.5, 0.5, 0.01, _fmt_percent)
-	else:
-		_editor.lane_labels = Settings.keys_taiko
-		_editor.device_size = Vector2(1280, 720)
-		var lay := _choice(col, "Layout", "taiko_layout", ["KDDK", "DDKK", "KKDD", "Tamburo"], ["KDDK", "DDKK", "KKDD", "DRUM"])
-		lay.selected.connect(func(_i: int) -> void: _editor.queue_redraw())
-		_touch_sliders["taiko_zone_height"] = _slider(col, "Altezza delle fasce", "taiko_zone_height", 0.2, 1.0, 0.01, _fmt_percent)
-		_touch_sliders["taiko_drum_inner_radius"] = _slider(col, "Raggio interno (centro)", "taiko_drum_inner_radius", 0.1, 1.0, 0.01, _fmt_mult)
-		_touch_sliders["taiko_drum_outer_radius"] = _slider(col, "Raggio esterno (bordo)", "taiko_drum_outer_radius", 0.1, 1.5, 0.01, _fmt_mult)
-		_toggle(col, "Tutto il resto dello schermo vale come bordo", "taiko_rim_whole_screen")
+	_editor.lane_labels = Settings.keys_mania
+	_editor.device_size = Vector2(720, 1280) if Settings.mania_layout == "portrait" else Vector2(1280, 720)
+	_touch_sliders["mania_hitbox_height"] = _slider(col, "Altezza zone di tocco", "mania_hitbox_height", 0.3, 1.0, 0.01, _fmt_percent)
+	_touch_sliders["mania_column_width"] = _slider(col, "Larghezza zone di tocco", "mania_column_width", 0.5, 1.6, 0.01, _fmt_mult)
+	_touch_sliders["mania_bottom_margin"] = _slider(col, "Estensione inferiore", "mania_bottom_margin", 0.0, 0.4, 0.01, _fmt_percent)
+	_touch_sliders["mania_stage_offset_x"] = _slider(col, "Spostamento orizzontale", "mania_stage_offset_x", -0.5, 0.5, 0.01, _fmt_percent)
 
 
 ## Durante il trascinamento: valore applicato subito (anteprima dal vivo) senza salvare.
@@ -383,13 +363,10 @@ func _build_keys() -> void:
 	var note := Ui.label("Tocca un tasto e poi premi quello nuovo sulla tastiera (Esc annulla). Se il tasto è già usato, i due si scambiano.", "MutedLabel")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(note)
-	_section(col, "4K (colonne da sinistra a destra)")
+	_section(col, "Colonne da sinistra a destra")
 	_key_row(col, "keys_mania", ["Colonna 1", "Colonna 2", "Colonna 3", "Colonna 4"])
-	_section(col, "Tamburo")
-	_key_row(col, "keys_taiko", ["Bordo sx", "Centro sx", "Centro dx", "Bordo dx"])
 	var reset := Ui.button("Ripristina D F J K", func() -> void:
 		Settings.set_value("keys_mania", PackedStringArray(["D", "F", "J", "K"]))
-		Settings.set_value("keys_taiko", PackedStringArray(["D", "F", "J", "K"]))
 		_show_tab(TAB_KEYS))
 	reset.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	col.add_child(reset)
@@ -486,9 +463,3 @@ func handle_back() -> bool:
 		return true
 	Router.back()
 	return true
-
-
-func _on_before_photo() -> void:
-	if user_args().get("azione", "") == "tamburo":
-		_touch_mode = "taiko"
-		_show_tab(TAB_TOUCH)

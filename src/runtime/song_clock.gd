@@ -41,10 +41,14 @@ var diagnostics: ClockDiagnostics = null
 
 ## Nome del bus creato da codice per "Mantieni intonazione" (AudioEffectPitchShift).
 const PITCH_BUS := "MusicaPitch"
-## FFT 1024: compromesso tra qualità del timbro e ritardo (docs/SPEC.md).
-const PITCH_FFT := AudioEffectPitchShift.FFT_SIZE_1024
-const PITCH_FFT_SAMPLES := 1024
-const PITCH_OVERSAMPLING := 4
+## Finestra FFT scelta misurando un accordo più colpi secchi registrati dal motore, sempre con
+## sovracampionamento 16 (la vecchia 1024 × 4 dava un suono metallico e bassi confusi):
+##  - rate sopra 1: 2048 campioni, artefatti a −64 dB a 1,5× e attacchi ancora netti;
+##  - rate sotto 1: 4096. Il tono va alzato e con 2048 restavano a −10 dB a 0,75×; così −43 dB.
+##    Gli attacchi si allargano di qualche ms, ma il brano è anche più lento.
+const PITCH_FFT_FAST := 2048
+const PITCH_FFT_SLOW := 4096
+const PITCH_OVERSAMPLING := 16
 ## Dopo play() i primi campioni sono poco affidabili (il mixer non ha ancora girato): si ignorano.
 const SETTLE_USEC := 40_000
 ## Controllo del dispositivo audio ogni 0,5 s; cambio di latenza significativo oltre 10 ms.
@@ -239,10 +243,15 @@ func filter_resync_count() -> int:
 	return _smoother.resync_count
 
 
-## Latenza aggiunta dal pitch shift (secondi reali): FFT − passo (campioni) / mix rate.
-static func pitch_shift_latency_s(mix_rate: float) -> float:
-	var step: int = PITCH_FFT_SAMPLES / PITCH_OVERSAMPLING
-	return float(PITCH_FFT_SAMPLES - step) / maxf(1.0, mix_rate)
+## Campioni della finestra FFT per il rate dato.
+static func pitch_fft_samples(rate: float) -> int:
+	return PITCH_FFT_SLOW if rate < 1.0 else PITCH_FFT_FAST
+
+
+## Latenza aggiunta dal pitch shift (secondi reali): un'intera finestra FFT. Misurata sul baricentro
+## dei colpi a 48 kHz: 42,7 ms con 2048 campioni e 85,3 con 4096, a ogni rate.
+static func pitch_shift_latency_s(mix_rate: float, rate: float) -> float:
+	return float(pitch_fft_samples(rate)) / maxf(1.0, mix_rate)
 
 
 func _process(_delta: float) -> void:
@@ -296,7 +305,7 @@ static func device_change_detected(old_name: String, old_latency_ms: float, new_
 func _total_latency_s() -> float:
 	var lat: float = AudioServer.get_output_latency()
 	if _keep_pitch:
-		lat += pitch_shift_latency_s(AudioServer.get_mix_rate())
+		lat += pitch_shift_latency_s(AudioServer.get_mix_rate(), _rate)
 	return lat
 
 
@@ -330,6 +339,9 @@ func _apply_bus() -> void:
 		var fx: AudioEffectPitchShift = AudioServer.get_bus_effect(idx, 0) as AudioEffectPitchShift
 		if fx != null:
 			fx.pitch_scale = 1.0 / _rate
+			var size: int = AudioEffectPitchShift.FFT_SIZE_4096 if _rate < 1.0 else AudioEffectPitchShift.FFT_SIZE_2048
+			if fx.fft_size != size:  # assegnarla azzera i buffer: solo quando cambia davvero
+				fx.fft_size = size
 		_player.bus = PITCH_BUS
 	else:
 		_player.bus = "Master"
@@ -345,7 +357,7 @@ static func ensure_pitch_bus() -> int:
 	AudioServer.set_bus_name(idx, PITCH_BUS)
 	AudioServer.set_bus_send(idx, "Master")
 	var fx := AudioEffectPitchShift.new()
-	fx.fft_size = PITCH_FFT
+	fx.fft_size = AudioEffectPitchShift.FFT_SIZE_2048
 	fx.oversampling = PITCH_OVERSAMPLING
 	AudioServer.add_bus_effect(idx, fx)
 	return idx

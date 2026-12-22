@@ -84,7 +84,7 @@ static func trim(img: Image) -> Dictionary:
 	return {"image": img.get_region(used), "offset": used.position, "empty": false}
 
 
-## Ritaglio centrato a un lato massimo (in pixel dell'immagine), come i cerchi del Tamburo.
+## Ritaglio centrato a un lato massimo (in pixel dell'immagine).
 static func crop_centre(img: Image, max_w: int, max_h: int) -> Image:
 	var w: int = img.get_width()
 	var h: int = img.get_height()

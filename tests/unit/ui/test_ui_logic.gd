@@ -25,7 +25,7 @@ func _info(title: String, folder: String, mode: BeatmapData.Mode, bpm: float, du
 func _library() -> Array[BeatmapInfo]:
 	var out: Array[BeatmapInfo] = []
 	out.append(_info("Zeta", "res://s/z", BeatmapData.Mode.MANIA, 180.0, 90000, 900, "Difficile"))
-	out.append(_info("Alba", "res://s/a", BeatmapData.Mode.TAIKO, 140.0, 120000, 600, "Oni"))
+	out.append(_info("Alba", "res://s/a", BeatmapData.Mode.MANIA, 140.0, 120000, 600, "Oni"))
 	out.append(_info("Zeta", "res://s/z", BeatmapData.Mode.MANIA, 180.0, 90000, 300, "Facile"))
 	out.append(_info("Mare", "res://s/m", BeatmapData.Mode.MANIA, 100.0, 60000, 120, "Normale", "Onde"))
 	out.append(_info("Vecchia", "res://s/v", BeatmapData.Mode.STANDARD, 120.0, 60000, 100))
@@ -105,8 +105,7 @@ func test_lru_aggiornamento_e_capacita_15() -> void:
 func test_filtro_testo_e_modalita() -> void:
 	var lib: Array[BeatmapInfo] = _library()
 	assert_eq(SongListLogic.filter(lib, "", SongListLogic.FILTER_ALL).size(), 4, "la modalità standard non è giocabile")
-	assert_eq(SongListLogic.filter(lib, "", BeatmapData.Mode.TAIKO).size(), 1)
-	assert_eq(SongListLogic.filter(lib, "", BeatmapData.Mode.MANIA).size(), 3)
+	assert_eq(SongListLogic.filter(lib, "", BeatmapData.Mode.MANIA).size(), 4)
 	assert_eq(SongListLogic.filter(lib, "zeta", -1).size(), 2, "per titolo, maiuscole indifferenti")
 	assert_eq(SongListLogic.filter(lib, "onde", -1).size(), 1, "per artista")
 	assert_eq(SongListLogic.filter(lib, "mapper_mare", -1).size(), 1, "per mapper")
@@ -123,7 +122,7 @@ func test_ricerca_con_refusi() -> void:
 	var typo: Array[BeatmapInfo] = SongListLogic.filter(lib, "tamburri", -1)
 	assert_true(typo.size() >= 1, "un refuso trova lo stesso la mappa")
 	assert_eq(typo[0].title, "Alba")
-	assert_eq(SongListLogic.filter(lib, "tamburri", BeatmapData.Mode.MANIA).size(), 0, "filtro modalità dopo la ricerca")
+	assert_eq(SongListLogic.filter(lib, "tamburri", BeatmapData.Mode.CATCH).size(), 0, "filtro modalità dopo la ricerca")
 	var searched: Array[BeatmapInfo] = SongListLogic.LibrarySearch.search(lib, "zeta", true)
 	var groups: Array[Dictionary] = SongListLogic.build_from_search(searched, -1, "title")
 	assert_eq(groups.size(), 1, "lista già cercata: un solo set")
@@ -192,10 +191,9 @@ func test_nps_locale_scalato_dal_rate() -> void:
 		d.layers.append(l)
 	d.layers[0][1] = 4.0
 	d.layers[1][1] = 2.0
-	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.0, false), 6.0, 0.001, "4K: somma degli strati")
-	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.5, false), 9.0, 0.001, "NPS × rate")
-	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.0, true), 4.0, 0.001, "Tamburo: solo lo strato 0")
-	assert_almost(DensityGraphMath.nps_at(null, 0.0, 1.0, false), 0.0)
+	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.0), 6.0, 0.001, "somma degli strati")
+	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.5), 9.0, 0.001, "NPS × rate")
+	assert_almost(DensityGraphMath.nps_at(null, 0.0, 1.0), 0.0)
 	assert_almost(DensityGraphMath.real_time(60000.0, 1.5), 40000.0, 0.01, "a 1,5× un minuto dura 40 s")
 
 
@@ -243,3 +241,49 @@ func test_grado_argento_con_mod_che_nascondono() -> void:
 	assert_false(GradeStyle.is_silver("A", hidden), "solo SS e S hanno la variante argento")
 	assert_eq(GradeStyle.color("SS", hidden), GradeStyle.SILVER)
 	assert_eq(GradeStyle.mods_text(fl), "VE TO")
+
+
+## La barra di scorrimento verticale non deve toccare valori e pulsanti «+» delle colonne:
+## il tema lascia uno spazio fisso tra contenuto e barra.
+func test_tema_separa_contenuto_e_barra_di_scorrimento() -> void:
+	var theme: Theme = UiTheme.get_theme()
+	assert_true(theme.has_constant("scrollbar_h_separation", "ScrollContainer"), "spazio verso la barra verticale")
+	assert_true(theme.get_constant("scrollbar_h_separation", "ScrollContainer") >= 10)
+	assert_true(theme.get_constant("scrollbar_v_separation", "ScrollContainer") >= 10)
+
+
+## AGENTS.md: niente nomi di altri giochi nei testi dell'interfaccia (il mini player mostrava
+## «osu!» ed «Etterna» come provenienza del brano). Si guardano solo le stringhe, non i commenti.
+func test_nessun_nome_di_altri_giochi_nei_testi() -> void:
+	var regex := RegEx.create_from_string("\"[^\"]*(osu!|Etterna|Quaver|StepMania 5)[^\"]*\"")
+	var stack: Array[String] = ["res://src/ui", "res://src/gameplay"]
+	var found: PackedStringArray = []
+	while not stack.is_empty():
+		var dir: String = stack.pop_back()
+		for sub in DirAccess.get_directories_at(dir):
+			stack.append(dir.path_join(sub))
+		for file in DirAccess.get_files_at(dir):
+			if file.get_extension() != "gd":
+				continue
+			var path: String = dir.path_join(file)
+			var lines: PackedStringArray = FileAccess.get_file_as_string(path).split("\n")
+			for n in lines.size():
+				var code: String = lines[n].strip_edges()
+				if code.begins_with("#"):
+					continue
+				if regex.search(code) != null:
+					found.append("%s:%d" % [path, n + 1])
+	assert_eq(found, PackedStringArray(), "testi con nomi di altri giochi")
+
+
+## Decisione del Director: i BPM mostrati seguono il rate, come durata e NPS.
+func test_bpm_riscalati_dal_rate() -> void:
+	var info := BeatmapInfo.new()
+	info.bpm_min = 120.0
+	info.bpm_max = 120.0
+	info.bpm_dominant = 120.0
+	assert_eq(SongListLogic.bpm_text(info), "120")
+	assert_eq(SongListLogic.bpm_text(info, 1.5), "180")
+	info.bpm_min = 90.0
+	info.bpm_max = 180.0
+	assert_eq(SongListLogic.bpm_text(info, 0.5), "45–90 (60)")

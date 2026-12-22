@@ -1,9 +1,8 @@
-## Skin sintetiche "complete" per provare il rendering (4K + Tamburo): immagini originali
+## Skin sintetiche "complete" per provare il rendering : immagini originali
 ## disegnate da codice (gradienti, dischi, anelli), nessun asset esterno.
 ## - render_completa: 4K con note/teste/corpi/code per colonna, tasti normali e premuti, stage
 ##   left/right/bottom/hint/light, lightingN (8 fotogrammi) e lightingL (6, in loop), giudizi
-##   (hit300g animato), note animate (2 fotogrammi); Tamburo con barre, glow, tamburo inner/outer,
-##   cerchi + overlay a 2 fotogrammi, rulli, tick, stanghetta, bersaglio, esplosioni, girandola.
+##   (hit300g animato), note animate (2 fotogrammi).
 ## - render_capovolta: la stessa grafica con UpsideDown, KeysUnderNotes e NoteBodyStyle 2/0.
 ## Usate dai test (tests/unit/render) e dagli screenshot (tests/unit/render/make_render_skins.gd).
 extends RefCounted
@@ -82,22 +81,6 @@ static func disc(size: int, outer: float, inner: float, centre_c: Color, edge_c:
 	return img
 
 
-## Mezzo disco/corona (sinistra) per il tamburo.
-static func half(w: int, h: int, outer: float, inner: float, col: Color) -> Image:
-	var img: Image = _img(w, h)
-	var cx: float = float(w)
-	var cy: float = h * 0.5
-	for y in h:
-		for x in w:
-			var l: float = Vector2(x + 0.5 - cx, y + 0.5 - cy).length()
-			var a: float = clampf(outer - l + 0.5, 0.0, 1.0)
-			if inner > 0.0:
-				a = minf(a, clampf(l - inner + 0.5, 0.0, 1.0))
-			if a > 0.0:
-				img.set_pixel(x, y, Color(col, col.a * a))
-	return img
-
-
 static func vgrad(w: int, h: int, top: Color, bottom: Color) -> Image:
 	var img: Image = _img(w, h)
 	for y in h:
@@ -166,7 +149,6 @@ ColourLight4: 255,120,220
 ColourBarline: 255,255,255,90
 """)
 	_mania_images(dir)
-	_taiko_images(dir)
 	return dir
 
 
@@ -419,36 +401,3 @@ static func _mania_images(dir: String) -> void:
 		save(rounded(300, 90, 40, (judge[h] as Color).lightened(0.4), judge[h] as Color, 6), dir, "mania-hit%s@2x.png" % h)
 	for i in 6:
 		save(rounded(300 - i * 10, 90, 40, Color(1, 1, 1), Color(1.0, 0.7, 0.9).lerp(Color(0.6, 0.9, 1.0), i / 5.0), 6), dir, "mania-hit300g-%d@2x.png" % i)
-
-
-static func _taiko_images(dir: String) -> void:
-	save(vgrad(362, 400, Color(0.18, 0.14, 0.28), Color(0.08, 0.06, 0.14)), dir, "taiko-bar-left@2x.png")
-	save(vgrad(64, 400, Color(0.1, 0.1, 0.16), Color(0.05, 0.05, 0.1)), dir, "taiko-bar-right@2x.png")
-	save(vgrad(64, 400, Color(1.0, 0.85, 0.3, 0.35), Color(1.0, 0.5, 0.2, 0.15)), dir, "taiko-bar-right-glow@2x.png")
-	save(half(180, 400, 120, 0, Color(1.0, 0.45, 0.35)), dir, "taiko-drum-inner@2x.png")
-	save(half(180, 400, 170, 122, Color(0.4, 0.75, 1.0)), dir, "taiko-drum-outer@2x.png")
-	save(vgrad(6, 350, Color(1, 1, 1, 0.6), Color(1, 1, 1, 0.2)), dir, "taiko-barline@2x.png")
-	# base bianca/grigia: viene TINTA dal gioco (Don/Kat); overlay non tinto a 2 fotogrammi
-	save(disc(256, 112, 0, Color(1, 1, 1), Color(0.75, 0.75, 0.75)), dir, "taikohitcircle@2x.png")
-	save(disc(256, 120, 104, Color(1, 1, 1, 0.95), Color(1, 1, 1, 0.95)), dir, "taikohitcircleoverlay-0@2x.png")
-	save(disc(256, 120, 98, Color(1, 1, 0.8, 1.0), Color(1, 0.9, 0.5, 1.0)), dir, "taikohitcircleoverlay-1@2x.png")
-	save(disc(256, 116, 0, Color(1, 1, 1), Color(0.7, 0.7, 0.7)), dir, "taikobigcircle@2x.png")
-	save(disc(256, 124, 106, Color(1, 1, 1, 0.95), Color(1, 1, 1, 0.95)), dir, "taikobigcircleoverlay-0@2x.png")
-	save(disc(256, 124, 100, Color(1, 1, 0.8), Color(1, 0.9, 0.5)), dir, "taikobigcircleoverlay-1@2x.png")
-	save(vgrad(4, 256, Color(1, 1, 1, 0.9), Color(0.8, 0.8, 0.8, 0.9)), dir, "taiko-roll-middle@2x.png")
-	# coda del rullo: mezzo disco rivolto a destra
-	var end_img: Image = half(128, 256, 128, 0, Color(0.9, 0.9, 0.9, 0.9))
-	end_img.flip_x()
-	save(end_img, dir, "taiko-roll-end@2x.png")
-	save(disc(40, 16, 0, Color(1, 1, 1), Color(1, 0.9, 0.5)), dir, "sliderscorepoint@2x.png")
-	save(disc(256, 124, 116, Color(1, 1, 1, 0.9), Color(1, 1, 1, 0.9)), dir, "approachcircle@2x.png")
-	save(disc(400, 190, 0, Color(1, 1, 1, 0.6), Color(1, 1, 1, 0.0)), dir, "taiko-glow@2x.png")
-	var hit_col: Dictionary = {"taiko-hit0": Color(1, 0.2, 0.2), "taiko-hit100": Color(0.5, 0.8, 1.0), "taiko-hit300": Color(1.0, 0.85, 0.3)}
-	for h in hit_col:
-		for i in 4:
-			var r: float = 70.0 + i * 18.0
-			save(disc(320, r, r * 0.7, Color(hit_col[h] as Color, 0.0), Color(hit_col[h] as Color, 1.0 - i * 0.2)), dir, "%s-%d@2x.png" % [h, i])
-	save(disc(320, 150, 100, Color(1, 0.9, 0.6, 0.0), Color(1, 0.95, 0.7, 1.0)), dir, "taiko-hit300k@2x.png")
-	save(disc(400, 190, 150, Color(0.4, 1.0, 0.9), Color(0.2, 0.7, 0.9)), dir, "spinner-circle@2x.png")
-	save(disc(400, 196, 186, Color(1, 1, 1), Color(1, 1, 1)), dir, "spinner-approachcircle@2x.png")
-	save(disc(160, 70, 40, Color(1, 1, 1), Color(0.4, 1.0, 0.9)), dir, "spinner-warning@2x.png")

@@ -59,7 +59,7 @@ func setup(b: BeatmapData, s: PlaySettings, judgeable: int) -> void:
 		_max_combo_portion += 300.0 * ScoreProcessor.lazer_combo_factor(i)
 
 
-## Nel 4K anche il "rilascio durante il corpo" (TICK_MISS) rompe la combo.
+## Anche il "rilascio durante il corpo" (TICK_MISS) rompe la combo.
 func _combo_effect(e: HitEvent) -> int:
 	if e.judgement == Judgement.Type.TICK_MISS:
 		return -1
@@ -124,7 +124,7 @@ func grade() -> String:
 
 
 func _mod_multiplier() -> float:
-	return ModSystem.score_multiplier(beatmap.mode, settings)
+	return ModSystem.score_multiplier(settings)
 
 
 static func _modern_weight(j: int) -> float:

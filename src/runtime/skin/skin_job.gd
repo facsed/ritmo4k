@@ -119,8 +119,7 @@ func _worker() -> void:
 			_finish_worker({"ok": false, "error": "nome non valido"})
 			return
 		var dest: String = skins_root.path_join(name)
-		var extracted: bool = SkinFiles.extract_osk(osk_path, dest, _on_extract_progress)
-		if not extracted:
+		if not SkinFiles.install_osk(osk_path, dest, _on_extract_progress):
 			_finish_worker({"ok": false, "error": "archivio non leggibile"})
 			return
 		skin_name = name

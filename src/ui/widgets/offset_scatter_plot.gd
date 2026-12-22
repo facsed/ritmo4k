@@ -72,7 +72,7 @@ func _draw() -> void:
 			continue
 		var x: float = plot.position.x + (_time_of(e) - t0) / span * plot.size.x
 		if e.judgement == Judgement.Type.MISS:
-			draw_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), Color(Palette.ACCENT_DON, 0.35), 1.0)
+			draw_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), Color(Palette.ACCENT_RED, 0.35), 1.0)
 			continue
 		if not e.has_offset():
 			continue

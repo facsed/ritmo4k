@@ -101,7 +101,7 @@ func _same_events(got: Array[HitEvent], expected: Array[HitEvent], shift: int, l
 		var e: HitEvent = expected[i]
 		var same_offset: bool = (is_nan(a.offset_ms) and is_nan(e.offset_ms)) or is_equal_approx(a.offset_ms, e.offset_ms)
 		if a.object_index != e.object_index + shift or a.judgement != e.judgement or not same_offset \
-				or a.lane != e.lane or a.is_tail != e.is_tail or a.is_strong != e.is_strong \
+				or a.lane != e.lane or a.is_tail != e.is_tail \
 				or not is_equal_approx(a.time_ms, e.time_ms):
 			_fail("%s: evento %d diverso: %s invece di %s (spostamento %d)" % [label, i, a, e, shift])
 			return
@@ -145,17 +145,8 @@ func test_seek_mania_mappe_vere() -> void:
 		_check_seeks(b, PlaySettings.new(), [last * 0.6, last * 0.1, last * 0.9, last * 0.3])
 
 
-func test_seek_tamburo_avanti_e_indietro() -> void:
-	var b: BeatmapData = PerfHelpers.dense_taiko(900, 10.0, 8)
-	var last: float = float(b.last_object_end_ms())
-	_check_seeks(b, PlaySettings.new(), [last * 0.5, last * 0.15, last * 0.85, 0.0, last * 0.4])
-	var vera: BeatmapData = CoreTestHelpers.load_map(CoreTestHelpers.REFERENCE_MAPS[2])
-	var vlast: float = float(vera.last_object_end_ms())
-	_check_seeks(vera, PlaySettings.new(), [vlast * 0.5, vlast * 0.2, vlast * 0.7])
-
-
 func test_seek_oltre_la_fine_e_contatore() -> void:
-	for b in [_small_mania(), PerfHelpers.dense_taiko(50)]:
+	for b in [_small_mania(), PerfHelpers.dense_mania(50)]:
 		var r: Ruleset = Ruleset.create(b, PlaySettings.new())
 		assert_false(r.is_finished())
 		r.on_seek(1e9)

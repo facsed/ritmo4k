@@ -5,7 +5,7 @@
 ## ritagliare alla parte usata (meno VRAM e meno byte nella cache).
 ##
 ## Perché MaxRects e non "shelf" (scaffali): le skin mescolano forme molto diverse (corpi LN alti
-## e stretti, barre del Tamburo larghe e basse, cerchi quadrati, decine di fotogrammi uguali).
+## e stretti, barre larghe e basse, decine di fotogrammi uguali).
 ## Lo shelf spreca tutto lo spazio sopra gli elementi bassi di uno scaffale; MaxRects tiene una
 ## lista dei rettangoli liberi massimali e riempie anche i buchi, con pagine più piene (meno VRAM).
 ## Il costo, O(n² · liberi), è trascurabile per le poche centinaia di immagini di una skin.

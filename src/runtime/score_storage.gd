@@ -166,14 +166,19 @@ func _write_files(id: String, entry: Dictionary, events: Array[HitEvent], lines:
 
 ## Migliori risultati di una mappa, dal più alto. Leggono solo l'indice: hit_events è VUOTO,
 ## gli eventi si caricano con load_events(r) (il PlayResult ha il meta "score_id").
-func best_scores(osu_path: String, limit: int = 10) -> Array[PlayResult]:
+## mode >= 0: solo i risultati di quella modalità (l'indice può contenere record di
+## modalità non più giocabili, salvati da versioni vecchie: non vanno mostrati né riprodotti).
+func best_scores(osu_path: String, limit: int = 10, mode: int = -1) -> Array[PlayResult]:
 	ensure_loaded()
 	var out: Array[PlayResult] = []
 	var positions: PackedInt32Array = _by_path.get(_path_key(osu_path), PackedInt32Array())
 	for pos in positions:
 		var d: Dictionary = _entry_at(pos)
-		if not d.is_empty():
-			out.append(result_from_entry(d))
+		if d.is_empty():
+			continue
+		var r: PlayResult = result_from_entry(d)
+		if mode < 0 or int(r.mode) == mode:
+			out.append(r)
 	out.sort_custom(func(a: PlayResult, b: PlayResult) -> bool:
 		if a.score != b.score:
 			return a.score > b.score
@@ -224,7 +229,7 @@ static func entry_from_result(r: PlayResult) -> Dictionary:
 	var data := {
 		"osu_path": r.osu_path, "title": r.title, "artist": r.artist, "version": r.version,
 		"mode": int(r.mode), "mods": r.mods.duplicate(), "rate": _finite(r.rate),
-		"chart_od": _finite(r.chart_od), "chart_hp": _finite(r.chart_hp), "custom_od": r.custom_od,
+		"chart_od": _finite(r.chart_od), "chart_hp": _finite(r.chart_hp), "custom_od": r.custom_od, "custom_hp": r.custom_hp,
 		"scoring_mode": int(r.scoring_mode), "score": r.score, "accuracy": _finite(r.accuracy),
 		"max_combo": r.max_combo, "max_possible_combo": r.max_possible_combo, "counts": counts,
 		"unstable_rate": _finite(r.unstable_rate), "mean_offset_ms": _finite(r.mean_offset_ms),
@@ -279,7 +284,7 @@ static func write_replay(path: String, entry: Dictionary, events: Array[HitEvent
 		off[i] = e.offset_ms
 		times[i] = e.time_ms
 		lanes[i] = clampi(e.lane + 1, 0, 255)
-		flags[i] = (FLAG_TAIL if e.is_tail else 0) | (FLAG_STRONG if e.is_strong else 0)
+		flags[i] = (FLAG_TAIL if e.is_tail else 0)
 	var header := entry.duplicate()
 	var targets := {}
 	for i in n:
@@ -375,7 +380,6 @@ static func _decode_payload(p: PackedByteArray, with_events: bool) -> Dictionary
 	for i in n:
 		var e := HitEvent.make(idx[i], judg[i] as Judgement.Type, off[i], times[i], lanes[i] - 1,
 				(flags[i] & FLAG_TAIL) != 0)
-		e.is_strong = (flags[i] & FLAG_STRONG) != 0
 		if e.judgement == Judgement.Type.MISS and typeof(targets.get(str(i))) in [TYPE_FLOAT, TYPE_INT]:
 			e.set_meta("target_ms", float(targets[str(i)]))
 		events[i] = e

@@ -3,7 +3,7 @@
 class_name SongListLogic
 extends RefCounted
 
-## Filtro modalità: -1 = tutte (solo le modalità giocabili: 4K e Tamburo).
+## Filtro modalità: -1 = tutte (solo quelle giocabili, cioè il 4K).
 const FILTER_ALL := -1
 
 const SORT_KEYS: Array[String] = ["title", "bpm", "duration", "nps"]
@@ -16,7 +16,15 @@ const LibrarySearch := preload("res://src/runtime/beatmap_library.gd")
 
 ## True se la modalità della mappa si può giocare in Ritmo4K.
 static func is_playable(info: BeatmapInfo) -> bool:
-	return info.mode == BeatmapData.Mode.MANIA or info.mode == BeatmapData.Mode.TAIKO
+	return info.mode == BeatmapData.Mode.MANIA
+
+
+## BPM come si sentono al rate scelto (come durata e NPS): «120» o «90–180 (120)».
+static func bpm_text(info: BeatmapInfo, rate: float = 1.0) -> String:
+	var dominant: int = roundi(info.bpm_dominant * rate)
+	if absf(info.bpm_max - info.bpm_min) > 0.5:
+		return "%d–%d (%d)" % [roundi(info.bpm_min * rate), roundi(info.bpm_max * rate), dominant]
+	return str(dominant)
 
 
 ## NPS medio della mappa (dal grafico di densità se c'è, altrimenti note / durata).

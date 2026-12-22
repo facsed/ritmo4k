@@ -1,5 +1,5 @@
 ## Specifica completa di una skin legacy (skin.ini v1.0..2.7/latest): [General], [Colours],
-## [Mania] per 4 tasti, regole del Tamburo e catalogo degli elementi grafici con i loro fallback.
+## [Mania] per 4 tasti, e catalogo degli elementi grafici con i loro fallback.
 ## Logica pura: si costruisce dal testo di skin.ini e non tocca file né texture.
 ##
 ## Catena di ricerca di ogni elemento (vedi element_defs()):
@@ -10,8 +10,8 @@
 ##   3. se l'elemento manca, le chiavi in fallback_keys (es. coda LN -> testa LN -> nota);
 ##   4. infine il disegno procedurale del gioco (nessun asset esterno).
 ## Fonti: ppy/osu osu.Game/Skinning/LegacySkinExtensions.cs (ricerca fotogrammi e frequenze),
-## osu.Game.Rulesets.Mania/Skinning/Legacy/*, osu.Game.Rulesets.Taiko/Skinning/Legacy/*,
-## osu-wiki wiki/Skinning/skin.ini e wiki/Skinning/osu!taiko.
+## osu.Game.Rulesets.Mania/Skinning/Legacy/*,
+## osu-wiki wiki/Skinning/skin.ini.
 class_name SkinSpec
 extends RefCounted
 
@@ -40,7 +40,6 @@ var colours: Dictionary = {}
 ## Combo1..Combo8 in ordine di indice.
 var combo_colours: Array[Color] = []
 var mania: ManiaSkinSpec = ManiaSkinSpec.new()
-var taiko: TaikoSkinSpec = TaikoSkinSpec.new()
 ## Valori grezzi letti da SkinIni.parse.
 var raw: Dictionary = {}
 ## [Fonts]: prefisso dei file delle cifre (es. "score" -> score-0.png ... score-9.png) e
@@ -78,7 +77,6 @@ static func from_raw(p_raw: Dictionary, p_has_ini: bool = true) -> SkinSpec:
 		if v.split(",", false).size() >= 3:
 			s.combo_colours.append(SkinIni.parse_colour(v, Color.WHITE))
 	s.mania = ManiaSkinSpec.from_section(p_raw.get("Mania4", {}), s.version)
-	s.taiko = TaikoSkinSpec.from_version(s.version)
 	var fonts: Dictionary = p_raw.get("Fonts", {})
 	var cp: String = SkinIni.value(fonts, "ComboPrefix").strip_edges().replace("\\", "/")
 	var sp: String = SkinIni.value(fonts, "ScorePrefix").strip_edges().replace("\\", "/")
@@ -116,7 +114,6 @@ func colour(key: String, default: Color) -> Color:
 func element_defs() -> Array[SkinElementDef]:
 	var out: Array[SkinElementDef] = []
 	out.append_array(mania_element_defs())
-	out.append_array(taiko_element_defs())
 	out.append_array(digit_element_defs())
 	out.append_array(health_element_defs())
 	return out
@@ -200,61 +197,4 @@ func mania_element_defs() -> Array[SkinElementDef]:
 		hit.frame_ms = FRAME_MS_JUDGEMENT
 		hit.use_config_framerate = true
 		out.append(hit)
-	return out
-
-
-func taiko_element_defs() -> Array[SkinElementDef]:
-	var out: Array[SkinElementDef] = []
-	var M := SkinElementDef.FrameMode
-	for pair in [
-		["taiko_bar_left", "taiko-bar-left"], ["taiko_bar_right", "taiko-bar-right"],
-		["taiko_bar_right_glow", "taiko-bar-right-glow"], ["taiko_drum_inner", "taiko-drum-inner"],
-		["taiko_drum_outer", "taiko-drum-outer"], ["taiko_barline", "taiko-barline"],
-		["taiko_roll_middle", "taiko-roll-middle"], ["taiko_roll_end", "taiko-roll-end"],
-		["slider_score_point", "sliderscorepoint"], ["taiko_glow", "taiko-glow"],
-		["taiko_slider", "taiko-slider"], ["taiko_slider_fail", "taiko-slider-fail"],
-		["spinner_warning", "spinner-warning"], ["spinner_circle", "spinner-circle"],
-		["spinner_approachcircle", "spinner-approachcircle"], ["approachcircle", "approachcircle"],
-	]:
-		var d := SkinElementDef.make(pair[0], "taiko", [pair[1]])
-		# taiko-roll-middle è largo 1-2 px e viene stirato: niente rifilatura orizzontale
-		if pair[0] == "taiko_roll_middle" or pair[0] == "taiko_bar_right" or pair[0] == "taiko_bar_right_glow":
-			d.trim = false
-		out.append(d)
-	# Cerchi: base tintata (nessuna animazione), overlay a 2 fotogrammi comandati dal ritmo.
-	var circle := SkinElementDef.make("taiko_hitcircle", "taiko", ["taikohitcircle"])
-	circle.max_logical = TaikoSkinSpec.CIRCLE_MAX
-	out.append(circle)
-	var overlay := SkinElementDef.make("taiko_hitcircle_overlay", "taiko", ["taikohitcircleoverlay"], M.BEAT)
-	overlay.max_logical = TaikoSkinSpec.CIRCLE_MAX
-	out.append(overlay)
-	var big := SkinElementDef.make("taiko_bigcircle", "taiko", ["taikobigcircle"])
-	big.max_logical = TaikoSkinSpec.CIRCLE_MAX
-	big.fallback_keys = PackedStringArray(["taiko_hitcircle"])
-	out.append(big)
-	var big_overlay := SkinElementDef.make("taiko_bigcircle_overlay", "taiko", ["taikobigcircleoverlay"], M.BEAT)
-	big_overlay.max_logical = TaikoSkinSpec.CIRCLE_MAX
-	big_overlay.fallback_keys = PackedStringArray(["taiko_hitcircle_overlay"])
-	out.append(big_overlay)
-	# Esplosioni dei colpi: una volta sola; AnimationFramerate se impostato, altrimenti 60 fps.
-	# Le versioni "k" (colpo forte) senza immagine propria ripiegano su quella normale.
-	for h in ["0", "100", "300", "100k", "300k"]:
-		var hit := SkinElementDef.make("taiko_hit" + h, "taiko", ["taiko-hit" + h], M.ONCE)
-		hit.frame_ms = FRAME_MS_60FPS
-		hit.use_config_framerate = true
-		if h.ends_with("k"):
-			hit.fallback_keys = PackedStringArray(["taiko_hit" + h.trim_suffix("k")])
-		out.append(hit)
-	# taiko-hit300g: si usa solo il fotogramma 0 (schermata risultati).
-	var g := SkinElementDef.make("taiko_hit300g", "taiko", ["taiko-hit300g"])
-	out.append(g)
-	out.append(SkinElementDef.make("taiko_flower_group", "taiko", ["taiko-flower-group"], M.VARIANTS))
-	# Mascotte: fotogrammi senza separatore (pippidonidle0, pippidonidle1, ...) a tempo di musica.
-	for p in ["idle", "kiai", "fail", "clear"]:
-		var pip := SkinElementDef.make("pippidon_" + p, "taiko", ["pippidon" + p], M.BEAT)
-		pip.separator = ""
-		if p == "clear":
-			pip.max_frames = 7
-			pip.sequence = PackedInt32Array(TaikoSkinSpec.PIPPIDON_CLEAR_ORDER)
-		out.append(pip)
 	return out

@@ -36,15 +36,13 @@ const DISCARD_BEATS := 4
 const VERIFY_NOTES := 16
 const VERIFY_COUNT_IN := 4
 ## Fase 2: escursione dello slider dell'offset visivo (ms).
-const VISUAL_RANGE_MS := 150.0
+const VISUAL_RANGE_MS := 300.0  # come le Impostazioni (un solo limite in tutto il gioco)
 ## Margine dopo l'ultimo battito prima di chiudere una fase a tocchi (copre i tocchi in ritardo).
 const END_MARGIN_MS := 600.0
 ## Ritocco fine della verifica: limite dell'offset audio (stessa escursione delle Impostazioni).
 const AUDIO_RANGE_MS := 300.0
 
 var step: Step = Step.PROFILE
-## Modalità del playfield: BeatmapData.Mode.MANIA (4K) o TAIKO (Tamburo).
-var mode: int = BeatmapData.Mode.MANIA
 ## Profilo audio scelto in fase 0 (OffsetConfig.PROFILE_*).
 var profile: String = OffsetConfig.DEFAULT_PROFILE
 ## Offset candidati (ms reali). Partono dai valori salvati e vengono sostituiti dalle stime.
@@ -75,12 +73,13 @@ var _align_last_ms: float = -INF
 var _align_beatmap: BeatmapData = null
 
 
-func _init(start_mode: int = BeatmapData.Mode.MANIA, start_profile: String = OffsetConfig.DEFAULT_PROFILE,
+func _init(start_profile: String = OffsetConfig.DEFAULT_PROFILE,
 		start_audio_ms: float = 0.0, start_visual_ms: float = 0.0) -> void:
-	mode = BeatmapData.Mode.TAIKO if start_mode == BeatmapData.Mode.TAIKO else BeatmapData.Mode.MANIA
 	profile = start_profile if OffsetConfig.is_valid_profile(start_profile) else OffsetConfig.DEFAULT_PROFILE
 	audio_offset_ms = start_audio_ms
-	visual_offset_ms = clampf(start_visual_ms, -VISUAL_RANGE_MS, VISUAL_RANGE_MS)
+	# Niente clamp qui: le Impostazioni ammettono un'escursione più ampia e salvare la calibrazione
+	# senza toccare l'offset visivo non deve ridurlo. Il limite vale solo quando lo si modifica.
+	visual_offset_ms = start_visual_ms
 
 
 # ------------------------------------------------------------------ informazioni per la schermata
@@ -123,7 +122,7 @@ func beatmap_for_step() -> BeatmapData:
 	if step == Step.VERIFY or step == Step.VERIFY_RESULT:
 		return verify_beatmap
 	if _align_beatmap == null:
-		_align_beatmap = CalibrationChart.make_beatmap(mode)
+		_align_beatmap = CalibrationChart.make_beatmap()
 		_align_states.resize(_align_beatmap.hit_objects.size())
 	return _align_beatmap
 
@@ -148,13 +147,6 @@ func choose_profile(id: String, offset_for_profile: float) -> void:
 		return
 	profile = id
 	audio_offset_ms = offset_for_profile
-
-
-func set_mode(m: int) -> void:
-	mode = BeatmapData.Mode.TAIKO if m == BeatmapData.Mode.TAIKO else BeatmapData.Mode.MANIA
-	_align_beatmap = null
-	verify_beatmap = null
-	verify_ruleset = null
 
 
 # ------------------------------------------------------------------ fase 1: ascolto cieco
@@ -198,7 +190,10 @@ func start_align() -> void:
 
 
 func set_visual(ms: float) -> void:
-	visual_offset_ms = clampf(roundf(ms), -VISUAL_RANGE_MS, VISUAL_RANGE_MS)
+	# Un valore iniziale oltre la scala dello slider (dalle Impostazioni) non salta al bordo
+	# alla prima pressione di «+»: il limite è la scala o il valore attuale, il più ampio.
+	var limit: float = maxf(VISUAL_RANGE_MS, absf(visual_offset_ms))
+	visual_offset_ms = clampf(roundf(ms), -limit, limit)
 
 
 func nudge_visual(delta_ms: float) -> void:
@@ -278,7 +273,7 @@ func start_verify() -> void:
 	step = Step.VERIFY
 	var first: float = CalibrationChart.FIRST_BEAT_MS + VERIFY_COUNT_IN * CalibrationChart.BEAT_INTERVAL_MS
 	var end: float = first + VERIFY_NOTES * CalibrationChart.BEAT_INTERVAL_MS
-	verify_beatmap = CalibrationChart.make_beatmap(mode, end, CalibrationChart.BEAT_INTERVAL_MS, first)
+	verify_beatmap = CalibrationChart.make_beatmap(end, CalibrationChart.BEAT_INTERVAL_MS, first)
 	var s := PlaySettings.new()
 	s.audio_offset_ms = audio_offset_ms
 	s.visual_offset_ms = visual_offset_ms

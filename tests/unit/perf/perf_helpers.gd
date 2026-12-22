@@ -47,45 +47,6 @@ static func dense_mania(notes: int, nps: float = 20.0, seed_value: int = 7) -> B
 	return b
 
 
-## Mappa del Tamburo densa: colpi centro/bordo (alcuni grandi), con un rullo e una girandola ogni tanto.
-static func dense_taiko(hits: int, nps: float = 16.0, seed_value: int = 11) -> BeatmapData:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = seed_value
-	var b := BeatmapData.new()
-	b.mode = BeatmapData.Mode.TAIKO
-	b.overall_difficulty = 6.0
-	var tp := TimingPointData.new()
-	tp.time_ms = 0.0
-	tp.beat_length = 500.0
-	tp.uninherited = true
-	b.timing_points.append(tp)
-	var step: float = 1000.0 / nps
-	var t: float = 1000.0
-	var made: int = 0
-	while made < hits:
-		var o := HitObjectData.new()
-		o.time_ms = int(t)
-		if made > 0 and made % 200 == 0:
-			o.kind = HitObjectData.Kind.DRUMROLL
-			o.end_time_ms = o.time_ms + 1000
-			o.ticks_ms = OsuParser.drumroll_ticks(o.time_ms, o.end_time_ms, 500.0, 1.0)
-			t += 1200.0
-		elif made > 0 and made % 333 == 0:
-			o.kind = HitObjectData.Kind.SWELL
-			o.end_time_ms = o.time_ms + 1500
-			o.required_hits = 10
-			t += 1700.0
-		else:
-			o.kind = HitObjectData.Kind.TAIKO_HIT
-			o.is_kat = rng.randi_range(0, 1) == 1
-			o.is_big = rng.randi_range(0, 9) == 0
-			t += step
-		b.hit_objects.append(o)
-		made += 1
-	b.sort_and_reindex()
-	return b
-
-
 ## Simula una partita in autoplay a `fps` fotogrammi al secondo come fa il gameplay:
 ## a ogni fotogramma gli input arrivati, poi update(t) e is_finished().
 ## Restituisce i microsecondi spesi nel solo update()+is_finished() (gli input sono esclusi)

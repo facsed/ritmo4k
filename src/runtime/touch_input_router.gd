@@ -41,24 +41,20 @@ var _game_touches: Dictionary = {}
 var _enabled: bool = true
 
 var _clock: SongClock
-var _is_taiko: bool = false
 var _tracker := FingerLaneTracker.new()
 var _mania_zones: Array[Rect2] = []
-var _taiko_zones: Array[Dictionary] = []
 var _key_lanes: Dictionary = {}   # keycode -> corsia
 var _mouse_down: bool = false
 var _input_mode := ImmediateInputMode.new()  # Input.use_accumulated_input = false finché siamo nell'albero
 
 
 ## Prepara il router: clock per i timestamp, modalità (BeatmapData.Mode) e tasti da Settings.
-func setup(clock: SongClock, mode: int, lanes: int = 4) -> void:
+func setup(clock: SongClock, lanes: int = 4) -> void:
 	_clock = clock
-	_is_taiko = mode == BeatmapData.Mode.TAIKO
 	# 4K: corsia premuta finché un dito la tiene, si può scivolare tra le colonne.
-	# Tamburo: ogni tocco è un colpo, niente scivolamento.
-	_tracker = FingerLaneTracker.new(lanes, not _is_taiko, not _is_taiko)
+	_tracker = FingerLaneTracker.new(lanes)
 	_key_lanes.clear()
-	var keys: PackedStringArray = Settings.keys_taiko if _is_taiko else Settings.keys_mania
+	var keys: PackedStringArray = Settings.keys_mania
 	for i in mini(keys.size(), lanes):
 		var code: Key = OS.find_keycode_from_string(keys[i])
 		if code != KEY_NONE:
@@ -89,15 +85,10 @@ func refresh_layout() -> void:
 		return
 	var vs: Vector2 = get_viewport().get_visible_rect().size
 	_mania_zones = compute_mania_zones(vs)
-	_taiko_zones = compute_taiko_zones(vs)
 
 
 func mania_zones() -> Array[Rect2]:
 	return _mania_zones
-
-
-func taiko_zones() -> Array[Dictionary]:
-	return _taiko_zones
 
 
 func is_lane_down(lane: int) -> bool:
@@ -179,7 +170,7 @@ func handle_event(event: InputEvent) -> bool:
 		var k := event as InputEventKey
 		if k.echo:
 			return false
-		var lane: int = int(_key_lanes.get(int(k.keycode), _key_lanes.get(int(k.physical_keycode), -1)))
+		var lane: int = KeyLaneMap.lane_for(_key_lanes, int(k.keycode), int(k.physical_keycode))
 		if lane < 0:
 			return false
 		_emit(_tracker.key_down(lane) if k.pressed else _tracker.key_up(lane), _now())
@@ -210,8 +201,6 @@ func handle_event(event: InputEvent) -> bool:
 
 
 func _lane_at(p: Vector2) -> int:
-	if _is_taiko:
-		return TouchLayout.taiko_lane_at(_taiko_zones, p)
 	return TouchLayout.mania_lane_at(_mania_zones, p)
 
 
@@ -251,15 +240,6 @@ static func compute_mania_zones(viewport_size: Vector2) -> Array[Rect2]:
 	return TouchLayout.mania_zones(viewport_safe_rect(viewport_size), Settings.mania_layout,
 			Settings.mania_hitbox_height, Settings.mania_column_width, Settings.mania_bottom_margin,
 			Settings.mania_stage_offset_x)
-
-
-## Zone del Tamburo. Ogni voce: { "lane": TaikoRuleset.Lane, "rect": Rect2 } per i layout a fasce,
-## oppure { "lane", "center": Vector2, "inner": float, "outer": float, "side": -1|1 } per "DRUM"
-## (inner..outer = distanze dal centro che appartengono alla voce).
-static func compute_taiko_zones(viewport_size: Vector2) -> Array[Dictionary]:
-	return TouchLayout.taiko_zones(viewport_safe_rect(viewport_size), Settings.taiko_layout,
-			Settings.taiko_zone_height, Settings.taiko_drum_inner_radius, Settings.taiko_drum_outer_radius,
-			Settings.taiko_rim_whole_screen)
 
 
 ## Area sicura (DisplayServer.get_display_safe_area()) convertita in coordinate del viewport.

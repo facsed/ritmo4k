@@ -1,0 +1,37 @@
+schema: spec-driven
+
+context: |
+  Language: Italian
+  All artifacts must be written in Italian.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Ritmo4K usa Godot 4.8 stable e GDScript tipizzato per il 4K su PC e mobile.
+  Leggi AGENTS.md, docs/CONTRATTI.md e docs/ARCHITECTURE.md. Consulta docs/GDD.md
+  dalla fase 6. Chiedi al Director i valori di design mancanti e l'approvazione prima di apply.
+  Mantieni src/core deterministico e indipendente da UI e hardware. Isola audio e input
+  in src/runtime. Usa ms di mappa e clock audio assoluto per giudizi e posizioni BPM/SV.
+  Esegui dalla root in PowerShell 7 il controllo rapido con pwsh -File ./scripts/run_tests.ps1 -NoGolden
+  e quello completo con pwsh -File ./scripts/run_tests.ps1. Su Unix usa bash scripts/run_tests.sh.
+  Segui docs/TESTING.md e preserva golden render, replay di riferimento e audio master.
+skillsScope: project
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing

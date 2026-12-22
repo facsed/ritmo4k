@@ -1,5 +1,5 @@
 ## Mappa sintetica per la calibrazione: una nota per battito del metronomo (logica pura).
-## Va data ai playfield veri (ManiaPlayfield / TaikoPlayfield) insieme alla traccia di
+## Va data al playfield vero (ManiaPlayfield) insieme alla traccia di
 ## CalibrationTrack: i battiti della traccia e le note di questa mappa cadono negli STESSI istanti
 ## (beat_times_ms), così audio, note e tocchi si confrontano sullo stesso SongClock.
 class_name CalibrationChart
@@ -28,12 +28,11 @@ static func beat_times_ms(duration_ms: float = DURATION_MS, interval_ms: float =
 
 
 ## BeatmapData con una nota per battito.
-##  mode: BeatmapData.Mode.MANIA (4K) o BeatmapData.Mode.TAIKO (Tamburo, colpi al centro)
-##  column: 4K, colonna fissa 0..lanes−1, oppure −1 = colonne a giro (0, 1, 2, 3, 0, ...)
-static func make_beatmap(mode: int, duration_ms: float = DURATION_MS, interval_ms: float = BEAT_INTERVAL_MS,
+##  column: colonna fissa 0..lanes−1, oppure −1 = colonne a giro (0, 1, 2, 3, 0, ...)
+static func make_beatmap(duration_ms: float = DURATION_MS, interval_ms: float = BEAT_INTERVAL_MS,
 		first_ms: float = FIRST_BEAT_MS, lanes: int = 4, column: int = -1) -> BeatmapData:
 	var b := BeatmapData.new()
-	b.mode = BeatmapData.Mode.TAIKO if mode == BeatmapData.Mode.TAIKO else BeatmapData.Mode.MANIA
+	b.mode = BeatmapData.Mode.MANIA
 	b.title = "Calibrazione"
 	b.artist = "Ritmo4K"
 	b.creator = "Ritmo4K"
@@ -51,13 +50,8 @@ static func make_beatmap(mode: int, duration_ms: float = DURATION_MS, interval_m
 	for i in beats.size():
 		var o := HitObjectData.new()
 		o.time_ms = roundi(beats[i])
-		if b.mode == BeatmapData.Mode.TAIKO:
-			o.kind = HitObjectData.Kind.TAIKO_HIT
-			o.column = -1
-			o.is_kat = false  # centro
-		else:
-			o.kind = HitObjectData.Kind.NOTE
-			o.column = (i % lanes) if column < 0 else clampi(column, 0, lanes - 1)
+		o.kind = HitObjectData.Kind.NOTE
+		o.column = (i % lanes) if column < 0 else clampi(column, 0, lanes - 1)
 		b.hit_objects.append(o)
 	b.sort_and_reindex()
 	return b

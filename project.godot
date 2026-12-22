@@ -6,7 +6,7 @@ config_version=5
 [application]
 
 config/name="Ritmo4K"
-config/description="Gioco ritmico a 4 colonne e tamburo, compatibile con le mappe .osu."
+config/description="Gioco ritmico a 4 colonne, compatibile con le mappe .osu."
 run/main_scene="res://src/ui/screens/main_hub.tscn"
 config/features=PackedStringArray("4.8", "Mobile")
 config/icon="res://icon.svg"
