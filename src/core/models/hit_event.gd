@@ -12,12 +12,10 @@ var judgement: Judgement.Type = Judgement.Type.NONE
 var offset_ms: float = NAN
 ## Tempo della canzone (ms, scala della mappa) in cui è stato emesso.
 var time_ms: float = 0.0
-## 4K: colonna. Tamburo: corsia/azione (vedi TaikoRuleset.Lane), -1 se non pertinente.
+## Colonna, -1 se non pertinente.
 var lane: int = -1
 ## True se giudica la coda di una nota lunga (ScoreV2) o la fine di un oggetto lungo.
 var is_tail: bool = false
-## Tamburo: nota grande colpita con entrambe le mani (punteggio doppio).
-var is_strong: bool = false
 
 
 static func make(p_index: int, p_judgement: Judgement.Type, p_offset: float, p_time: float, p_lane: int = -1, p_tail: bool = false) -> HitEvent:
@@ -37,13 +35,12 @@ func has_offset() -> bool:
 
 func to_dict() -> Dictionary:
 	return {"i": object_index, "j": judgement, "o": offset_ms if has_offset() else null,
-			"t": time_ms, "l": lane, "tail": is_tail, "s": is_strong}
+			"t": time_ms, "l": lane, "tail": is_tail}
 
 
 static func from_dict(d: Dictionary) -> HitEvent:
 	var e := HitEvent.make(int(d.get("i", -1)), int(d.get("j", -1)) as Judgement.Type,
 			float(d["o"]) if d.get("o") != null else NAN, float(d.get("t", 0.0)), int(d.get("l", -1)), bool(d.get("tail", false)))
-	e.is_strong = bool(d.get("s", false))
 	return e
 
 

@@ -10,7 +10,7 @@ extends Node
 
 const POOL_SIZE := 16
 ## Suoni di gioco: rispettano Settings.hitsounds_enabled.
-const GAME_SOUNDS: Array[String] = ["don", "kat", "don_big", "kat_big", "hit", "combo_break"]
+const GAME_SOUNDS: Array[String] = ["hit", "combo_break"]
 
 var _streams: Dictionary = {}          # nome -> AudioStreamWAV
 var _players: Array[AudioStreamPlayer] = []
@@ -29,7 +29,7 @@ func _ready() -> void:
 	_warm_up()
 
 
-## Nomi validi: "don", "kat", "don_big", "kat_big", "hit", "click", "ui_tap", "ui_back", "combo_break".
+## Nomi validi: "hit", "click", "ui_tap", "ui_back", "combo_break".
 func play(sound_name: String, volume: float = 1.0) -> void:
 	if not _enabled or _players.is_empty():
 		return

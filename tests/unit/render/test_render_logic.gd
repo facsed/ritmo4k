@@ -36,14 +36,6 @@ func test_beat_tracker() -> void:
 	assert_false(empty.is_kiai(0.0))
 
 
-func test_taiko_overlay_frame() -> void:
-	# overlay animato in base alla combo: fermo sotto 50, alternato ogni battuta, poi ogni mezza
-	assert_eq(TaikoLayout.overlay_frame(10, 600.0, 500.0), 0)
-	assert_eq(TaikoLayout.overlay_frame(60, 100.0, 500.0), 1)
-	assert_eq(TaikoLayout.overlay_frame(60, 600.0, 500.0), 0)
-	assert_eq(TaikoLayout.overlay_frame(200, 300.0, 500.0), 0, "da 150 cambia ogni mezza battuta")
-
-
 func test_particle_pool_deterministico() -> void:
 	var a := ParticlePool.new(16, 99)
 	var b := ParticlePool.new(16, 99)
@@ -96,9 +88,9 @@ func test_sdf_batch_buffer() -> void:
 	var batch := SdfBatch.new(4)
 	batch.begin()
 	batch.add(SdfBatch.Shape.NOTE, Vector2(100, 50), Vector2(20, 6), Color(1, 0, 0, 0.5), 0.25)
-	batch.add_rect(SdfBatch.Shape.CIRCLE, Rect2(0, 0, 10, 10), Color.WHITE)
+	batch.add_rect(SdfBatch.Shape.BODY, Rect2(0, 0, 10, 10), Color.WHITE)
 	for i in 10:
-		batch.add(SdfBatch.Shape.RING, Vector2.ZERO, Vector2.ONE, Color.WHITE)
+		batch.add(SdfBatch.Shape.RECEPTOR, Vector2.ZERO, Vector2.ONE, Color.WHITE)
 	assert_eq(batch.count, 4, "oltre la capacità le forme vengono scartate")
 	# trasformazione: scala = forma + margine del bagliore, origine = centro
 	assert_almost(batch.buffer_value(0, 0), 40.0 + SdfBatch.GLOW_PX * 2.0)
@@ -121,12 +113,12 @@ func test_sdf_batch_cresce_dopo_un_frame_pieno() -> void:
 	var batch := SdfBatch.new(4)
 	batch.begin()
 	for i in 10:
-		batch.add(SdfBatch.Shape.RING, Vector2.ZERO, Vector2.ONE, Color.WHITE)
+		batch.add(SdfBatch.Shape.RECEPTOR, Vector2.ZERO, Vector2.ONE, Color.WHITE)
 	batch.commit()
 	assert_true(batch.capacity >= 10, "capacità %d" % batch.capacity)
 	batch.begin()
 	for i in 10:
-		batch.add(SdfBatch.Shape.RING, Vector2(i, 0), Vector2.ONE, Color.WHITE)
+		batch.add(SdfBatch.Shape.RECEPTOR, Vector2(i, 0), Vector2.ONE, Color.WHITE)
 	batch.commit()
 	assert_eq(batch.count, 10, "il frame successivo le disegna tutte")
 	assert_eq(batch.multimesh.visible_instance_count, 10)
@@ -134,7 +126,7 @@ func test_sdf_batch_cresce_dopo_un_frame_pieno() -> void:
 	# Senza scarti la capacità non cambia: nessuna allocazione nei frame normali.
 	var before: int = batch.capacity
 	batch.begin()
-	batch.add(SdfBatch.Shape.RING, Vector2.ZERO, Vector2.ONE, Color.WHITE)
+	batch.add(SdfBatch.Shape.RECEPTOR, Vector2.ZERO, Vector2.ONE, Color.WHITE)
 	batch.commit()
 	assert_eq(batch.capacity, before)
 	batch.free()

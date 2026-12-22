@@ -166,8 +166,8 @@ func _write_files(id: String, entry: Dictionary, events: Array[HitEvent], lines:
 
 ## Migliori risultati di una mappa, dal più alto. Leggono solo l'indice: hit_events è VUOTO,
 ## gli eventi si caricano con load_events(r) (il PlayResult ha il meta "score_id").
-## mode >= 0: solo i risultati di quella modalità (lo stesso percorso può passare da 4K a Tamburo
-## se il file viene sostituito: i record dell'altra modalità non vanno mostrati né riprodotti).
+## mode >= 0: solo i risultati di quella modalità (l'indice può contenere record di
+## modalità non più giocabili, salvati da versioni vecchie: non vanno mostrati né riprodotti).
 func best_scores(osu_path: String, limit: int = 10, mode: int = -1) -> Array[PlayResult]:
 	ensure_loaded()
 	var out: Array[PlayResult] = []
@@ -284,7 +284,7 @@ static func write_replay(path: String, entry: Dictionary, events: Array[HitEvent
 		off[i] = e.offset_ms
 		times[i] = e.time_ms
 		lanes[i] = clampi(e.lane + 1, 0, 255)
-		flags[i] = (FLAG_TAIL if e.is_tail else 0) | (FLAG_STRONG if e.is_strong else 0)
+		flags[i] = (FLAG_TAIL if e.is_tail else 0)
 	var header := entry.duplicate()
 	var targets := {}
 	for i in n:
@@ -380,7 +380,6 @@ static func _decode_payload(p: PackedByteArray, with_events: bool) -> Dictionary
 	for i in n:
 		var e := HitEvent.make(idx[i], judg[i] as Judgement.Type, off[i], times[i], lanes[i] - 1,
 				(flags[i] & FLAG_TAIL) != 0)
-		e.is_strong = (flags[i] & FLAG_STRONG) != 0
 		if e.judgement == Judgement.Type.MISS and typeof(targets.get(str(i))) in [TYPE_FLOAT, TYPE_INT]:
 			e.set_meta("target_ms", float(targets[str(i)]))
 		events[i] = e

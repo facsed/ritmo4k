@@ -48,9 +48,7 @@ func test_texture_risolte() -> void:
 	assert_eq(s.texture("note1").get_width(), 64, "vince la versione @2x")
 	assert_true(bool(s.raw["_hd"]["note1"]))
 	assert_true(s.has_texture("hit300g"), "primo fotogramma -0 come ripiego")
-	assert_true(s.has_texture("taiko_hitcircle"), "TaikoHitCircle.png con maiuscole diverse")
 	assert_false(s.has_texture("note3"), "mania-note1 non esiste: disegno integrato")
-	assert_false(s.has_texture("taiko_drum_inner"))
 
 
 func test_scaler_percy_nella_skin() -> void:

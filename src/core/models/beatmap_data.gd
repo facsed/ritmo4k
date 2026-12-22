@@ -3,6 +3,8 @@
 class_name BeatmapData
 extends RefCounted
 
+## Valori del campo Mode dei file .osu. Si gioca solo MANIA: gli altri servono a riconoscere
+## e rifiutare le mappe di altre modalità.
 enum Mode { STANDARD = 0, TAIKO = 1, CATCH = 2, MANIA = 3 }
 
 # --- File ---

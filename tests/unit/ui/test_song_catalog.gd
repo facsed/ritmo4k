@@ -15,7 +15,7 @@ func _fixture(count: int) -> Array[BeatmapInfo]:
 		b.folder_path = "user://songs/Pack/set%d" % (i / 2)
 		b.osu_path = b.folder_path.path_join("song.ssc#%d" % (i % 2))
 		b.version = "V%d" % (i % 2)
-		b.mode = BeatmapData.Mode.TAIKO if i % 4 == 3 else BeatmapData.Mode.MANIA
+		b.mode = BeatmapData.Mode.MANIA
 		b.bpm_dominant = 120 + i % 12
 		b.duration_ms = 90000 + i
 		b.object_count = 500 - i % 100
@@ -27,7 +27,7 @@ func test_parita_ricerca_e_varianti() -> void:
 	var data := _fixture(40)
 	var catalog := Catalog.new(data)
 	for q in ["", "città 00040", "tamburri", "Autore 3", "zzzzzzzzzz"]:
-		for mode in [-1, BeatmapData.Mode.MANIA, BeatmapData.Mode.TAIKO]:
+		for mode in [-1, BeatmapData.Mode.MANIA]:
 			for order in SongListLogic.SORT_KEYS:
 				var expected := SongListLogic.build(data, q, mode, order)
 				assert_eq(catalog.build_layout(q, mode, order).groups, expected)
@@ -39,7 +39,7 @@ func test_parita_ricerca_e_varianti() -> void:
 		assert_eq(layout.rows[layout.chart_rows[i]], -1 - layout.slot_of[i])
 	assert_eq(catalog.sets.size(), 20)
 	assert_eq(catalog.packs.size(), 1)
-	assert_eq(catalog.modes.size(), 2)
+	assert_eq(catalog.modes.size(), 1)
 
 
 func test_indice_10k_worker() -> void:
@@ -257,4 +257,4 @@ func test_mixed_osu_sets_and_etterna() -> void:
 	maps.reverse()
 	assert_eq(Catalog.new(maps).build_layout("", -1, "title").slots.size(), 4)
 	maps[1].mode = BeatmapData.Mode.TAIKO
-	assert_eq(Catalog.new(maps).build_layout("", -1, "title").slots.size(), 5)
+	assert_false(Catalog.new(maps).build_layout("", -1, "title").index.has(maps[1].osu_path), "modalità non giocabile esclusa")

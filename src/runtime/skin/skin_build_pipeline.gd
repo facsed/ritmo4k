@@ -7,7 +7,7 @@
 ##     Percy delle LN PRIMA di creare qualsiasi texture (un PNG da 40.000 px non arriva mai alla GPU);
 ##  4. se la memoria stimata supera il tetto, dimezza le immagini @2x; rifilatura dei bordi
 ##     trasparenti; le immagini più grandi di una pagina vanno in una texture dedicata;
-##  5. bin packing MaxRects (AtlasPacker) separato per 4K e Tamburo;
+##  5. bin packing MaxRects (AtlasPacker);
 ##  6. costruzione delle pagine in parallelo: copia con bordi estrusi, mipmap, compressione
 ##     opzionale, salvataggio in cache.
 ## Il caricamento sulla GPU (ImageTexture) NON avviene qui: lo fa il thread principale
@@ -296,7 +296,7 @@ func _prepare_task(i: int) -> void:
 # ------------------------------------------------------------------ packing e pagine
 
 func _pack() -> void:
-	for group in ["mania", "taiko"]:
+	for group in ["mania"]:
 		var ids: Array[int] = []
 		var sizes: Array[Vector2i] = []
 		for i in _sources.size():

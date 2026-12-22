@@ -1,6 +1,6 @@
 ## Geometria dei playfield con skin sintetiche (senza disegnare: il renderer headless è finto).
 ## Controlla che i playfield usino davvero i valori della skin: colonne, quote capovolte, tasti,
-## corpi Percy, Tamburo; e che l'API pubblica usata dagli altri agenti resti invariata.
+## corpi Percy; e che l'API pubblica usata dagli altri agenti resti invariata.
 extends TestCase
 
 const Fixtures := preload("res://tests/unit/render/render_skin_fixtures.gd")
@@ -37,7 +37,6 @@ func test_skin_sintetica_caricata() -> void:
 	assert_eq(s.frame_count("lighting_n"), 8, "lightingN animato")
 	assert_eq(s.frame_count("lighting_l"), 6)
 	assert_eq(s.frame_count("note0"), 2, "note animate")
-	assert_eq(s.frame_count("taiko_hitcircle_overlay"), 2, "overlay a due fotogrammi")
 
 
 func test_mania_colonne_e_quote_dalla_skin() -> void:
@@ -136,25 +135,6 @@ func test_finestra_dopo_seek() -> void:
 	pf.free()
 
 
-func test_tamburo_geometria_skin() -> void:
-	var tp := TaikoPlayfield.new()
-	tp.skin = _skin_complete()
-	tp.size = Vector2(1280, 240)
-	tp._layout(tp.skin)
-	assert_true(tp._skinned)
-	var lane_h: float = tp._lane_h
-	assert_almost(tp._rx, lane_h * TaikoSkinSpec.HIT_TARGET_X / TaikoSkinSpec.BAR_HEIGHT, 0.01, "bersaglio a 256/200 della corsia")
-	assert_almost(tp._r_small * 2.0, lane_h * TaikoSkinSpec.NOTE_SIZE, 0.01)
-	assert_eq(tp._explosion_el.size(), 6)
-	assert_not_null(tp._explosion_el[2], "esplosione 300")
-	var lanes: int = 0
-	for l in tp._drum_lane:
-		if l >= 0:
-			lanes += 1
-	assert_eq(lanes, 4, "quattro metà del tamburo collegate alle corsie")
-	tp.free()
-
-
 func test_api_pubblica_invariata() -> void:
 	# usata dal wizard di calibrazione e dall'anteprima del Song Select
 	var m := ManiaPlayfield.new()
@@ -162,13 +142,7 @@ func test_api_pubblica_invariata() -> void:
 		assert_true(p in m, "ManiaPlayfield.%s" % p)
 	for f in ["set_beatmap", "set_time", "on_judged", "reset_effects", "warm_up"]:
 		assert_true(m.has_method(f), "ManiaPlayfield.%s()" % f)
-	var t := TaikoPlayfield.new()
-	for p in ["beatmap", "skin", "preview_mode", "states", "pressed", "time_ms", "scroll_multiplier", "visual_mods"]:
-		assert_true(p in t, "TaikoPlayfield.%s" % p)
-	for f in ["set_beatmap", "set_time", "on_judged", "flash_lane", "reset_effects", "warm_up"]:
-		assert_true(t.has_method(f), "TaikoPlayfield.%s()" % f)
 	m.free()
-	t.free()
 
 
 func test_intro_and_preview_geometry() -> void:

@@ -319,12 +319,12 @@ func _draw_header(rect: Rect2, g: Dictionary) -> void:
 	draw_style_box(_sb_selected if active else _sb_header, rect)
 	var infos: Array[BeatmapInfo] = g["infos"]
 	var first: BeatmapInfo = infos[0] if not infos.is_empty() else null
-	var mode_c: Color = Ui.mode_color(first.mode) if first != null else Palette.ACCENT_MANIA
+	var mode_c: Color = Palette.ACCENT_MANIA
 	draw_rect(Rect2(rect.position.x + 1, rect.position.y + 10, 4, rect.size.y - 20), mode_c)
 	# Badge delle modalità presenti nel set, a destra.
 	var modes: Dictionary = {}
 	for info in infos:
-		modes[Ui.mode_name(info.mode, info.key_count)] = Ui.mode_color(info.mode)
+		modes[Ui.mode_name(info.key_count)] = mode_c
 	var bx: float = rect.end.x - 12.0
 	for name in modes:
 		var tw: float = _font.get_string_size(name, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 16

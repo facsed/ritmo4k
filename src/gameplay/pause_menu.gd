@@ -72,7 +72,7 @@ func _ready() -> void:
 func open(mode: String) -> void:
 	var failed: bool = mode == "fallito"
 	_title.text = "Partita fallita" if failed else "Pausa"
-	_title.add_theme_color_override("font_color", Palette.ACCENT_DON if failed else Palette.MOONLIGHT)
+	_title.add_theme_color_override("font_color", Palette.ACCENT_RED if failed else Palette.MOONLIGHT)
 	_resume.visible = not failed
 	_offset_row.visible = not failed
 	# Da fallita l'azione principale è Riprova: stesso stile e fuoco di Riprendi nella pausa.

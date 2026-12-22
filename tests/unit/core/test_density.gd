@@ -1,4 +1,4 @@
-## Grafico di densità: strati per dimensione degli accordi, Tamburo, rate.
+## Grafico di densità: strati per dimensione degli accordi, Kiai, rate.
 extends TestCase
 
 
@@ -46,19 +46,15 @@ func test_scaled_for_rate() -> void:
 	assert_eq(ChartDensityCalculator.peak_bucket(f), ChartDensityCalculator.peak_bucket(d))
 
 
-func test_tamburo_strati_e_kiai() -> void:
+func test_kiai() -> void:
 	var b: BeatmapData = OsuParser.parse_file(CoreTestHelpers.REFERENCE_MAPS[2])
 	var d: ChartDensityData = ChartDensityCalculator.compute(b)
+	assert_eq(d.layers.size(), 4)
 	assert_eq(d.kiai.size(), d.bucket_count)
-	assert_eq(d.specials.size(), d.bucket_count)
 	var kiai: float = 0.0
-	var specials: float = 0.0
 	for i in d.bucket_count:
 		kiai += d.kiai[i]
-		specials += d.specials[i]
-		assert_true(d.layers[1][i] <= d.layers[0][i] + 0.0001, "i cambi colore non superano i colpi")
-	assert_true(kiai > 0.0)
-	assert_true(specials > 0.0)
+	assert_true(kiai > 0.0 and kiai < d.bucket_count, "Kiai solo in una parte della mappa")
 	assert_true(d.average_nps > 0.0 and d.average_nps <= d.peak_nps)
 
 

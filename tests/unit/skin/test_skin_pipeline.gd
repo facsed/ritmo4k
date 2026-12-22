@@ -1,6 +1,6 @@
 ## Test della pipeline di importazione su skin sintetiche generate da codice:
 ## (a) 4K v2.7 @2x/SD misti, (b) WidthForNoteHeightScale, (c) UpsideDown + KeysUnderNotes +
-## NoteBodyStyle, (d) Percy 128×40000, (e) animazioni, (f) Tamburo completo; più cache,
+## NoteBodyStyle, (d) Percy 128×40000, (e) animazioni; più cache,
 ## fallback, importazione asincrona e misure dei tempi.
 extends TestCase
 
@@ -148,40 +148,6 @@ func test_e_animazioni() -> void:
 	_restore()
 
 
-func test_f_tamburo_completo() -> void:
-	var s: SkinConfig = SkinLoader.load_skin_dir(F.skin_taiko())
-	for key in ["taiko_bar_left", "taiko_bar_right", "taiko_bar_right_glow", "taiko_drum_inner", "taiko_drum_outer",
-			"taiko_barline", "taiko_hitcircle", "taiko_hitcircle_overlay", "taiko_roll_middle", "taiko_roll_end",
-			"slider_score_point", "taiko_glow", "approachcircle", "taiko_hit0", "taiko_hit100", "taiko_hit300",
-			"taiko_hit300k", "taiko_flower_group", "taiko_slider", "spinner_circle", "spinner_approachcircle",
-			"spinner_warning", "pippidon_clear", "pippidon_idle"]:
-		assert_true(s.has_texture(key), "elemento " + key)
-	assert_false(s.has_texture("taiko_bigcircle"), "non fornito: ripiego nel layout")
-	for p in s.manifest.pages:
-		assert_eq(p["group"], "taiko", "pagine separate per il Tamburo")
-	var ov: SkinElement = s.element("taiko_hitcircle_overlay")
-	assert_eq(ov.frame_count(), 2)
-	assert_eq(ov.mode, SkinElementDef.FrameMode.BEAT)
-	assert_eq(ov.frame_for_step(3), 1)
-	var clear: SkinElement = s.element("pippidon_clear")
-	assert_eq(clear.frame_count(), 7)
-	assert_eq(clear.frame_for_step(8), 6, "ordine 0 1 2 3 4 5 6 5 6 ...")
-	assert_eq(clear.frame_for_step(14), 0)
-	assert_eq(s.element("taiko_flower_group").frame_count(), 2)
-	assert_eq(s.element("taiko_hit300").frame_count(), 3)
-	var circle: SkinElement = s.element("taiko_hitcircle")
-	assert_eq(circle.logical_size(), Vector2(118, 118))
-	var L: TaikoLayout = TaikoLayout.compute(s.spec, Rect2(0, 0, 1280, 200), s.manifest.sd_sizes())
-	var big: Array[SkinDrawItem] = L.note_items(600.0, true, false)
-	assert_eq(big[0].key, "taiko_hitcircle")
-	assert_eq(big[0].colour, s.spec.taiko.colour_don)
-	assert_eq(big[1].key, "taiko_hitcircle_overlay")
-	assert_eq(big[1].colour, Color.WHITE, "overlay non tinto")
-	assert_almost(L.explosion_item("taiko_hit100k").rect.size.x, 150.0, 0.001, "100k mancante: ripiego su 100")
-	_check_no_overlap(s.manifest, 2)
-	_restore()
-
-
 func test_cache_seconda_apertura_e_invalidazione() -> void:
 	var dir: String = F.skin_4k_mixed()
 	var opts := SkinBuildOptions.new()
@@ -326,7 +292,8 @@ func test_misure_tempi() -> void:
 	print("    [misura] importazione (compilazione + cache): %.1f ms  (decodifica %.1f, packing %.1f, pagine+cache %.1f)" % [t_import, float(st["decode_ms"]), float(st["pack_ms"]), float(st["pages_ms"])])
 	var ls: Dictionary = SkinLoader.last_stats
 	print("    [misura] apertura dalla cache: %.1f ms (indice+firma %.1f, manifest %.1f, pagine %.1f, GPU e AtlasTexture %.1f)" % [t_cache, float(ls["index_ms"]), float(ls["manifest_ms"]), float(ls["pages_read_ms"]), float(ls["upload_ms"])])
-	assert_true(s.textures.size() > 40)
+	# 4 colonne × 6 elementi (nota, testa, corpo, coda, tasto su e giù) più stage, luci e giudizi.
+	assert_true(s.textures.size() >= 30, "%d texture" % s.textures.size())
 	_check_no_overlap(s.manifest, 2)
 	_restore()
 

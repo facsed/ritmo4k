@@ -1,4 +1,4 @@
-## Autoplay leggero per l'anteprima del Song Select (4K e Tamburo).
+## Autoplay leggero per l'anteprima del Song Select.
 ##
 ## PERCHÉ NON UN RULESET COMPLETO
 ## Nell'anteprima non servono finestre di giudizio, punteggio o salute: ogni oggetto è colpito
@@ -70,12 +70,11 @@ func bind(b: BeatmapData) -> void:
 	for i in _n:
 		var o: HitObjectData = b.hit_objects[i]
 		_time[i] = o.time_ms
-		var is_long: bool = o.kind == HitObjectData.Kind.HOLD or o.kind == HitObjectData.Kind.DRUMROLL or o.kind == HitObjectData.Kind.SWELL
+		var is_long: bool = o.kind == HitObjectData.Kind.HOLD
 		_end[i] = maxi(o.end_time_ms, o.time_ms) if is_long and o.end_time_ms >= 0 else -1
 		_lane[i] = clampi(o.column, 0, LANES - 1) if o.column >= 0 else 0
-		# 4K: testa e coda della nota lunga valgono un punto di combo ciascuna; Tamburo: i colpi
-		# valgono uno, rulli e girandole non toccano la combo
-		_combo_head[i] = 1 if o.kind == HitObjectData.Kind.NOTE or o.kind == HitObjectData.Kind.HOLD or o.kind == HitObjectData.Kind.TAIKO_HIT else 0
+		# testa e coda della nota lunga valgono un punto di combo ciascuna
+		_combo_head[i] = 1
 		_combo_tail[i] = 1 if o.kind == HitObjectData.Kind.HOLD else 0
 		if _end[i] >= 0:
 			longs.append(Vector2i(_end[i], i))

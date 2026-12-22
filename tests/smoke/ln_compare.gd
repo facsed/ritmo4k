@@ -32,9 +32,6 @@ func _ratios(field: ManiaPlayfield, lane: int) -> Dictionary:
 func _compare(a: Control, b: Control, sample: String) -> void:
 	for field: Control in [a, b]:
 		_check(field.scale.x > 0 and absf(field.scale.x - field.scale.y) <= EPS, sample + " scala non uniforme")
-	if sample == "taiko":
-		_check(absf(a.size.aspect() - b.size.aspect()) <= EPS, "Proporzioni Tamburo")
-		return
 	var game := a as ManiaPlayfield
 	var preview := b as ManiaPlayfield
 	_check(game._skinned == preview._skinned and game._skinned == (sample == "best"), sample + " renderer inatteso")
@@ -71,14 +68,12 @@ func _ready() -> void:
 				o.end_time_ms = o.time_ms + (165 if k == 1 else 920)
 			b.hit_objects.append(o)
 	b.sort_and_reindex()
-	for name in ["best", "builtin", "taiko"]:
-		var taiko: bool = name == "taiko"
+	for name in ["best", "builtin"]:
 		var skin := SkinLoader.load_skin_dir(args[0]) if name == "best" else SkinLoader.builtin()
 		if name == "best" and (skin == null or skin.spec == null or skin.is_builtin()):
 			push_error("Skin di prova non caricata")
 			get_tree().quit(1)
 			return
-		var map := OsuParser.parse_file("res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu") if taiko else b
 		var dim := get_viewport().get_visible_rect().size
 		var game := ChartPreviewWidget.new()
 		var preview := ChartPreviewWidget.new()
@@ -89,12 +84,12 @@ func _ready() -> void:
 		preview.size = dim * Vector2(0.30, 0.96)
 		for view in [game, preview]:
 			var mods: Array[int] = []
-			view.set_beatmap(map, skin, mods)
+			view.set_beatmap(b, skin, mods)
 		game.playfield.set("preview_mode", false)
 		game.playfield.scale = Vector2.ONE
 		game.playfield.position = Vector2.ZERO
-		game.playfield.size = dim if not taiko else dim * Vector2(1, 0.34)
-		var stage := Rect2(Vector2.ZERO, game.playfield.size) if taiko else (game.playfield as ManiaPlayfield).stage_bounds()
+		game.playfield.size = dim
+		var stage := (game.playfield as ManiaPlayfield).stage_bounds()
 		game.playfield.scale = Vector2.ONE * minf(1, game.size.x / stage.size.x)
 		game.playfield.position = game.size / 2 - stage.get_center() * game.playfield.scale
 		for t in [750, 980, 1150, 1330, 1510, 1730, 1820, 2030, 2240, 2450, 2650, 2740]:

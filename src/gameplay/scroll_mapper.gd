@@ -5,15 +5,11 @@
 ## (SV dei timing point verdi; un punto rosso riporta a 1,0). Con SV 1 la posizione coincide
 ## col tempo in ms; dove SV = 2 la posizione cresce il doppio (le note sono più distanziate e
 ## scorrono più veloci). La mod CONSTANT_SPEED usa sempre 1,0.
-## Tamburo: ogni oggetto ha la sua velocità fissa (quella al suo tempo), in unità dello spazio
-## 800×600 per ms: 175 × SliderMultiplier × SV / 375 ms (245 px/beat con SliderMultiplier 1,4).
 class_name ScrollMapper
 extends RefCounted
 
 ## Costante del tempo a schermo 4K: tempo = 13720 × (HitPosition/480) / ScrollSpeed (ms reali).
 const MANIA_SCROLL_CONSTANT := 13720.0
-## Velocità base del Tamburo per SliderMultiplier 1 (unità 800×600 per beat).
-const TAIKO_BASE_PER_BEAT := 175.0
 
 # Segmenti a velocità costante: dal tempo _seg_time[i] in poi la posizione cresce di _seg_mult[i] per ms.
 var _seg_time := PackedFloat64Array()
@@ -89,13 +85,6 @@ func _segment(t: float) -> int:
 ## Tempo a schermo 4K in ms reali (dalla cima alla linea di giudizio) a SV 1.
 static func mania_time_on_screen(scroll_speed: float, hit_position: float = 402.0) -> float:
 	return MANIA_SCROLL_CONSTANT * (hit_position / 480.0) / clampf(scroll_speed, 1.0, 40.0)
-
-
-## Velocità del Tamburo (unità 800×600 per ms) al tempo t.
-## constant_speed: ignora anche le SV. Riferimento fisso del brano demo a 160 BPM.
-static func taiko_velocity(b: BeatmapData, t: float, multiplier: float = 1.0, constant_speed: bool = false) -> float:
-	var sv := 1.0 if constant_speed else b.sv_at(t)
-	return TAIKO_BASE_PER_BEAT * b.slider_multiplier * sv * multiplier / 375.0
 
 
 ## Tempi delle barline: dai punti rossi, una ogni beat_length × meter fino al punto rosso

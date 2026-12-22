@@ -34,7 +34,7 @@ var mean_offset_ms: float = 0.0
 ## "SS", "S", "A", "B", "C", "D" (le varianti argento si mostrano con HIDDEN/FADE_IN/FLASHLIGHT).
 var grade: String = "D"
 var passed: bool = true
-## Salute finale 0..1 (Tamburo: deve essere >= 0.5 per passare).
+## Salute finale 0..1.
 var final_hp: float = 1.0
 var practice: bool = false
 var autoplay: bool = false

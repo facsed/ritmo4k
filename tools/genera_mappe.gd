@@ -1,11 +1,10 @@
-## Genera le 4 mappe di riferimento (con audio WAV sintetizzato, originale) in res://songs/.
+## Genera le 3 mappe di riferimento (con audio WAV sintetizzato, originale) in res://songs/.
 ##   godot --headless --path <progetto> --script res://tools/genera_mappe.gd
 ## Deterministico: stesso risultato a ogni esecuzione (RNG con seed fisso).
 ##
 ## Mappe:
 ##   ritmo_corrente_170  4K stream (1/4 a 170 BPM, jump/hand/quad)
 ##   ritmo_tenute_140    4K note lunghe dense (accordi di LN, LN corte, rilasci sui beat)
-##   ritmo_tamburo_160   Tamburo con note grandi, rulli (anche con SV diverso), girandole, Kiai
 ##   ritmo_cambi_bpm     4K con cambi di BPM, cambi di velocità (SV) e Kiai
 ## Audio: 22050 Hz mono 16 bit; ogni nota ha il suo suono esattamente all'istante della nota.
 extends SceneTree
@@ -20,7 +19,6 @@ const COL_FREQ: Array[float] = [523.25, 659.25, 783.99, 1046.5]
 func _init() -> void:
 	_corrente()
 	_tenute()
-	_tamburo()
 	_cambi_bpm()
 	print("Mappe generate in ", ProjectSettings.globalize_path(ROOT))
 	quit(0)
@@ -157,117 +155,6 @@ func _tenute() -> void:
 		else:
 			audio.pluck(n[0], COL_FREQ[n[1]], 0.28, 100.0)
 	audio.save_wav(ROOT.path_join("ritmo_tenute_140/ritmo_tenute_140.wav"))
-
-
-# ================================================================== Tamburo
-
-func _tamburo() -> void:
-	var bpm: float = 160.0
-	var beat: float = 60000.0 / bpm
-	var t0: float = 1200.0
-	var sm: float = 1.4
-	# oggetti: {kind: "hit"/"roll"/"swell", t, kat, big, end, length, sv}
-	var objs: Array = []
-	var beat_i: float = 0.0
-	# frase 1: semiminime e crome, nota grande a fine frase (4 battute)
-	var p1: Array = ["d", "k", "d", "d", "k", "d", "k", "k"]
-	for i in 15:
-		objs.append({"kind": "hit", "t": t0 + i * beat, "kat": p1[i % p1.size()] == "k", "big": false})
-	objs.append({"kind": "hit", "t": t0 + 15 * beat, "kat": false, "big": true})
-	beat_i = 16.0
-	# frase 2: 1/4 con cambi colore (4 battute)
-	var p2: String = "dkdd kddk dkkd kdkd "
-	var k: int = 0
-	for i in 64:
-		var ch: String = p2[k % p2.length()]
-		k += 1
-		if ch == " ":
-			continue
-		objs.append({"kind": "hit", "t": t0 + (beat_i + i / 4.0) * beat, "kat": ch == "k", "big": false})
-	beat_i += 16.0
-	# rullo di 2 beat (SV 1) + nota grande bordo
-	objs.append({"kind": "roll", "t": t0 + beat_i * beat, "beats": 2.0, "big": false, "sv": 1.0})
-	beat_i += 3.0
-	objs.append({"kind": "hit", "t": t0 + beat_i * beat, "kat": true, "big": true})
-	beat_i += 1.0
-	# girandola di 3 beat
-	objs.append({"kind": "swell", "t": t0 + beat_i * beat, "end": t0 + (beat_i + 3.0) * beat})
-	beat_i += 4.0
-	# Kiai: frase con note grandi e un rullo grande con SV 1,5 (8 battute)
-	var kiai_start: float = t0 + beat_i * beat
-	for i in 24:
-		var big: bool = i % 8 == 7
-		objs.append({"kind": "hit", "t": t0 + (beat_i + i * 0.5) * beat, "kat": (i / 2) % 2 == 1, "big": big})
-	beat_i += 12.0
-	objs.append({"kind": "roll", "t": t0 + beat_i * beat, "beats": 3.0, "big": true, "sv": 1.5})
-	beat_i += 4.0
-	for i in 16:
-		objs.append({"kind": "hit", "t": t0 + (beat_i + i * 0.25) * beat, "kat": i % 3 == 0, "big": false})
-	beat_i += 4.0
-	objs.append({"kind": "hit", "t": t0 + beat_i * beat, "kat": false, "big": true})
-	beat_i += 2.0
-	var kiai_end: float = t0 + beat_i * beat
-	# dopo il Kiai: crome con gruppi di colore (4 battute) e un rullo piccolo di 2 beat
-	var p3: String = "ddkdkkdk"
-	for i in 32:
-		objs.append({"kind": "hit", "t": t0 + (beat_i + i * 0.5) * beat, "kat": p3[i % p3.length()] == "k", "big": false})
-	beat_i += 16.0
-	objs.append({"kind": "roll", "t": t0 + beat_i * beat, "beats": 2.0, "big": false, "sv": 1.0})
-	beat_i += 3.0
-	# finale: girandola corta e due note grandi
-	objs.append({"kind": "swell", "t": t0 + beat_i * beat, "end": t0 + (beat_i + 2.0) * beat})
-	beat_i += 3.0
-	objs.append({"kind": "hit", "t": t0 + beat_i * beat, "kat": true, "big": true})
-	objs.append({"kind": "hit", "t": t0 + (beat_i + 1.0) * beat, "kat": false, "big": true})
-	var fine: float = t0 + (beat_i + 3.0) * beat
-
-	# timing: rosso, verde SV 1,5 durante il rullo grande, Kiai on/off
-	var timing: Array = [[t0, beat, 4, true, false, 1.0], [kiai_start, -100.0, 4, false, true, 1.0]]
-	for o in objs:
-		if o["kind"] == "roll" and o["sv"] != 1.0:
-			timing.append([o["t"], -100.0 / o["sv"], 4, false, true, o["sv"]])
-			timing.append([o["t"] + o["beats"] * beat, -100.0, 4, false, true, 1.0])
-	timing.append([kiai_end, -100.0, 4, false, false, 1.0])
-	timing.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
-
-	var lines: PackedStringArray = []
-	for o in objs:
-		var t: int = roundi(o["t"])
-		match o["kind"]:
-			"hit":
-				var hs: int = (8 if o["kat"] else 0) | (4 if o["big"] else 0)
-				lines.append("256,192,%d,1,%d,0:0:0:0:" % [t, hs])
-			"roll":
-				# length = beats × SliderMultiplier × 100 × SV  (durata = length / (SM×100×SV) × beat)
-				var length: float = o["beats"] * sm * 100.0 * o["sv"]
-				lines.append("256,192,%d,2,%d,L|456:192,1,%s" % [t, 4 if o["big"] else 0, str(length)])
-			"swell":
-				lines.append("256,192,%d,12,0,%d,0:0:0:0:" % [t, roundi(o["end"])])
-	var text: String = _header("ritmo_tamburo_160.wav", roundi(kiai_start), 1, "Tamburo in festa", "Tamburo", 6.0, 2.0, 6.0, sm, 1.0)
-	text += _timing_text(timing) + "\n[HitObjects]\n" + "\n".join(lines) + "\n"
-	_save_text(ROOT.path_join("ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu"), text)
-
-	# audio: ricavo i tick dei rulli con la stessa funzione del parser
-	var audio := _Synth.new(fine + 1500.0)
-	audio.pad(kiai_start, kiai_end - kiai_start, [220.0, 277.18, 329.63], 0.05)
-	for o in objs:
-		match o["kind"]:
-			"hit":
-				var amp: float = 0.55 if o["big"] else 0.38
-				if o["kat"]:
-					audio.rim(o["t"], amp)
-				else:
-					audio.drum(o["t"], amp)
-				if o["big"]:
-					audio.pluck(o["t"], 880.0 if o["kat"] else 440.0, 0.12, 200.0)
-			"roll":
-				var dur: float = o["beats"] * beat
-				var ticks: PackedInt32Array = OsuParser.drumroll_ticks(roundi(o["t"]), roundi(o["t"]) + int(dur), beat, 1.0)
-				for tk in ticks:
-					audio.tap(tk, 0.22 if o["big"] else 0.16)
-			"swell":
-				audio.sweep(o["t"], o["end"] - o["t"], 300.0, 900.0, 0.12)
-	audio.save_wav(ROOT.path_join("ritmo_tamburo_160/ritmo_tamburo_160.wav"))
 
 
 # ================================================================== 4K cambi BPM / SV / Kiai
@@ -462,35 +349,6 @@ class _Synth:
 			var f: float = 50.0 + 100.0 * exp(-tt * 30.0)
 			phase += TAU * f / SR
 			buf[k] += amp * exp(-tt * 22.0) * sin(phase) * minf(1.0, i / 20.0)
-
-	## Colpo al centro: tamburo grave.
-	func drum(t_ms: float, amp: float) -> void:
-		var i0: int = _idx(t_ms)
-		var n: int = int(0.22 * SR)
-		var phase: float = 0.0
-		for i in n:
-			var k: int = i0 + i
-			if k < 0 or k >= buf.size():
-				continue
-			var tt: float = float(i) / SR
-			var f: float = 95.0 + 80.0 * exp(-tt * 25.0)
-			phase += TAU * f / SR
-			buf[k] += amp * exp(-tt * 14.0) * (sin(phase) + 0.25 * sin(phase * 2.7)) * minf(1.0, i / 20.0)
-
-	## Colpo sul bordo: clic secco (rumore filtrato + tono acuto).
-	func rim(t_ms: float, amp: float) -> void:
-		var i0: int = _idx(t_ms)
-		var n: int = int(0.09 * SR)
-		var prev: float = 0.0
-		for i in n:
-			var k: int = i0 + i
-			if k < 0 or k >= buf.size():
-				continue
-			var tt: float = float(i) / SR
-			var noise: float = rng.randf_range(-1.0, 1.0)
-			var hp: float = noise - prev
-			prev = noise
-			buf[k] += amp * exp(-tt * 45.0) * (0.45 * hp + 0.8 * sin(TAU * 1760.0 * tt)) * minf(1.0, i / 10.0)
 
 	## Tocco leggero (tick dei rulli).
 	func tap(t_ms: float, amp: float) -> void:

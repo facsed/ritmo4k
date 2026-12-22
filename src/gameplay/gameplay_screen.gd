@@ -1,4 +1,4 @@
-## Schermata di gioco (4K e Tamburo). La scena .tscn contiene solo questo nodo: i figli si
+## Schermata di gioco (4K). La scena .tscn contiene solo questo nodo: i figli si
 ## creano da codice. Proprietario: Agent B.
 ##
 ## Flusso: mappa scelta (Game) → mod applicate (ModSystem) → Ruleset + ScoreProcessor +
@@ -8,7 +8,7 @@
 ##
 ## Argomenti di debug (dopo "--" sulla riga di comando):
 ##   --mappa=<percorso .osu>   --autoplay   --pratica   --mods=HIDDEN,FADE_IN,...
-##   --layout=portrait|landscape   --taiko-layout=KDDK|DDKK|KKDD|DRUM   --aspect=4:3|16:9|full
+##   --layout=portrait|landscape
 ##   --mouse-touch   --safe=sx,su,dx,giu   --rate=1.25   --skin=<cartella skin>
 ##   --foto=<file.png> --foto-ms=<tempo canzone>   --pausa-ms=<tempo>   (screenshot e uscita)
 ##   --perf | --perf-log (overlay prestazioni)   --vsync=mailbox|on|off   --max-fps=<n>
@@ -27,7 +27,6 @@ var _state: PlayState = PlayState.EMPTY
 var _settings: PlaySettings
 var _full_map: BeatmapData          # mappa con le mod applicate
 var _map: BeatmapData               # mappa giocata (in pratica solo il tratto A–B)
-var _is_taiko: bool = false
 var _rate: float = 1.0
 ## Callable creato una volta: in _process non si alloca a ogni frame.
 var _autoplay_input: Callable = _on_autoplay_input
@@ -41,7 +40,6 @@ var _clock: SongClock
 var _router: TouchInputRouter
 
 var _mania: ManiaPlayfield
-var _taiko: TaikoPlayfield
 var _bg: TextureRect
 var _dim: ColorRect
 var _hud: GameHud
@@ -106,7 +104,6 @@ func _ready() -> void:
 	_settings = Game.play_settings.duplicate_settings() if Game.play_settings != null else Settings.make_play_settings(raw.osu_path)
 	_apply_debug_settings()
 	_full_map = ModSystem.apply_to_beatmap(raw, _settings)
-	_is_taiko = _full_map.mode == BeatmapData.Mode.TAIKO
 	_autoplay = _settings.has_mod(ModId.Id.AUTOPLAY)
 	_skin = Game.skin if Game.skin != null else SkinLoader.load_by_name(Settings.skin_name)
 	if _args.has("skin"):
@@ -117,7 +114,7 @@ func _ready() -> void:
 	_build_nodes(raw)
 	get_viewport().size_changed.connect(_layout)
 	_layout.call_deferred()
-	_perf = PerfOverlay.attach_if_requested(self, "Tamburo" if _is_taiko else "4K")  # --perf / --perf-log
+	_perf = PerfOverlay.attach_if_requested(self, "4K")  # --perf / --perf-log
 	if _args.has("perf-solo-campo"):
 		# misure: solo il campo di gioco (niente HUD, barra degli errori, pulsante, sfondo)
 		for n in [_hud, _error_bar, _pause_button, _bg, _dim]:
@@ -177,10 +174,6 @@ func _parse_args() -> void:
 	# impostazioni di prova: cambiano solo la memoria, non vengono salvate da qui
 	if _args.has("layout"):
 		Settings.mania_layout = str(_args["layout"])
-	if _args.has("taiko-layout"):
-		Settings.taiko_layout = str(_args["taiko-layout"])
-	if _args.has("aspect"):
-		Settings.taiko_aspect_lock = str(_args["aspect"])
 	if _args.has("safe"):
 		var p: PackedStringArray = str(_args["safe"]).split(",")
 		if p.size() == 4:
@@ -203,7 +196,7 @@ func _apply_debug_settings() -> void:
 
 ## Layout 4K verticale: sui telefoni ruota lo schermo per la durata della partita.
 func _set_orientation() -> void:
-	if _is_taiko or Settings.mania_layout != "portrait":
+	if Settings.mania_layout != "portrait":
 		return
 	if OS.has_feature("mobile"):
 		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
@@ -238,25 +231,14 @@ func _build_nodes(raw: BeatmapData) -> void:
 	_clock.device_changed.connect(_on_audio_device_changed)
 	ClockDiagnostics.attach_if_requested(_clock, self)  # --diag-clock o impostazione di debug
 
-	if _is_taiko:
-		_taiko = TaikoPlayfield.new()
-		_taiko.skin = _skin
-		_taiko.scroll_multiplier = _settings.taiko_scroll_multiplier
-		_taiko.aspect_lock = Settings.taiko_aspect_lock
-		_taiko.snap_hit_effects = Settings.taiko_snap_hit_effects
-		_taiko.visual_mods = _visual_mods()
-		add_child(_taiko)
-		_taiko.warm_up()  # shader e materiale additivo pronti prima del primo colpo
-	else:
-		_mania = ManiaPlayfield.new()
-		_mania.skin = _skin
-		_mania.scroll_speed = _settings.scroll_speed
-		_mania.visual_mods = _visual_mods()
-		add_child(_mania)
-		_mania.warm_up()
+	_mania = ManiaPlayfield.new()
+	_mania.skin = _skin
+	_mania.scroll_speed = _settings.scroll_speed
+	_mania.visual_mods = _visual_mods()
+	add_child(_mania)
+	_mania.warm_up()
 
 	_overlay = TouchOverlay.new()
-	_overlay.is_taiko = _is_taiko
 	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_overlay)
 
@@ -265,10 +247,9 @@ func _build_nodes(raw: BeatmapData) -> void:
 	add_child(_error_bar)
 
 	_hud = GameHud.new()
-	_hud.is_taiko = _is_taiko
-	_hud.show_combo = _is_taiko
-	# nel 4K la salute la disegna il playfield accanto allo stage (barra della skin o procedurale)
-	_hud.show_health = _is_taiko
+	_hud.show_combo = false  # la combo sta al centro dello stage
+	# la salute la disegna il playfield accanto allo stage (barra della skin o procedurale)
+	_hud.show_health = false
 	if _mania != null:
 		_mania.show_health = Settings.hud_visible
 	_hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -286,7 +267,7 @@ func _build_nodes(raw: BeatmapData) -> void:
 
 	_router = TouchInputRouter.new()
 	add_child(_router)
-	_router.setup(_clock, _full_map.mode, 4)
+	_router.setup(_clock, 4)
 	_router.mouse_as_touch = _args.has("mouse-touch") or Settings.debug_mouse_touch
 	_router.lane_pressed.connect(_on_lane_pressed)
 	_router.lane_released.connect(_on_lane_released)
@@ -343,18 +324,11 @@ func _layout() -> void:
 	_hud.safe_rect = safe
 	_hud.queue_redraw()
 	var bar_w: float = minf(380.0, safe.size.x * 0.6)
-	if _is_taiko:
-		_taiko.position = Vector2(safe.position.x, safe.position.y + safe.size.y * 0.12)
-		_taiko.size = Vector2(safe.size.x, safe.size.y * 0.34)
-		_overlay.taiko_zones = _router.taiko_zones()
-		var bar_y: float = _taiko.position.y + _taiko.size.y + 10.0
-		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, bar_y)
-	else:
-		_mania.layout_visual(safe)
-		var bottom := safe.end.y
-		_overlay.mania_zones = _router.mania_zones()
-		var hit_y: float = safe.position.y + safe.size.y * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
-		_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
+	_mania.layout_visual(safe)
+	var bottom := safe.end.y
+	_overlay.mania_zones = _router.mania_zones()
+	var hit_y: float = safe.position.y + safe.size.y * clampf(_skin.hit_position, 240.0, 480.0) / 480.0
+	_error_bar.position = Vector2(safe.get_center().x - bar_w * 0.5, (hit_y + bottom) * 0.5 - 12.0)
 	_error_bar.size = Vector2(bar_w, 24.0)
 	_pause_button.position = Vector2(safe.end.x - 66.0, safe.position.y + 84.0)
 	_pause_button.size = Vector2(52.0, 44.0)
@@ -366,9 +340,6 @@ func _layout() -> void:
 	if _practice_panel != null:
 		# Fascia destra (budget spaziale): colonna centrata tra il pulsante pausa e il fondo.
 		_practice_panel.place(safe, _pause_button.position.y + _pause_button.size.y + 12.0, safe.end.y - 12.0)
-		if _is_taiko and not _practice_panel.collapsed:
-			# il Tamburo scorre da destra: la corsia si ferma prima del pannello, le note restano visibili
-			_taiko.size.x = maxf(200.0, _practice_panel.position.x - 8.0 - safe.position.x)
 	_router.blocked_rects = blocked
 	_layout_leaderboard(safe)
 	_overlay.queue_redraw()
@@ -415,14 +386,9 @@ func _start_play() -> void:
 	_error_bar.clear()
 	_error_bar.windows = _ruleset.windows
 	_error_bar.rate = _rate
-	if _is_taiko:
-		_taiko.rate = _rate
-		_taiko.set_beatmap(_map)
-		_taiko.reset_effects()
-	else:
-		_mania.rate = _rate
-		_mania.set_beatmap(_map)
-		_mania.reset_effects()
+	_mania.rate = _rate
+	_mania.set_beatmap(_map)
+	_mania.reset_effects()
 	_clock.set_rate(_rate, not ModSystem.changes_pitch(_settings))
 	_router.release_all()
 	_router.enabled = not _autoplay
@@ -453,10 +419,7 @@ func _restart_loop() -> void:
 	_prev_combo = 0
 	_pressed.fill(false)
 	_error_bar.clear()
-	if _is_taiko:
-		_taiko.reset_effects()
-	else:
-		_mania.reset_effects()
+	_mania.reset_effects()
 	_state = PlayState.PLAYING
 	_clock.start(_loop_a, true)
 
@@ -509,20 +472,11 @@ func _draw_frame(t: float) -> void:
 	var vt: float = _clock.visual_time_at(t)  # tempo di giudizio − offset visivo × rate
 	for l in 4:
 		_pressed[l] = _router.is_lane_down(l) if not _autoplay else _pressed[l]
-	if _is_taiko:
-		_taiko.states = _ruleset.states
-		_taiko.combo = _score.combo
-		_taiko.pressed = _pressed
-		_taiko.set_time(vt)
-	else:
-		_mania.states = _ruleset.states
-		_mania.combo = _score.combo
-		_mania.health = _health.hp
-		_mania.pressed = _pressed
-		_mania.set_time(vt)
-	_overlay.pressed = _pressed
-	if _overlay.visible:
-		_overlay.queue_redraw()
+	_mania.states = _ruleset.states
+	_mania.combo = _score.combo
+	_mania.health = _health.hp
+	_mania.pressed = _pressed
+	_mania.set_time(vt)
 	var progress: float = (t - _first_ms) / maxf(1.0, _last_ms - _first_ms)
 	_hud.set_values(_health.hp, _score.score, _score.accuracy(), progress, _score.combo)
 
@@ -587,11 +541,7 @@ func _on_lane_released(lane: int, time_ms: float) -> void:
 
 
 func _hit_feedback(lane: int) -> void:
-	if _is_taiko:
-		_taiko.flash_lane(lane)
-		Sfx.play("kat" if TaikoRuleset.lane_is_kat(lane) else "don")
-	else:
-		Sfx.play("hit", 0.7)
+	Sfx.play("hit", 0.7)
 
 
 func _on_judged(e: HitEvent) -> void:
@@ -599,10 +549,7 @@ func _on_judged(e: HitEvent) -> void:
 	_health.apply(e)
 	if HitErrorModel.accepts(e):
 		_error_bar.add(e.offset_ms, e.judgement)
-	if _is_taiko:
-		_taiko.on_judged(e)
-	else:
-		_mania.on_judged(e)
+	_mania.on_judged(e)
 	if _score.combo == 0 and _prev_combo >= COMBO_BREAK_MIN:
 		Sfx.play("combo_break")
 	_prev_combo = _score.combo
@@ -708,19 +655,13 @@ func _on_audio_device_changed(_device: String, _latency_ms: float) -> void:
 
 
 func _on_speed_step(delta: int) -> void:
-	if _is_taiko:
-		_taiko.scroll_multiplier = clampf(snappedf(_taiko.scroll_multiplier + 0.1 * delta, 0.1), 0.5, 3.0)
-		Settings.set_value("taiko_scroll_multiplier", _taiko.scroll_multiplier)
-		_settings.taiko_scroll_multiplier = _taiko.scroll_multiplier
-	else:
-		_mania.scroll_speed = clampf(_mania.scroll_speed + delta, 1.0, 40.0)
-		_settings.scroll_speed = _mania.scroll_speed
-		Settings.set_value("scroll_speed", _mania.scroll_speed)
+	_mania.scroll_speed = clampf(_mania.scroll_speed + delta, 1.0, 40.0)
+	_settings.scroll_speed = _mania.scroll_speed
+	Settings.set_value("scroll_speed", _mania.scroll_speed)
 	# Anche le impostazioni condivise della partita: Riprova (dalla pausa o dai Risultati)
 	# riparte da Game.play_settings e altrimenti tornerebbe alla velocità di prima.
 	if Game.play_settings != null:
 		Game.play_settings.scroll_speed = _settings.scroll_speed
-		Game.play_settings.taiko_scroll_multiplier = _settings.taiko_scroll_multiplier
 	_update_pause_values()
 
 
@@ -728,7 +669,7 @@ func _update_pause_values() -> void:
 	if _pause_menu == null or _full_map == null:
 		return
 	var off: float = Settings.map_offset(_full_map.osu_path)
-	var speed: String = ("%.1f×" % _taiko.scroll_multiplier).replace(".", ",") if _is_taiko else str(int(_mania.scroll_speed))
+	var speed: String = str(int(_mania.scroll_speed))
 	_pause_menu.set_values("%+d ms" % int(off), speed)
 
 
@@ -834,16 +775,12 @@ func _update_leaderboard(t: float, delta: float) -> void:
 	_board.refresh()
 
 
-## Fascia sinistra: 4K accanto allo stage, Tamburo sotto la corsia (il recettore è a sinistra).
+## Fascia sinistra, accanto allo stage.
 func _layout_leaderboard(safe: Rect2) -> void:
 	if _board == null:
 		return
-	if _is_taiko:
-		var below: float = _taiko.position.y + _taiko.size.y + 48.0
-		_board.place(safe, below, safe.end.y - 12.0, safe.size.x)
-	else:
-		var free: float = maxf(0, _mania.stage_bounds().position.x)
-		_board.place(safe, safe.position.y + 64.0, safe.end.y - 16.0, free)
+	var free: float = maxf(0, _mania.stage_bounds().position.x)
+	_board.place(safe, safe.position.y + 64.0, safe.end.y - 16.0, free)
 	if _board_state == null:
 		_board.visible = false
 

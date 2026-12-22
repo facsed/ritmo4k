@@ -1,6 +1,6 @@
 ## Invia al ruleset gli input dell'automatico scaduti entro t, nell'ordine dei loro tempi.
 ## Tra due istanti diversi il ruleset viene aggiornato: così un frame lento non raggruppa colpi
-## che il ruleset conta uno per aggiornamento (girandole del Tamburo). Gli input con lo stesso
+## che il ruleset conta uno per aggiornamento. Gli input con lo stesso
 ## istante restano insieme (note grandi a due mani). Nessun autoload: si testa da solo.
 extends RefCounted
 

@@ -19,19 +19,9 @@ func test_perfetto_un_milione_tutte_le_mappe() -> void:
 			var label: String = "%s %s" % [CoreTestHelpers.REFERENCE_MAPS[i].get_file(), "CLASSIC" if mode == CLASSIC else "MODERN"]
 			assert_almost(p.score.accuracy(), 1.0, 0.000001, "accuracy " + label)
 			assert_eq(p.score.judged_count(), p.ruleset.judgeable_count(), "tutti giudicati " + label)
-			if b.mode == BeatmapData.Mode.MANIA:
-				assert_eq(p.score.score, 1000000, "punteggio " + label)
-				assert_eq(p.score.max_combo, p.ruleset.judgeable_count(), "combo piena " + label)
-				assert_eq(p.score.grade(), "SS", label)
-			else:
-				# Tamburo: in MODERN 1.000.000 più il bonus (note grandi, tick, girandole);
-				# in CLASSIC (ScoreV1) il totale dipende dalla mappa: tutto OTTIMO
-				assert_eq(p.score.count(Judgement.Type.GREAT), p.ruleset.judgeable_count(), label)
-				if mode == MODERN:
-					assert_eq(p.score.score - p.score.bonus_score, 1000000, "punteggio senza bonus " + label)
-					assert_true(p.score.bonus_score > 0, "bonus presente " + label)
-				else:
-					assert_true(p.score.score > 0)
+			assert_eq(p.score.score, 1000000, "punteggio " + label)
+			assert_eq(p.score.max_combo, p.ruleset.judgeable_count(), "combo piena " + label)
+			assert_eq(p.score.grade(), "SS", label)
 			assert_true(p.health.passed(), "passata " + label)
 
 
@@ -74,11 +64,9 @@ func test_moltiplicatori_mod() -> void:
 	p = CoreTestHelpers.autoplay(b, CoreTestHelpers.settings(MODERN, [ModId.Id.NO_FAIL]))
 	assert_eq(p.score.score, 1000000, "IMMORTALE non dimezza nel 4K moderno")
 	var s: PlaySettings = CoreTestHelpers.settings(MODERN, [ModId.Id.HIDDEN, ModId.Id.DOUBLE_TIME])
-	assert_almost(ModSystem.score_multiplier(BeatmapData.Mode.TAIKO, s), 1.06 * 1.12)
-	assert_almost(ModSystem.score_multiplier(BeatmapData.Mode.MANIA, s), 1.0)
+	assert_almost(ModSystem.score_multiplier(s), 1.0)
 	s = CoreTestHelpers.settings(MODERN, [ModId.Id.HALF_TIME])
-	assert_almost(ModSystem.score_multiplier(BeatmapData.Mode.TAIKO, s), 0.3)
-	assert_almost(ModSystem.score_multiplier(BeatmapData.Mode.MANIA, s), 0.5)
+	assert_almost(ModSystem.score_multiplier(s), 0.5)
 
 
 func test_combo_lazer() -> void:
@@ -162,54 +150,6 @@ func test_morte_improvvisa_e_perfezione() -> void:
 	var sdt: HealthProcessor = _health(b, MODERN, [ModId.Id.SUDDEN_DEATH])
 	sdt.apply(HitEvent.make(1, Judgement.Type.TICK_MISS, NAN, 0))
 	assert_true(sdt.failed, "combo rotta di una nota lunga")
-
-
-func test_salute_tamburo() -> void:
-	var b: BeatmapData = _ref(2)
-	var h: HealthProcessor = _health(b)
-	assert_almost(h.hp, 0.0, 0.0001, "il Tamburo parte da 0")
-	var hits: int = b.count_kind(HitObjectData.Kind.TAIKO_HIT)
-	var hit_idx: int = -1
-	var swell_idx: int = -1
-	var roll_idx: int = -1
-	for o in b.hit_objects:
-		if o.kind == HitObjectData.Kind.TAIKO_HIT and hit_idx < 0:
-			hit_idx = o.index
-		elif o.kind == HitObjectData.Kind.SWELL and swell_idx < 0:
-			swell_idx = o.index
-		elif o.kind == HitObjectData.Kind.DRUMROLL and roll_idx < 0:
-			roll_idx = o.index
-	var mult: float = 1.0 / (3.0 * hits * HitWindows.difficulty_range(b.hp_drain, 0.5, 0.75, 0.98))
-	var miss_mult: float = HitWindows.difficulty_range(b.hp_drain, 0.0018, 0.0075, 0.012)
-	assert_almost(h.health_delta(HitEvent.make(hit_idx, Judgement.Type.GREAT, 0, 0)), 3.0 * mult, 0.000001)
-	assert_almost(h.health_delta(HitEvent.make(hit_idx, Judgement.Type.OK, 0, 0)), 1.1 * mult, 0.000001)
-	assert_almost(h.health_delta(HitEvent.make(hit_idx, Judgement.Type.MISS, NAN, 0)), -miss_mult, 0.000001)
-	assert_almost(h.health_delta(HitEvent.make(swell_idx, Judgement.Type.TICK_MISS, NAN, 0, -1, true)), -0.65 * miss_mult, 0.000001)
-	assert_almost(h.health_delta(HitEvent.make(roll_idx, Judgement.Type.TICK_HIT, NAN, 0)), 0.0)
-	# tutto BUONO: 1,1/(3 × DR(...)) × colpi... con HP 5 vale 1,1/2,25 < 0,5 -> non passa
-	for i in hits:
-		h.apply(HitEvent.make(hit_idx, Judgement.Type.OK, 0, 0))
-	assert_false(h.failed, "nel Tamburo non si fallisce durante la partita")
-	assert_eq(h.passed(), h.hp >= 0.5)
-
-
-## Codex: una mappa Tamburo con soli rulli non deve dare punti senza input
-## (senza colpi normali la parte di combo valeva 1,0 per intero).
-func test_tamburo_solo_rulli_senza_input_zero_punti() -> void:
-	var text: String = "osu file format v14\n\n[General]\nMode: 1\n\n[Difficulty]\nHPDrainRate:5\nCircleSize:5\nOverallDifficulty:5\nSliderMultiplier:1.4\nSliderTickRate:1\n\n[TimingPoints]\n0,500,4,1,0,100,1,0\n\n[HitObjects]\n256,192,1000,2,0,L|456:192,1,140\n"
-	var b: BeatmapData = OsuParser.parse_text(text)
-	assert_not_null(b, OsuParser.last_error)
-	for mode in [MODERN, CLASSIC]:
-		var p := CoreTestHelpers.start(b, CoreTestHelpers.settings(mode, [ModId.Id.NO_FAIL]))
-		p.ruleset.update(5000.0)
-		assert_eq(p.score.score, 0, "nessun input, modalità %d" % mode)
-		assert_eq(p.score.max_combo, 0)
-		# Un tick colpito dà solo il suo bonus.
-		var q := CoreTestHelpers.start(b, CoreTestHelpers.settings(mode, [ModId.Id.NO_FAIL]))
-		q.ruleset.update(1000.0)
-		q.ruleset.press(TaikoRuleset.Lane.DON_LEFT, 1000.0)
-		q.ruleset.update(5000.0)
-		assert_true(q.score.score > 0 and q.score.score < 10000, "solo il bonus del tick: %d" % q.score.score)
 
 
 ## Un update con un tempo precedente (input acquisito prima dell'ultimo frame) non deve

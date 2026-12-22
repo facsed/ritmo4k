@@ -12,7 +12,7 @@ const Menu := preload("res://src/ui/theme/resonance_menu.gd")
 ## Grado disegnato in grande dentro un anello (grafica procedurale).
 class GradeBadge extends Control:
 	var grade: String = "D"
-	var color: Color = Palette.ACCENT_DON
+	var color: Color = Palette.ACCENT_RED
 
 	func _draw() -> void:
 		var c: Vector2 = size * 0.5
@@ -71,7 +71,7 @@ func _build() -> void:
 	titles.add_child(detail)
 	if _result.guest_name != "":
 		body.add_child(Ui.label(_result.guest_name + " · " + _result.guest_datetime, "MutedLabel"))
-	head.add_child(Ui.badge(Ui.mode_name(_result.mode), Ui.mode_color(_result.mode)))
+	head.add_child(Ui.badge(Ui.mode_name(), Palette.ACCENT_MANIA))
 
 	body.add_child(Menu.divider())
 	# Due colonne affiancate; su uno schermo verticale (telefono in verticale) si impilano:
@@ -167,7 +167,7 @@ func _build_left(row: BoxContainer) -> void:
 	if not is_equal_approx(_result.rate, 1.0):
 		badges.add_child(Ui.badge(UiFormat.rate(_result.rate), Palette.ACCENT_GOLD))
 	if not _result.passed:
-		badges.add_child(Ui.badge("FALLITA", Palette.ACCENT_DON))
+		badges.add_child(Ui.badge("FALLITA", Palette.ACCENT_RED))
 	if _result.practice:
 		badges.add_child(Ui.badge("Pratica: non salvato", Palette.TEXT_MUTED))
 	if _result.autoplay:
@@ -215,9 +215,7 @@ func _build_right(row: BoxContainer) -> void:
 		col.add_child(Ui.label("Grafico indisponibile · replay assente o danneggiato", "MutedLabel"))
 	elif not events.is_empty():
 		var legacy := events.any(func(e: HitEvent) -> bool: return e.judgement == Judgement.Type.MISS and not e.has_meta("target_ms"))
-		# Il Tamburo non ha code di note lunghe: la loro voce di legenda non serve.
-		var tails: String = "" if _result.mode == BeatmapData.Mode.TAIKO else "○ Coda   "
-		col.add_child(Ui.label(tails + "│ Miss" + (" (tempo di giudizio storico)" if legacy else ""), "SmallLabel"))
+		col.add_child(Ui.label("○ Coda   │ Miss" + (" (tempo di giudizio storico)" if legacy else ""), "SmallLabel"))
 
 	# Punteggio storico senza replay: niente eventi da cui ricalcolare, ma l'indice conserva UR
 	# e scarto medio della partita. Mostrarli è meglio di uno zero che sembra un risultato.
@@ -239,13 +237,10 @@ func _build_right(row: BoxContainer) -> void:
 
 func _judgement_rows() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	var taiko: bool = _result.mode == BeatmapData.Mode.TAIKO
 	var types: Array[Judgement.Type] = [Judgement.Type.PERFECT, Judgement.Type.GREAT, Judgement.Type.GOOD,
 			Judgement.Type.OK, Judgement.Type.MEH, Judgement.Type.MISS]
-	if taiko:
-		types = [Judgement.Type.GREAT, Judgement.Type.OK, Judgement.Type.MISS]
 	for j in types:
-		out.append({"judgement": j, "label": Judgement.label_taiko(j) if taiko else Judgement.label(j), "count": _result.count(j)})
+		out.append({"judgement": j, "label": Judgement.label(j), "count": _result.count(j)})
 	return out
 
 
@@ -300,7 +295,7 @@ func _on_retry() -> void:
 				Game.select(info)
 				break
 	if Game.selected_info == null:
-		UiToast.show_on(self, "Mappa non trovata nella libreria", Palette.ACCENT_DON)
+		UiToast.show_on(self, "Mappa non trovata nella libreria", Palette.ACCENT_RED)
 		return
 	if Game.play_settings == null:
 		Game.play_settings = Settings.make_play_settings(_result.osu_path)
@@ -329,11 +324,6 @@ func _demo_result() -> PlayResult:
 	r.max_combo = 812
 	r.max_possible_combo = 900
 	r.grade = "S"
-	# --modo=tamburo: stessa prova con i giudizi del Tamburo (OTTIMO, BUONO, MANCATO).
-	var taiko: bool = str(user_args().get("modo", "")) == "tamburo"
-	if taiko:
-		r.mode = BeatmapData.Mode.TAIKO
-		r.version = "Tamburo"
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 42
 	var counts: Dictionary = {}
@@ -344,8 +334,6 @@ func _demo_result() -> PlayResult:
 		if i % 97 == 50:
 			j = Judgement.Type.MISS
 			off = NAN
-		elif taiko:
-			j = Judgement.Type.OK if a > 35.0 else Judgement.Type.GREAT
 		elif a > 60.0:
 			j = Judgement.Type.MEH
 		elif a > 45.0:

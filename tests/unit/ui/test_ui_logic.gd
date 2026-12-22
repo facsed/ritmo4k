@@ -25,7 +25,7 @@ func _info(title: String, folder: String, mode: BeatmapData.Mode, bpm: float, du
 func _library() -> Array[BeatmapInfo]:
 	var out: Array[BeatmapInfo] = []
 	out.append(_info("Zeta", "res://s/z", BeatmapData.Mode.MANIA, 180.0, 90000, 900, "Difficile"))
-	out.append(_info("Alba", "res://s/a", BeatmapData.Mode.TAIKO, 140.0, 120000, 600, "Oni"))
+	out.append(_info("Alba", "res://s/a", BeatmapData.Mode.MANIA, 140.0, 120000, 600, "Oni"))
 	out.append(_info("Zeta", "res://s/z", BeatmapData.Mode.MANIA, 180.0, 90000, 300, "Facile"))
 	out.append(_info("Mare", "res://s/m", BeatmapData.Mode.MANIA, 100.0, 60000, 120, "Normale", "Onde"))
 	out.append(_info("Vecchia", "res://s/v", BeatmapData.Mode.STANDARD, 120.0, 60000, 100))
@@ -105,8 +105,7 @@ func test_lru_aggiornamento_e_capacita_15() -> void:
 func test_filtro_testo_e_modalita() -> void:
 	var lib: Array[BeatmapInfo] = _library()
 	assert_eq(SongListLogic.filter(lib, "", SongListLogic.FILTER_ALL).size(), 4, "la modalità standard non è giocabile")
-	assert_eq(SongListLogic.filter(lib, "", BeatmapData.Mode.TAIKO).size(), 1)
-	assert_eq(SongListLogic.filter(lib, "", BeatmapData.Mode.MANIA).size(), 3)
+	assert_eq(SongListLogic.filter(lib, "", BeatmapData.Mode.MANIA).size(), 4)
 	assert_eq(SongListLogic.filter(lib, "zeta", -1).size(), 2, "per titolo, maiuscole indifferenti")
 	assert_eq(SongListLogic.filter(lib, "onde", -1).size(), 1, "per artista")
 	assert_eq(SongListLogic.filter(lib, "mapper_mare", -1).size(), 1, "per mapper")
@@ -123,7 +122,7 @@ func test_ricerca_con_refusi() -> void:
 	var typo: Array[BeatmapInfo] = SongListLogic.filter(lib, "tamburri", -1)
 	assert_true(typo.size() >= 1, "un refuso trova lo stesso la mappa")
 	assert_eq(typo[0].title, "Alba")
-	assert_eq(SongListLogic.filter(lib, "tamburri", BeatmapData.Mode.MANIA).size(), 0, "filtro modalità dopo la ricerca")
+	assert_eq(SongListLogic.filter(lib, "tamburri", BeatmapData.Mode.CATCH).size(), 0, "filtro modalità dopo la ricerca")
 	var searched: Array[BeatmapInfo] = SongListLogic.LibrarySearch.search(lib, "zeta", true)
 	var groups: Array[Dictionary] = SongListLogic.build_from_search(searched, -1, "title")
 	assert_eq(groups.size(), 1, "lista già cercata: un solo set")
@@ -192,10 +191,9 @@ func test_nps_locale_scalato_dal_rate() -> void:
 		d.layers.append(l)
 	d.layers[0][1] = 4.0
 	d.layers[1][1] = 2.0
-	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.0, false), 6.0, 0.001, "4K: somma degli strati")
-	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.5, false), 9.0, 0.001, "NPS × rate")
-	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.0, true), 4.0, 0.001, "Tamburo: solo lo strato 0")
-	assert_almost(DensityGraphMath.nps_at(null, 0.0, 1.0, false), 0.0)
+	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.0), 6.0, 0.001, "somma degli strati")
+	assert_almost(DensityGraphMath.nps_at(d, 1500.0, 1.5), 9.0, 0.001, "NPS × rate")
+	assert_almost(DensityGraphMath.nps_at(null, 0.0, 1.0), 0.0)
 	assert_almost(DensityGraphMath.real_time(60000.0, 1.5), 40000.0, 0.01, "a 1,5× un minuto dura 40 s")
 
 

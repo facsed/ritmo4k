@@ -1,7 +1,5 @@
 ## Grafico di densità scorribile del Song Select (docs/SPEC.md, "Chord Density Graph").
-## 4K: istogramma impilato (singole, jump, hand, quad) con colori a gradiente dalla palette.
-## Tamburo: altezza = NPS, parte blu = cambi colore centro/bordo, fascia dorata = Kiai,
-## tacche alla base = rulli e girandole.
+## Istogramma impilato (singole, jump, hand, quad) con colori a gradiente dalla palette.
 ## Trascinare il dito/mouse sposta subito la playhead ed emette `scrubbed(time_ms)`; sopra il
 ## dito compare un tooltip con mm:ss, NPS locale (× rate) e BPM. In modalità pratica il
 ## trascinamento seleziona invece la sezione A–B (`range_selected`).
@@ -18,7 +16,6 @@ const LABEL_H := 18.0       ## spazio in basso per i tempi di inizio/fine
 const MIN_RANGE_MS := 1000.0
 
 var density: ChartDensityData = null
-var is_taiko: bool = false
 var rate: float = 1.0
 var playhead_ms: float = -1.0
 ## Funzione t_ms -> BPM (dalla mappa caricata); se non valida si usa `fallback_bpm`.
@@ -63,12 +60,11 @@ func _ready() -> void:
 		queue_redraw())
 
 
-func set_density(d: ChartDensityData, taiko: bool) -> void:
+func set_density(d: ChartDensityData) -> void:
 	_dragging = false
 	_hover_x = -1.0
 	_second = -1
 	density = d
-	is_taiko = taiko
 	queue_redraw()
 
 
@@ -203,10 +199,7 @@ func _draw() -> void:
 	var peak: float = maxf(0.001, density.peak_nps)
 	draw_line(Vector2(0,r.end.y), r.end, Palette.MIST, 1.0)
 
-	if is_taiko:
-		_draw_taiko(r, n, bw, peak)
-	else:
-		_draw_mania(r, n, bw, peak)
+	_draw_columns(r, n, bw, peak)
 
 	_draw_loop(r)
 	if expanded:
@@ -223,7 +216,7 @@ func _draw() -> void:
 		_draw_tooltip(clampf(tip_x, 0.0, size.x))
 
 
-func _draw_mania(r: Rect2, n: int, bw: float, peak: float) -> void:
+func _draw_columns(r: Rect2, n: int, bw: float, peak: float) -> void:
 	for i in n:
 		var x: float = r.position.x + i * bw
 		var y: float = r.end.y
@@ -236,26 +229,6 @@ func _draw_mania(r: Rect2, n: int, bw: float, peak: float) -> void:
 			var c: Color = Palette.LAVENDER.lerp(Color("#947de5"), clampf(float(k) / 3.0, 0, 1))
 			draw_rect(Rect2(x + 0.5, y - h, maxf(1.0, bw - 1.0), h), Color(c, alpha))
 			y -= h
-
-
-func _draw_taiko(r: Rect2, n: int, bw: float, peak: float) -> void:
-	for i in n:
-		var x: float = r.position.x + i * bw
-		var alpha := 0.93
-		if density.kiai.size() > i and density.kiai[i] > 0.0:
-			# Kiai: colonna dorata tenue + filo dorato in alto.
-			draw_rect(Rect2(x, r.position.y, bw, r.size.y), Color(Palette.ACCENT_GOLD, 0.10))
-			draw_rect(Rect2(x, r.position.y, bw, 3), Color(Palette.ACCENT_GOLD, 0.9))
-		var total: float = density.layers[0][i]
-		if total > 0.0:
-			var h: float = total / peak * (r.size.y - 8)
-			var changes: float = density.layers[1][i] if density.layers.size() > 1 else 0.0
-			var hc: float = h * clampf(changes / total, 0.0, 1.0)
-			# In basso la parte dovuta ai cambi centro/bordo (blu), sopra il resto (rosso).
-			draw_rect(Rect2(x + 0.5, r.end.y - h, maxf(1.0, bw - 1.0), h - hc), Color(Palette.ACCENT_DON, alpha))
-			draw_rect(Rect2(x + 0.5, r.end.y - hc, maxf(1.0, bw - 1.0), hc), Color(Palette.ACCENT_KAT, alpha))
-		if density.specials.size() > i and density.specials[i] > 0.0:
-			draw_rect(Rect2(x, r.end.y - 4, bw, 4), Palette.ACCENT_GOLD.lerp(Palette.ACCENT_DON, 0.35))
 
 
 func _draw_loop(r: Rect2) -> void:
@@ -278,7 +251,7 @@ func _draw_loop(r: Rect2) -> void:
 ## Tooltip sopra il dito: esce dal rettangolo verso l'alto così il pollice non lo copre.
 func _draw_tooltip(x: float) -> void:
 	var t: float = x_to_time(x)
-	var nps: float = DensityGraphMath.nps_at(density, t, rate, is_taiko)
+	var nps: float = DensityGraphMath.nps_at(density, t, rate)
 	var bpm: float = (float(bpm_at.call(t)) if bpm_at.is_valid() else fallback_bpm)
 	var text: String = "%s  ·  %s NPS  ·  %d BPM" % [UiFormat.mm_ss(DensityGraphMath.real_time(t, rate)),
 			UiFormat.decimal(nps, 1), roundi(bpm * rate)]

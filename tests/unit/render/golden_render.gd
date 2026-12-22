@@ -13,7 +13,6 @@ const GOLDEN_DIR := "res://tests/unit/render/golden"
 const SIZE := Vector2i(640, 360)
 const MAX_RMSE := 6.0
 const MAP_4K := "res://songs/ritmo_tenute_140/ritmo_tenute_140_note_lunghe.osu"
-const MAP_TAIKO := "res://songs/ritmo_tamburo_160/ritmo_tamburo_160_tamburo.osu"
 
 var _failures: int = 0
 
@@ -41,8 +40,6 @@ func _run() -> void:
 		["4k_percy", MAP_4K, percy, 27600.0, 20.0],
 		["4k_hud", MAP_4K, hud, 21500.0, 20.0, 0.35, 1234],
 		["4k_integrata_salute", MAP_4K, builtin, 21500.0, 20.0, 0.7, 0],
-		["tamburo_integrata", MAP_TAIKO, builtin, 30000.0],
-		["tamburo_skin", MAP_TAIKO, skin, 30000.0],
 	]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(GOLDEN_DIR))
 	for c in cases:
@@ -141,29 +138,20 @@ func _render(osu: String, skin: SkinConfig, t: float, speed: float = 20.0, hp: f
 	bg.color = Color(0.04, 0.05, 0.07)
 	bg.size = Vector2(SIZE)
 	vp.add_child(bg)
-	var field: Control
-	if map.mode == BeatmapData.Mode.TAIKO:
-		var tp := TaikoPlayfield.new()
-		tp.particles_enabled = false
-		field = tp
-		tp.position = Vector2(0, 100)
-		tp.size = Vector2(SIZE.x, 140)
-	else:
-		var mp := ManiaPlayfield.new()
-		mp.particles_enabled = false
-		mp.scroll_speed = speed
-		# salute e combo fissi: la rincorsa della barra arriva al valore al primo disegno e il
-		# salto 0 -> combo non anima (deterministico)
-		mp.show_health = hp >= 0.0
-		mp.health = maxf(hp, 0.0)
-		mp.combo = combo
-		field = mp
-		mp.size = Vector2(SIZE)
-	field.set("skin", skin)
+	var field := ManiaPlayfield.new()
+	field.particles_enabled = false
+	field.scroll_speed = speed
+	# salute e combo fissi: la rincorsa della barra arriva al valore al primo disegno e il
+	# salto 0 -> combo non anima (deterministico)
+	field.show_health = hp >= 0.0
+	field.health = maxf(hp, 0.0)
+	field.combo = combo
+	field.size = Vector2(SIZE)
+	field.skin = skin
 	vp.add_child(field)
-	field.call("set_beatmap", map)
+	field.set_beatmap(map)
 	# stato riproducibile: niente tasti premuti, nessun giudizio, solo il tempo
-	field.call("set_time", t)
+	field.set_time(t)
 	for i in 3:
 		await process_frame
 	await RenderingServer.frame_post_draw

@@ -9,7 +9,6 @@ const PATH := "user://settings.cfg"
 
 # --- Gioco ---
 var scroll_speed: float = 20.0            ## 4K, scala 1..40
-var taiko_scroll_multiplier: float = 1.0
 var scoring_mode: int = PlaySettings.ScoringMode.MODERN
 var keep_pitch: bool = false
 var background_dim: float = 0.75           ## 0.65..0.85 consigliato
@@ -18,7 +17,6 @@ var hud_visible: bool = true
 var hitsounds_enabled: bool = true
 var ui_sounds_enabled: bool = true        ## suoni dell'interfaccia (tocchi, indietro); il metronomo suona sempre
 var hitsound_volume: float = 0.6
-var taiko_snap_hit_effects: bool = true    ## Tamburo: gli effetti di colpo scattano al centro del recettore
 var debug_mouse_touch: bool = false        ## PC: il mouse si comporta come un dito (per provare i layout touch)
 var music_volume: float = 0.8
 
@@ -72,17 +70,8 @@ var mania_column_width: float = 1.0        ## moltiplicatore larghezza colonne
 var mania_bottom_margin: float = 0.0       ## margine inferiore in frazione dell'altezza
 var mania_stage_offset_x: float = 0.0      ## spostamento orizzontale dello stage (-0.5..0.5)
 
-# --- Touch Tamburo ---
-var taiko_layout: String = "KDDK"          ## "KDDK" | "DDKK" | "KKDD" | "DRUM"
-var taiko_zone_height: float = 0.5         ## frazione dello schermo occupata dalle 4 fasce
-var taiko_drum_inner_radius: float = 0.35
-var taiko_drum_outer_radius: float = 0.7
-var taiko_rim_whole_screen: bool = false
-var taiko_aspect_lock: String = "16:9"     ## "4:3" | "16:9" | "full"
-
 # --- Tastiera (PC) ---
 var keys_mania: PackedStringArray = PackedStringArray(["D", "F", "J", "K"])
-var keys_taiko: PackedStringArray = PackedStringArray(["D", "F", "J", "K"])  ## bordo sx, centro sx, centro dx, bordo dx
 
 # --- Skin ---
 var skin_name: String = ""                 ## "" = skin integrata
@@ -92,7 +81,6 @@ var ln_visual_cut_ms: float = 0.0
 var language: String = "it"
 var last_played_osu: String = ""
 var song_sort: String = "title"            ## "title" | "bpm" | "duration" | "nps"
-var song_filter_mode: int = -1             ## -1 = tutte, altrimenti BeatmapData.Mode
 
 
 func _ready() -> void:
@@ -112,9 +100,6 @@ const TOUCH_LIMITS := {
 	"mania_column_width": Vector3(0.5, 1.6, 1),
 	"mania_bottom_margin": Vector3(0, 0.4, 0),
 	"mania_stage_offset_x": Vector3(-0.5, 0.5, 0),
-	"taiko_zone_height": Vector3(0.2, 1, 0.5),
-	"taiko_drum_inner_radius": Vector3(0.1, 1, 0.35),
-	"taiko_drum_outer_radius": Vector3(0.1, 1.5, 0.7),
 }
 
 
@@ -178,7 +163,6 @@ func set_map_offset(osu_path: String, ms: float) -> void:
 func make_play_settings(osu_path: String = "") -> PlaySettings:
 	var s := PlaySettings.new()
 	s.scroll_speed = scroll_speed
-	s.taiko_scroll_multiplier = taiko_scroll_multiplier
 	s.scoring_mode = scoring_mode as PlaySettings.ScoringMode
 	s.keep_pitch = keep_pitch
 	s.audio_offset_ms = device_audio_offset_ms()

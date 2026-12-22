@@ -35,15 +35,7 @@ var column_colours: Array[Color] = [Color("#00D4FF"), Color("#F1F5F9"), Color("#
 ## Texture risolte. Chiavi 4K: "note0".."note3", "noteH0".., "noteL0".., "noteT0"..,
 ## "key0".., "keyD0".., "stage_left", "stage_right", "stage_hint", "lighting_n", "lighting_l",
 ## "hit0", "hit50", "hit100", "hit200", "hit300", "hit300g".
-## Chiavi Tamburo: "taiko_bar_left", "taiko_bar_right", "taiko_bar_right_glow",
-## "taiko_drum_inner", "taiko_drum_outer", "taiko_barline", "taiko_hitcircle",
-## "taiko_hitcircle_overlay", "taiko_bigcircle", "taiko_bigcircle_overlay",
-## "taiko_roll_middle", "taiko_roll_end", "slider_score_point".
-## Aggiunte Wave 1: "stage_bottom", "stage_light", "taiko_glow", "taiko_hit0", "taiko_hit100",
-## "taiko_hit300", "taiko_hit100k", "taiko_hit300k", "taiko_hit300g", "taiko_flower_group",
-## "taiko_slider", "taiko_slider_fail", "spinner_warning", "spinner_circle",
-## "spinner_approachcircle", "approachcircle", "pippidon_idle", "pippidon_kiai",
-## "pippidon_fail", "pippidon_clear" (elenco completo: SkinSpec.element_defs()).
+## "stage_bottom", "stage_light" (elenco completo: SkinSpec.element_defs()).
 var textures: Dictionary = {}
 
 ## Valori grezzi di skin.ini: sezione -> { chiave -> valore stringa } (per [Mania] la sezione è "Mania4").

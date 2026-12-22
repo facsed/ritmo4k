@@ -5,8 +5,7 @@
 ## Convenzione: ogni finestra è una "mezza ampiezza" (±ms) e l'inclusione è sempre "<=".
 ## Le regole di arrotondamento del client classico sono già dentro i valori:
 ## - 4K: floor(x) + 0,5  (equivale a "errore arrotondato <= finestra troncata")
-## - Tamburo: floor(x) - 0,5 per OTTIMO/BUONO (equivale a "errore arrotondato < finestra troncata")
-## Fonte: ppy/osu ManiaHitWindows.cs, TaikoHitWindows.cs, HitWindows.ResultFor() (usa "<=").
+## Fonte: ppy/osu ManiaHitWindows.cs, HitWindows.ResultFor() (usa "<=").
 class_name HitWindows
 extends RefCounted
 
@@ -64,8 +63,6 @@ func _inside(v: float, w: float) -> bool:
 
 ## Crea le finestre giuste per la mappa e le impostazioni.
 static func create(b: BeatmapData, s: PlaySettings) -> HitWindows:
-	if b.mode == BeatmapData.Mode.TAIKO:
-		return TaikoHitWindows.make(b.overall_difficulty, s)
 	return ManiaHitWindows.make(b.overall_difficulty, s)
 
 

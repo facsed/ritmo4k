@@ -1,4 +1,4 @@
-## Gruppo di chip mutuamente esclusivi (es. Tutte / 4K / Tamburo, Classica / Moderna).
+## Gruppo di chip mutuamente esclusivi (es. Tutti / Stesse mod, Classica / Moderna).
 ## `selected(index)` arriva solo quando l'utente cambia scelta.
 class_name UiChoiceChips
 extends HBoxContainer

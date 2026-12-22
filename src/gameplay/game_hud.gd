@@ -1,14 +1,13 @@
 ## HUD della partita, disegnato in _draw():
-## - in alto a sinistra la barra della salute (nel Tamburo con la tacca dorata al 50%, la "norma");
+## - in alto a sinistra la barra della salute;
 ## - in alto a destra punteggio monospace, accuratezza e anello di avanzamento del brano;
-## - combo (solo Tamburo: nel 4K la combo sta al centro dello stage) e un'etichetta (pratica/automatico).
+## - combo (facoltativa: in partita sta al centro dello stage) e un'etichetta (pratica/automatico).
 ## Si ridisegna solo quando un valore cambia.
 class_name GameHud
 extends Control
 
 ## Area sicura in coordinate locali (il gameplay la aggiorna al cambio di dimensione).
 var safe_rect: Rect2 = Rect2()
-var is_taiko: bool = false
 var show_combo: bool = false
 ## Barra della salute in alto a sinistra (nel 4K la disegna il playfield accanto allo stage).
 var show_health: bool = true
@@ -86,10 +85,8 @@ func _draw() -> void:
 func _draw_health(bar: Rect2) -> void:
 	draw_rect(bar, Color(Palette.SURFACE_ELEVATED, 0.9))
 	var fill_c: Color = Palette.ACCENT_MANIA
-	if is_taiko:
-		fill_c = Palette.ACCENT_GOLD if _hp >= 0.5 else Palette.ACCENT_KAT
-	elif _hp < 0.25:
-		fill_c = Palette.ACCENT_DON
+	if _hp < 0.25:
+		fill_c = Palette.ACCENT_RED
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(_hp, 0.0, 1.0), bar.size.y)), fill_c)
 	# bordo con quattro rettangoli pieni invece di draw_rect(filled=false), che è una linea
 	# spezzata: così tutti i rettangoli dell'HUD restano nello stesso batch
@@ -97,10 +94,6 @@ func _draw_health(bar: Rect2) -> void:
 	draw_rect(Rect2(bar.position.x, bar.end.y - 1.0, bar.size.x, 1.0), Palette.BORDER)
 	draw_rect(Rect2(bar.position.x, bar.position.y, 1.0, bar.size.y), Palette.BORDER)
 	draw_rect(Rect2(bar.end.x - 1.0, bar.position.y, 1.0, bar.size.y), Palette.BORDER)
-	if is_taiko:
-		# tacca della norma al 50%: netta e dorata
-		var nx: float = bar.position.x + bar.size.x * 0.5
-		draw_rect(Rect2(nx - 1.5, bar.position.y - 4.0, 3.0, bar.size.y + 8.0), Palette.ACCENT_GOLD)
 
 
 func _draw_rest(safe: Rect2, m: float, bar: Rect2) -> void:

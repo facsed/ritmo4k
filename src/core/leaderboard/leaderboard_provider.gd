@@ -11,7 +11,7 @@ func fetch_entries(_map_key: String, _filter: Dictionary) -> Array[LeaderboardEn
 
 
 ## Mod che contano per l'equità del confronto, ordinate. Anche quelle "solo visive" contano
-## (Nascosto e Torcia cambiano la difficoltà e, nel Tamburo, il moltiplicatore); l'automatico no.
+## (Nascosto e Torcia cambiano la difficoltà); l'automatico no.
 static func scoring_mods(mods: Array[int]) -> Array[int]:
 	var out: Array[int] = []
 	for m in mods:

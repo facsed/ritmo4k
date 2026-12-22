@@ -8,9 +8,7 @@
 class_name SdfBatch
 extends MultiMeshInstance2D
 
-## DRUM: il colore NON è un colore ma le intensità delle 4 corsie (r = bordo sx, g = centro sx,
-## b = centro dx, a = bordo dx). RECT: rettangolo pieno (pannelli che devono coprire le forme).
-enum Shape { NOTE = 0, BODY = 1, RECEPTOR = 2, CIRCLE = 3, RING = 4, CAPSULE = 5, SWELL = 6, DIAMOND = 7, DRUM = 8, RECT = 9 }
+enum Shape { NOTE = 0, BODY = 1, RECEPTOR = 2 }
 
 const SHADER_PATH := "res://src/gameplay/shaders/sdf_shapes.gdshader"
 ## Margine per il bagliore attorno a ogni forma (pixel), uguale all'uniform glow_px dello shader.
@@ -43,9 +41,6 @@ func _init(p_capacity: int = 512) -> void:
 	var mat := ShaderMaterial.new()
 	mat.shader = shader()
 	mat.set_shader_parameter("glow_px", GLOW_PX)
-	mat.set_shader_parameter("drum_center_colour", Palette.ACCENT_DON)
-	mat.set_shader_parameter("drum_rim_colour", Palette.ACCENT_KAT)
-	mat.set_shader_parameter("drum_base_colour", Palette.SURFACE_CARD)
 	material = mat
 
 

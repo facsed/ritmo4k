@@ -9,7 +9,7 @@ func before_each() -> void:
 	_root = PerfHelpers.temp_dir("score_storage")
 
 
-## Risultato finto con eventi "difficili": scarti NaN, code, note grandi, corsia -1.
+## Risultato finto con eventi "difficili": scarti NaN, code, corsia -1.
 func _result(path: String, score: int, events: int, ts: int) -> PlayResult:
 	var r := PlayResult.new()
 	r.osu_path = path
@@ -33,7 +33,6 @@ func _result(path: String, score: int, events: int, ts: int) -> PlayResult:
 		var off: float = NAN if i % 7 == 3 else float(i % 41) - 20.5
 		var j: Judgement.Type = Judgement.Type.MISS if is_nan(off) else Judgement.Type.GREAT
 		var e := HitEvent.make(i, j, off, 1000.0 + i * 37.25, (i % 5) - 1, i % 9 == 0)
-		e.is_strong = i % 11 == 0
 		r.hit_events.append(e)
 	r.compute_offset_stats()
 	return r
@@ -46,8 +45,7 @@ func _same_events(got: Array[HitEvent], exp: Array[HitEvent], label: String) -> 
 		var e: HitEvent = exp[i]
 		var same_off: bool = (is_nan(a.offset_ms) and is_nan(e.offset_ms)) or absf(a.offset_ms - e.offset_ms) < 0.001
 		if a.object_index != e.object_index or a.judgement != e.judgement or not same_off \
-				or absf(a.time_ms - e.time_ms) > 0.001 or a.lane != e.lane or a.is_tail != e.is_tail \
-				or a.is_strong != e.is_strong:
+				or absf(a.time_ms - e.time_ms) > 0.001 or a.lane != e.lane or a.is_tail != e.is_tail:
 			_fail("%s: evento %d diverso: %s invece di %s" % [label, i, a, e])
 			return
 
@@ -302,7 +300,7 @@ func test_guest_clock_history_and_anonymous_rebuild() -> void:
 	assert_eq(fresh.count(), 3)
 
 
-## Codex: un .osu sostituito da una mappa Tamburo allo stesso percorso mostrava i record 4K.
+## Codex: i record di una modalità non più giocabile, salvati da versioni vecchie, non si mescolano al 4K.
 ## Con la modalità richiesta restano solo i punteggi di quella modalità.
 func test_record_filtrati_per_modalita() -> void:
 	var s := ScoreStorage.new(_root)

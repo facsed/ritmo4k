@@ -271,7 +271,7 @@ func _on_metadata(info: BeatmapInfo) -> void:
 	set_process(has or _requests.active != null)
 	_title.text = info.display_title() if has else "Scegli un brano da suonare"
 	# Modalità del brano invece della provenienza: niente nomi di altri giochi (AGENTS.md).
-	var origin: String = Ui.mode_name(info.mode, info.key_count) if has else ""
+	var origin: String = Ui.mode_name(info.key_count) if has else ""
 	_artist.text = ("%s  ·  %s  ·  %s" % [info.artist, info.version, origin]) if has else "Nessun audio disponibile nella coda"
 	for b in [_prev, _play, _next]:
 		b.visible = has

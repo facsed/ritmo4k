@@ -9,13 +9,13 @@ const MAPS := 500
 const NOTES := 1200
 
 
-## Testo .osu sintetico (4K o Tamburo) con `notes` oggetti, seed fisso.
-static func osu_text(i: int, notes: int, taiko: bool) -> String:
+## Testo .osu sintetico con `notes` oggetti, seed fisso.
+static func osu_text(i: int, notes: int) -> String:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1000 + i
 	var lines: PackedStringArray = [
 		"osu file format v14", "",
-		"[General]", "AudioFilename: audio.ogg", "PreviewTime: 20000", "Mode: %d" % (1 if taiko else 3), "",
+		"[General]", "AudioFilename: audio.ogg", "PreviewTime: 20000", "Mode: 3", "",
 		"[Metadata]", "Title:Brano sintetico %d" % i, "TitleUnicode:Brano sintetico %d" % i,
 		"Artist:Gruppo %d" % (i % 37), "ArtistUnicode:Gruppo %d" % (i % 37), "Creator:Banco di prova",
 		"Version:Livello %d" % (i % 5), "Tags:prova sintetica benchmark", "BeatmapID:%d" % i, "BeatmapSetID:%d" % (i / 3), "",
@@ -28,16 +28,12 @@ static func osu_text(i: int, notes: int, taiko: bool) -> String:
 	var t: float = 1000.0
 	for k in notes:
 		t += rng.randi_range(1, 4) * 83.333
-		if taiko:
-			var hs: int = [0, 2, 8, 4][rng.randi_range(0, 3)]
-			lines.append("256,192,%d,1,%d,0:0:0:0:" % [int(t), hs])
+		var col: int = rng.randi_range(0, 3)
+		var x: int = int((col + 0.5) * 128)
+		if rng.randi_range(0, 9) == 0:
+			lines.append("%d,192,%d,128,0,%d:0:0:0:0:" % [x, int(t), int(t) + 300])
 		else:
-			var col: int = rng.randi_range(0, 3)
-			var x: int = int((col + 0.5) * 128)
-			if rng.randi_range(0, 9) == 0:
-				lines.append("%d,192,%d,128,0,%d:0:0:0:0:" % [x, int(t), int(t) + 300])
-			else:
-				lines.append("%d,192,%d,1,0,0:0:0:0:" % [x, int(t)])
+			lines.append("%d,192,%d,1,0,0:0:0:0:" % [x, int(t)])
 	return "\n".join(lines) + "\n"
 
 
@@ -46,7 +42,7 @@ static func write_maps(root: String, from: int, count: int) -> void:
 		var dir: String = root.path_join("mappa_%04d" % i)
 		DirAccess.make_dir_recursive_absolute(dir)
 		var f := FileAccess.open(dir.path_join("mappa.osu"), FileAccess.WRITE)
-		f.store_string(osu_text(i, NOTES, i % 4 == 3))
+		f.store_string(osu_text(i, NOTES))
 		f.close()
 
 

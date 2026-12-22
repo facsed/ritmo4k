@@ -1,11 +1,9 @@
 ## Anteprima ed editor "drag & resize" del layout touch (Impostazioni → Layout touch).
-## Le zone si disegnano SEMPRE da `TouchInputRouter.compute_mania_zones()` /
-## `compute_taiko_zones()` (Agent B), cioè esattamente quelle che userà la partita.
+## Le zone si disegnano SEMPRE da `TouchInputRouter.compute_mania_zones()`,
+## cioè esattamente quelle che userà la partita.
 ## Maniglie (cerchi) per modificare a dito:
 ## - 4K: trascina lo stage → spostamento orizzontale; maniglia in alto → altezza hitbox;
 ##   maniglia a destra → larghezza colonne; maniglia in basso → margine inferiore.
-## - Tamburo a fasce: maniglia in alto → altezza delle fasce.
-## - Tamburo "DRUM": maniglia sull'anello esterno → raggio esterno; su quello interno → raggio interno.
 ## I valori si cambiano in proporzione al movimento (funziona qualunque sia la normalizzazione
 ## usata dal router): `changed` durante il trascinamento, `committed` al rilascio.
 class_name TouchLayoutEditor
@@ -17,8 +15,6 @@ signal committed(key: String, value: float)
 const HANDLE_R := 13.0
 const GRAB_R := 30.0   ## raggio di presa: più largo del disegno, per le dita
 
-## "mania" o "taiko".
-var mode: String = "mania"
 ## Dimensione dello schermo simulato (1280×720 orizzontale, 720×1280 verticale).
 var device_size: Vector2 = Vector2(1280, 720)
 ## Nomi dei tasti da scrivere sulle zone (facoltativo).
@@ -82,10 +78,7 @@ func _draw() -> void:
 	draw_style_box(UiTheme.box(Palette.NIGHT, Palette.MIST, 2, 10), sr.grow(6))
 	draw_rect(sr, Color(Palette.OCEAN, 0.62))
 	_handles.clear()
-	if mode == "mania":
-		_draw_mania(sr)
-	else:
-		_draw_taiko(sr)
+	_draw_mania(sr)
 	for h in _handles:
 		var point: Vector2 = h["pos"]
 		var inset := Vector2.ONE * (HANDLE_R + 3)
@@ -113,54 +106,6 @@ func _draw_mania(sr: Rect2) -> void:
 	_handles.append({"key": "mania_column_width", "pos": Vector2(union.end.x, union.get_center().y)})
 	_handles.append({"key": "mania_bottom_margin", "pos": Vector2(union.position.x, sr.end.y - Settings.mania_bottom_margin * sr.size.y)})
 	_handles.append({"key": "mania_stage_offset_x", "pos": union.get_center(), "body": union})
-
-
-func _draw_taiko(sr: Rect2) -> void:
-	var zones: Array[Dictionary] = TouchInputRouter.compute_taiko_zones(device_size)
-	var top_y: float = INF
-	var center_x: float = sr.get_center().x
-	for z in zones:
-		var lane: int = int(z.get("lane", 0))
-		var kat: bool = TaikoRuleset.lane_is_kat(lane)
-		var c: Color = Palette.ACCENT_KAT if kat else Palette.ACCENT_DON
-		var name: String = "bordo" if kat else "centro"
-		if z.has("rect"):
-			var r: Rect2 = _map_rect(z["rect"])
-			top_y = minf(top_y, r.position.y)
-			draw_rect(r.grow(-1.5), Color(c, 0.22))
-			draw_rect(r.grow(-1.5), Color(c, 0.85), false, 1.5)
-			draw_string(_font, Vector2(r.position.x, r.get_center().y + 6), name, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, 15, Palette.TEXT_PRIMARY)
-		elif z.has("center"):
-			var cen: Vector2 = _map_point(z["center"])
-			var k: float = _scale()
-			var inner: float = float(z.get("inner", 0.0)) * k
-			var outer: float = float(z.get("outer", 0.0)) * k
-			var side: int = int(z.get("side", 1))
-			# Mezza corona (bordo) o mezzo disco (centro) dal lato indicato.
-			var a0: float = PI * 0.5 if side < 0 else -PI * 0.5
-			var rr: float = outer
-			if rr > 1e6:
-				rr = maxf(inner * 1.5, sr.size.x)
-			rr = minf(rr, sr.size.length())
-			_draw_half_disc(cen, rr, a0, Color(c, 0.3 if kat else 0.5))
-			draw_arc(cen, rr, a0, a0 + PI, 48, Color(c, 0.9), 1.5, true)
-			var lp: Vector2 = cen + Vector2(side * (rr * 0.6 if not kat else (inner + outer) * 0.5), 6)
-			draw_string(_font, lp - Vector2(30, 0), name, HORIZONTAL_ALIGNMENT_CENTER, 60, 13, Palette.TEXT_PRIMARY)
-			if (kat and side > 0 and not Settings.taiko_rim_whole_screen) or (not kat and side < 0):
-				var key: String = "taiko_drum_outer_radius" if kat else "taiko_drum_inner_radius"
-				_handles.append({"key": key, "pos": cen + Vector2(side * rr, 0), "center": cen})
-	if Settings.taiko_layout == "DRUM":
-		top_y = sr.end.y - sr.size.y * Settings.taiko_zone_height
-	if top_y < INF:
-		_handles.append({"key": "taiko_zone_height", "pos": Vector2(center_x, top_y)})
-
-
-func _draw_half_disc(c: Vector2, r: float, a0: float, col: Color) -> void:
-	var pts := PackedVector2Array([c])
-	for i in 25:
-		var a: float = a0 + PI * i / 24.0
-		pts.append(c + Vector2(cos(a), sin(a)) * r)
-	draw_colored_polygon(pts, col)
 
 
 # ------------------------------------------------------------------ input
@@ -241,12 +186,6 @@ func _update_drag(p: Vector2) -> void:
 			v = clampf(_drag_start_value - d.y / (sr.size.y * (1.0 - Settings.mania_bottom_margin)), 0.3, 1.0)
 		"mania_column_width":
 			v = clampf(_drag_start_value + d.x / _drag_ref, 0.5, 1.6)
-		"taiko_zone_height":
-			v = clampf(_drag_start_value - d.y / sr.size.y, 0.2, 1.0)
-		"taiko_drum_inner_radius", "taiko_drum_outer_radius":
-			var ref := maxf(1, minf(sr.size.y * Settings.taiko_zone_height * TouchLayout.DRUM_REFERENCE, sr.size.x * 0.5))
-			var inside := _drag_key == "taiko_drum_inner_radius"
-			v = clampf(_drag_start_value + (-d.x if inside else d.x) / ref, 0.1, 1.0 if inside else 1.5)
 	_drag_value = snappedf(v, 0.01)
 	changed.emit(_drag_key, _drag_value)
 	queue_redraw()

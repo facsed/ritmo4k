@@ -1,6 +1,6 @@
 ## Battuta e Kiai della mappa nel tempo, precalcolati (logica pura, nessuna scansione dei timing
 ## point a ogni frame). Usato dal gameplay per i parametri globali degli shader (beat_pulse,
-## kiai_amount) e dal Tamburo per il bagliore della corsia e l'overlay animato delle note.
+## kiai_amount).
 class_name BeatTracker
 extends RefCounted
 

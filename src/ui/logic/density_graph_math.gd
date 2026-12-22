@@ -23,10 +23,10 @@ static func time_to_x(t_ms: float, width: float, start_ms: float, end_ms: float)
 
 
 ## NPS mostrato al tempo t: NPS del bucket × rate (a 1,5× le note arrivano 1,5 volte più fitte).
-static func nps_at(d: ChartDensityData, t_ms: float, rate: float, is_taiko: bool) -> float:
+static func nps_at(d: ChartDensityData, t_ms: float, rate: float) -> float:
 	if d == null or d.bucket_count <= 0:
 		return 0.0
-	return d.total_nps(d.bucket_at(t_ms), is_taiko) * rate
+	return d.total_nps(d.bucket_at(t_ms)) * rate
 
 
 ## Tempo reale (quello che sente il giocatore) di un istante della mappa al rate dato.
@@ -40,4 +40,4 @@ static func intensity_color(f: float) -> Color:
 	f = clampf(f, 0.0, 1.0)
 	if f < 0.5:
 		return Palette.ACCENT_MANIA.lerp(Palette.ACCENT_GOLD, f * 2.0)
-	return Palette.ACCENT_GOLD.lerp(Palette.ACCENT_DON, (f - 0.5) * 2.0)
+	return Palette.ACCENT_GOLD.lerp(Palette.ACCENT_RED, (f - 0.5) * 2.0)

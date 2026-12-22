@@ -8,16 +8,6 @@ extends RefCounted
 
 ## Larghezza base di una colonna 4K in orizzontale, in frazione dell'altezza sicura.
 const MANIA_LANDSCAPE_COLUMN := 0.17
-## Raggio di riferimento del tamburo tattile, in frazione dell'altezza della fascia touch.
-const DRUM_REFERENCE := 1.25
-
-## Ordine delle 4 fasce del Tamburo da sinistra a destra (valori di TaikoRuleset.Lane:
-## 0 = bordo sx, 1 = centro sx, 2 = centro dx, 3 = bordo dx).
-const TAIKO_PRESETS: Dictionary = {
-	"KDDK": [0, 1, 2, 3],
-	"DDKK": [1, 2, 0, 3],
-	"KKDD": [0, 3, 1, 2],
-}
 
 
 ## Zone 4K: un Rect2 per colonna, da sinistra a destra.
@@ -55,66 +45,11 @@ static func mania_lane_bottom(safe: Rect2, bottom_margin: float) -> float:
 	return safe.end.y - clampf(bottom_margin, 0.0, 0.5) * safe.size.y
 
 
-## Zone del Tamburo.
-## Layout a fasce ("KDDK", "DDKK", "KKDD"): 4 fasce affiancate nella parte bassa, alta
-## zone_height × altezza sicura. Ogni voce: { "lane": int, "rect": Rect2 }.
-## Layout "DRUM" (tamburo tattile): cerchio interno diviso sx/dx = centro, corona sx/dx = bordo.
-## Ogni voce: { "lane", "center": Vector2, "inner": float, "outer": float, "side": -1|1 }
-## dove inner..outer è l'intervallo di distanza dal centro che appartiene alla voce.
-## rim_whole_screen: tutto ciò che sta fuori dal cerchio interno è bordo.
-static func taiko_zones(safe: Rect2, layout: String, zone_height: float, inner_radius: float,
-		outer_radius: float, rim_whole_screen: bool) -> Array[Dictionary]:
-	var zones: Array[Dictionary] = []
-	var zone_h: float = safe.size.y * clampf(zone_height, 0.1, 1.0)
-	if layout == "DRUM":
-		var g: Dictionary = drum_geometry(safe, zone_height, inner_radius, outer_radius)
-		var c: Vector2 = g["center"]
-		var r_in: float = g["inner"]
-		var r_out: float = 1.0e9 if rim_whole_screen else float(g["outer"])
-		zones.append({"lane": 1, "center": c, "inner": 0.0, "outer": r_in, "side": -1})
-		zones.append({"lane": 2, "center": c, "inner": 0.0, "outer": r_in, "side": 1})
-		zones.append({"lane": 0, "center": c, "inner": r_in, "outer": r_out, "side": -1})
-		zones.append({"lane": 3, "center": c, "inner": r_in, "outer": r_out, "side": 1})
-		return zones
-	var order: Array = TAIKO_PRESETS.get(layout, TAIKO_PRESETS["KDDK"])
-	var w: float = safe.size.x / 4.0
-	for i in 4:
-		zones.append({"lane": int(order[i]), "rect": Rect2(safe.position.x + i * w, safe.end.y - zone_h, w, zone_h)})
-	return zones
-
-
-## Centro e raggi (in px) del tamburo tattile.
-static func drum_geometry(safe: Rect2, zone_height: float, inner_radius: float, outer_radius: float) -> Dictionary:
-	var zone_h: float = safe.size.y * clampf(zone_height, 0.1, 1.0)
-	var r_ref: float = minf(zone_h * DRUM_REFERENCE, safe.size.x * 0.5)
-	var center := Vector2(safe.get_center().x, safe.end.y - zone_h * 0.05)
-	var r_in: float = r_ref * clampf(inner_radius, 0.05, 1.0)
-	var r_out: float = maxf(r_in + 1.0, r_ref * clampf(outer_radius, 0.05, 2.0))
-	return {"center": center, "inner": r_in, "outer": r_out}
-
-
 ## Colonna 4K sotto il punto p (-1 se fuori da tutte le zone).
 static func mania_lane_at(zones: Array[Rect2], p: Vector2) -> int:
 	for i in zones.size():
 		if zones[i].has_point(p):
 			return i
-	return -1
-
-
-## Corsia del Tamburo (TaikoRuleset.Lane) sotto il punto p (-1 se nessuna).
-static func taiko_lane_at(zones: Array[Dictionary], p: Vector2) -> int:
-	for z in zones:
-		if z.has("rect"):
-			if (z["rect"] as Rect2).has_point(p):
-				return int(z["lane"])
-		else:
-			var c: Vector2 = z["center"]
-			var side: int = -1 if p.x < c.x else 1
-			if side != int(z["side"]):
-				continue
-			var d: float = p.distance_to(c)
-			if d >= float(z["inner"]) and d < float(z["outer"]):
-				return int(z["lane"])
 	return -1
 
 

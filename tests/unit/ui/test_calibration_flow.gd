@@ -46,12 +46,12 @@ func _listen(flow: CalibrationFlow, c: FakeClock, late_ms: float) -> Calibration
 
 
 ## Fase 3 simulata: l'utente tocca ogni nota `late_ms` dopo (in tempo grezzo, come in fase 1).
-func _verify(flow: CalibrationFlow, c: FakeClock, late_ms: float, taiko: bool = false) -> void:
+func _verify(flow: CalibrationFlow, c: FakeClock, late_ms: float) -> void:
 	flow.start_verify()
 	_sync(flow, c)
 	for o in flow.verify_beatmap.hit_objects:
 		c.now_raw = float(o.time_ms) + late_ms
-		var lane: int = TaikoRuleset.Lane.DON_LEFT if taiko else o.column
+		var lane: int = o.column
 		flow.verify_press(lane, c.time_ms())
 		flow.verify_release(lane, c.time_ms() + 40.0)
 		flow.verify_update(c.time_ms())
@@ -61,7 +61,7 @@ func _verify(flow: CalibrationFlow, c: FakeClock, late_ms: float, taiko: bool = 
 
 func test_tocchi_in_ritardo_di_75_ms_danno_75() -> void:
 	var c := _clock()
-	var flow := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.PROFILE_WIRED, 0.0, 0.0)
+	var flow := CalibrationFlow.new(OffsetConfig.PROFILE_WIRED, 0.0, 0.0)
 	assert_eq(flow.phase_number(), 0)
 	var e: CalibrationStats.Estimate = _listen(flow, c, 75.0)
 	assert_true(e.is_reliable, "stima affidabile: " + e.reason)
@@ -74,7 +74,7 @@ func test_tocchi_in_ritardo_di_75_ms_danno_75() -> void:
 
 func test_verifica_live_dopo_la_stima_da_scarto_zero() -> void:
 	var c := _clock()
-	var flow := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.PROFILE_WIRED, 0.0, 0.0)
+	var flow := CalibrationFlow.new(OffsetConfig.PROFILE_WIRED, 0.0, 0.0)
 	_listen(flow, c, 75.0)
 	flow.start_align()
 	assert_almost(flow.clock_device_offset(), 75.0, 0.5, "in fase 2 l'offset audio è applicato")
@@ -91,21 +91,9 @@ func test_verifica_live_dopo_la_stima_da_scarto_zero() -> void:
 	_free(c)
 
 
-func test_verifica_tamburo() -> void:
-	var c := _clock()
-	var flow := CalibrationFlow.new(BeatmapData.Mode.TAIKO, OffsetConfig.PROFILE_SPEAKERS, 0.0, 0.0)
-	_listen(flow, c, 40.0)
-	assert_almost(flow.audio_offset_ms, 40.0, 0.5)
-	flow.start_align()
-	_verify(flow, c, 40.0, true)
-	assert_eq(flow.verify_count(), CalibrationFlow.VERIFY_NOTES)
-	assert_almost(flow.verify_mean_ms(), 0.0, 1.0)
-	_free(c)
-
-
 func test_senza_stima_affidabile_l_offset_non_cambia() -> void:
 	var c := _clock()
-	var flow := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.PROFILE_BLUETOOTH, 120.0, 0.0)
+	var flow := CalibrationFlow.new(OffsetConfig.PROFILE_BLUETOOTH, 120.0, 0.0)
 	flow.start_listen()
 	_sync(flow, c)
 	# Solo 6 tocchi: troppo pochi.
@@ -152,7 +140,7 @@ func test_stati_della_fase_2_spariscono_sulla_linea() -> void:
 ## nuovo offset visivo è 10 − 30 = −20 (note 20 ms prima, così i tocchi a vista tornano in tempo).
 func test_tocco_a_vista_per_differenza() -> void:
 	var c := _clock()
-	var flow := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.PROFILE_WIRED, 50.0, 10.0)
+	var flow := CalibrationFlow.new(OffsetConfig.PROFILE_WIRED, 50.0, 10.0)
 	flow.start_align()
 	flow.start_align_tap()
 	assert_false(flow.audio_audible(), "musica muta")
@@ -172,7 +160,7 @@ func test_tocco_a_vista_per_differenza() -> void:
 
 
 func test_fasi_e_offset_per_il_clock() -> void:
-	var flow := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.PROFILE_SPEAKERS, 30.0, 5.0)
+	var flow := CalibrationFlow.new(OffsetConfig.PROFILE_SPEAKERS, 30.0, 5.0)
 	assert_false(flow.playfield_visible())
 	flow.choose_profile(OffsetConfig.PROFILE_BLUETOOTH, 180.0)
 	assert_eq(flow.profile, OffsetConfig.PROFILE_BLUETOOTH)
@@ -199,7 +187,7 @@ func test_fasi_e_offset_per_il_clock() -> void:
 ## a ±300) veniva ridotto all'apertura e risalvato anche senza toccarlo.
 func test_offset_visivo_fuori_scala_resta_se_non_lo_si_tocca() -> void:
 	for start: float in [420.0, -420.0]:
-		var f := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.DEFAULT_PROFILE, 0.0, start)
+		var f := CalibrationFlow.new(OffsetConfig.DEFAULT_PROFILE, 0.0, start)
 		assert_eq(f.visual_offset_ms, start, "valore iniziale conservato")
 		f.set_visual(10.0)
 		assert_eq(f.visual_offset_ms, 10.0, "una modifica esplicita usa la scala dello slider")
@@ -207,7 +195,7 @@ func test_offset_visivo_fuori_scala_resta_se_non_lo_si_tocca() -> void:
 
 ## Codex: da un valore oltre la scala (vecchio o importato) un «+1» saltava al bordo.
 func test_ritocco_da_offset_visivo_fuori_scala() -> void:
-	var f := CalibrationFlow.new(BeatmapData.Mode.MANIA, OffsetConfig.DEFAULT_PROFILE, 0.0, 420.0)
+	var f := CalibrationFlow.new(OffsetConfig.DEFAULT_PROFILE, 0.0, 420.0)
 	f.nudge_visual(1.0)
 	assert_eq(f.visual_offset_ms, 420.0, "non oltre il valore di partenza")
 	f.nudge_visual(-1.0)

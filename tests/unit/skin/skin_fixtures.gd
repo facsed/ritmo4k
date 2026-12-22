@@ -163,42 +163,7 @@ static func skin_animations(animation_framerate: int = -1) -> String:
 	return dir
 
 
-## (f) Tamburo completo.
-static func skin_taiko() -> String:
-	var dir: String = fresh_dir("f_tamburo")
-	write_text(dir.path_join("skin.ini"), "[General]\nName: Tamburo\nVersion: 2.7\n")
-	png(dir, "taiko-bar-left@2x.png", 362, 400)
-	png(dir, "taiko-bar-right@2x.png", 1800, 400)
-	png(dir, "taiko-bar-right-glow@2x.png", 1800, 400)
-	png(dir, "taiko-drum-inner@2x.png", 180, 400, 6)
-	png(dir, "taiko-drum-outer@2x.png", 180, 400, 6)
-	png(dir, "taiko-barline@2x.png", 8, 350)
-	png(dir, "taikohitcircle@2x.png", 236, 236, 8)
-	png(dir, "taikohitcircleoverlay-0@2x.png", 236, 236, 8)
-	png(dir, "taikohitcircleoverlay-1@2x.png", 236, 236, 8)
-	png(dir, "taiko-roll-middle@2x.png", 2, 256)
-	png(dir, "taiko-roll-end@2x.png", 128, 256)
-	png(dir, "sliderscorepoint@2x.png", 40, 40, 4)
-	png(dir, "taiko-glow@2x.png", 400, 400, 20)
-	png(dir, "approachcircle@2x.png", 252, 252, 4)
-	for h in ["taiko-hit0", "taiko-hit100", "taiko-hit300"]:
-		for i in 3:
-			png(dir, "%s-%d@2x.png" % [h, i], 300, 300, 30)
-	png(dir, "taiko-hit300k@2x.png", 300, 300, 30)
-	png(dir, "taiko-flower-group-0@2x.png", 600, 300, 10)
-	png(dir, "taiko-flower-group-1@2x.png", 600, 300, 10)
-	png(dir, "taiko-slider@2x.png", 1552, 324)
-	png(dir, "spinner-circle@2x.png", 400, 400, 10)
-	png(dir, "spinner-approachcircle@2x.png", 400, 400, 10)
-	png(dir, "spinner-warning@2x.png", 200, 200, 10)
-	for i in 7:
-		png(dir, "pippidonclear%d@2x.png" % i, 200, 300, 10)
-	for i in 2:
-		png(dir, "pippidonidle%d@2x.png" % i, 200, 300, 10)
-	return dir
-
-
-## Skin grande per le misure: circa 80 PNG @2x (4K + Tamburo) di dimensioni realistiche.
+## Skin grande per le misure: circa 80 PNG @2x di dimensioni realistiche.
 static func skin_large() -> String:
 	var dir: String = fresh_dir("grande")
 	write_text(dir.path_join("skin.ini"), "[General]\nName: Grande\nVersion: 2.7\n[Mania]\nKeys: 4\nColumnWidth: 45,45,45,45\n")
@@ -214,40 +179,14 @@ static func skin_large() -> String:
 	png(dir, "mania-stage-hint@2x.png", 720, 64)
 	png(dir, "mania-stage-light@2x.png", 90, 900, 4)
 	png(dir, "mania-stage-bottom@2x.png", 720, 160)
-	for i in 8:
+	for i in 16:
 		png(dir, "lightingN-%d@2x.png" % i, 384, 384, 60)
-	for i in 8:
+	for i in 16:
 		png(dir, "lightingL-%d@2x.png" % i, 384, 384, 60)
-	for i in 12:
+	for i in 26:
 		png(dir, "mania-hit300g-%d@2x.png" % i, 420, 200, 20)
 	for h in ["0", "50", "100", "200", "300"]:
 		png(dir, "mania-hit%s@2x.png" % h, 420, 200, 20)
-	png(dir, "taiko-bar-left@2x.png", 362, 400)
-	png(dir, "taiko-bar-right@2x.png", 1600, 400)
-	png(dir, "taiko-bar-right-glow@2x.png", 1600, 400)
-	png(dir, "taiko-drum-inner@2x.png", 180, 400, 6)
-	png(dir, "taiko-drum-outer@2x.png", 180, 400, 6)
-	png(dir, "taikohitcircle@2x.png", 236, 236, 8)
-	png(dir, "taikobigcircle@2x.png", 236, 236, 8)
-	for i in 2:
-		png(dir, "taikohitcircleoverlay-%d@2x.png" % i, 236, 236, 8)
-		png(dir, "taikobigcircleoverlay-%d@2x.png" % i, 236, 236, 8)
-	png(dir, "taiko-roll-middle@2x.png", 2, 256)
-	png(dir, "taiko-roll-end@2x.png", 128, 256)
-	png(dir, "taiko-glow@2x.png", 400, 400, 20)
-	for h in ["taiko-hit0", "taiko-hit100", "taiko-hit300"]:
-		for i in 2:
-			png(dir, "%s-%d@2x.png" % [h, i], 300, 300, 30)
-	png(dir, "taiko-barline@2x.png", 8, 350)
-	png(dir, "sliderscorepoint@2x.png", 40, 40, 4)
-	png(dir, "approachcircle@2x.png", 252, 252, 4)
-	png(dir, "taiko-slider@2x.png", 1552, 324)
-	png(dir, "spinner-circle@2x.png", 400, 400, 10)
-	png(dir, "spinner-approachcircle@2x.png", 400, 400, 10)
-	png(dir, "spinner-warning@2x.png", 200, 200, 10)
-	for i in 2:
-		png(dir, "taiko-flower-group-%d@2x.png" % i, 600, 300, 10)
-		png(dir, "pippidonidle%d@2x.png" % i, 200, 300, 10)
 	return dir
 
 

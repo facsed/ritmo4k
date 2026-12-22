@@ -45,7 +45,7 @@ static func import_osz(zip_path: String, songs_root: String = "user://songs", re
 		last_error = "L'archivio non contiene mappe (.osu): " + zip_path.get_file()
 		return ""
 	if not playable:
-		last_error = "Nessuna mappa giocabile (solo 4K e Tamburo) in %s: %s" % [zip_path.get_file(), reason]
+		last_error = "Nessuna mappa giocabile (solo 4K) in %s: %s" % [zip_path.get_file(), reason]
 		return ""
 	DirAccess.make_dir_recursive_absolute(songs_root)
 	var dest: String = unique_folder(songs_root, sanitize_name(zip_path.get_file().get_basename()))

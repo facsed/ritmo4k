@@ -3,6 +3,8 @@
 ## virtuale) ricorda la corsia che ha premuto: il rilascio va sempre alla STESSA corsia,
 ## anche se nel frattempo il dito si è spostato. Così una nota lunga si chiude solo quando
 ## si alza il dito che l'ha iniziata.
+## Una corsia resta premuta finché almeno un dito la tiene: un secondo dito sulla stessa corsia non
+## genera una nuova pressione. Trascinando il dito su un'altra corsia si passa a quella.
 ##
 ## Le funzioni restituiscono gli eventi da emettere come Vector2i(corsia, 1 = premuta / 0 = rilasciata).
 class_name FingerLaneTracker
@@ -11,21 +13,13 @@ extends RefCounted
 ## Dito virtuale dei tasti: KEY_FINGER_BASE + corsia.
 const KEY_FINGER_BASE := 100000
 
-## true (4K): una corsia resta premuta finché almeno un dito la tiene; un secondo dito sulla
-## stessa corsia non genera una nuova pressione. false (Tamburo): ogni tocco è un colpo.
-var count_based: bool = true
-## true: trascinando il dito su un'altra corsia si rilascia la vecchia e si preme la nuova (4K).
-var slide_switches_lanes: bool = true
-
 var _finger_lane: Dictionary = {}       # dito (int) -> corsia (int)
 var _lane_count: PackedInt32Array = PackedInt32Array()
 
 
-func _init(lanes: int = 4, p_count_based: bool = true, p_slide: bool = true) -> void:
+func _init(lanes: int = 4) -> void:
 	_lane_count.resize(lanes)
 	_lane_count.fill(0)
-	count_based = p_count_based
-	slide_switches_lanes = p_slide
 
 
 func lane_count() -> int:
@@ -41,7 +35,7 @@ func touch_down(finger: int, lane: int) -> Array[Vector2i]:
 		return out
 	_finger_lane[finger] = lane
 	_lane_count[lane] += 1
-	if not count_based or _lane_count[lane] == 1:
+	if _lane_count[lane] == 1:
 		out.append(Vector2i(lane, 1))
 	return out
 
@@ -63,7 +57,7 @@ func touch_up(finger: int) -> Array[Vector2i]:
 ## (un dito che "deriva" un po' non deve interrompere una nota lunga).
 func touch_move(finger: int, lane: int) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	if not slide_switches_lanes or not _finger_lane.has(finger):
+	if not _finger_lane.has(finger):
 		return out
 	if lane < 0 or lane >= _lane_count.size() or lane == int(_finger_lane[finger]):
 		return out

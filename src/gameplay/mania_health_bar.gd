@@ -186,7 +186,7 @@ func _draw_builtin(ci: CanvasItem, stage_right: float, bottom: float) -> void:
 	ci.draw_rect(r.grow(1.0), Color(Palette.SURFACE_ELEVATED, 0.9))
 	var col: Color = Palette.ACCENT_MANIA
 	if _shown < 0.25:
-		col = Palette.ACCENT_DON
+		col = Palette.ACCENT_RED
 	elif _shown < 0.5:
 		col = Palette.ACCENT_GOLD
 	var fh: float = h * _shown

@@ -179,10 +179,6 @@ func test_catalogo_nomi_e_ripieghi() -> void:
 	assert_eq((by_key["noteT2"] as SkinElementDef).fallback_keys, PackedStringArray(["noteH2", "note2"]))
 	assert_true((by_key["noteL0"] as SkinElementDef).percy)
 	assert_false((by_key["noteL0"] as SkinElementDef).trim, "corpi ripetuti: niente rifilatura")
-	assert_eq((by_key["taiko_bigcircle"] as SkinElementDef).fallback_keys, PackedStringArray(["taiko_hitcircle"]))
-	assert_eq((by_key["pippidon_clear"] as SkinElementDef).separator, "", "pippidonclear0 senza trattino")
-	assert_eq((by_key["taiko_hitcircle_overlay"] as SkinElementDef).mode, SkinElementDef.FrameMode.BEAT)
-	assert_eq((by_key["taiko_flower_group"] as SkinElementDef).mode, SkinElementDef.FrameMode.VARIANTS)
 	assert_almost((by_key["stage_light"] as SkinElementDef).frame_ms, 1000.0 / 60.0)
 
 
@@ -200,14 +196,3 @@ func test_frequenze_animazioni() -> void:
 	assert_almost((by_key["note0"] as SkinElementDef).resolve_frame_ms(4, 30), 1000.0 / 60.0, 0.001, "le note ignorano AnimationFramerate")
 	assert_almost((by_key["noteL0"] as SkinElementDef).resolve_frame_ms(3, -1), 30.0)
 	assert_almost(hit.resolve_frame_ms(1, -1), 0.0, 0.001, "un fotogramma = statico")
-
-
-func test_taiko_regole() -> void:
-	var t: TaikoSkinSpec = SkinSpec.from_text("[General]\nVersion: 2.7\n").taiko
-	assert_eq(t.colour_don, Color8(235, 69, 44))
-	assert_eq(t.colour_kat, Color8(67, 142, 172))
-	assert_eq(t.drum_positions()["inner_right"], Vector2(90, 0))
-	var old: TaikoSkinSpec = SkinSpec.from_text("[General]\nVersion: 2.0\n").taiko
-	assert_eq(old.drum_positions()["outer_left"], Vector2(13, 37), "posizioni prima della 2.1")
-	assert_eq(t.roll_tint(0.0), t.colour_roll_start)
-	assert_eq(t.roll_tint(1.0), t.colour_roll_end)

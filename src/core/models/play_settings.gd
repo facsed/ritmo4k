@@ -19,8 +19,6 @@ var hp_override := -1.0
 var keep_pitch: bool = false
 ## Velocità di scorrimento 4K, scala 1..40 (vedi ManiaPlayfield per la formula del tempo a schermo).
 var scroll_speed: float = 20.0
-## Moltiplicatore di scorrimento del Tamburo.
-var taiko_scroll_multiplier: float = 1.0
 var scoring_mode: ScoringMode = ScoringMode.MODERN
 ## Seed per la mod RANDOM (deterministico nei test).
 var random_seed: int = 0

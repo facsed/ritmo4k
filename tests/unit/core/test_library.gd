@@ -22,7 +22,7 @@ func _rm(path: String) -> void:
 
 
 func test_build_info() -> void:
-	var info: BeatmapInfo = Library.build_info(CoreTestHelpers.REFERENCE_MAPS[3])
+	var info: BeatmapInfo = Library.build_info(CoreTestHelpers.REFERENCE_MAPS[2])
 	assert_not_null(info)
 	assert_eq(info.mode, BeatmapData.Mode.MANIA)
 	assert_eq(info.key_count, 4)
@@ -31,8 +31,6 @@ func test_build_info() -> void:
 	assert_true(info.modified_time > 0)
 	assert_not_null(info.density)
 	assert_true(FileAccess.file_exists(info.audio_path))
-	var t: BeatmapInfo = Library.build_info(CoreTestHelpers.REFERENCE_MAPS[2])
-	assert_eq(t.mode, BeatmapData.Mode.TAIKO)
 	assert_null(Library.build_info(TMP.path_join("non_esiste.osu")))
 
 

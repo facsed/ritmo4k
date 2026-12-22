@@ -41,7 +41,7 @@ const SONG_ROOTS: Array[String] = ["res://songs", "user://songs"]
 const CACHE_PATH := "user://library_cache.bin"
 ## Cache della versione 0.2 (JSON): letta solo se manca quella binaria.
 const LEGACY_CACHE_PATH := "user://library_cache.json"
-const CACHE_VERSION := 4
+const CACHE_VERSION := 5
 ## Firma iniziale del file di cache binario.
 const CACHE_MAGIC := "R4KL"
 const LRU_SIZE := 15
@@ -125,7 +125,7 @@ func verify_once() -> void:
 	scan_async()
 
 
-## Tutte le mappe conosciute (4K e Tamburo).
+## Tutte le mappe conosciute (4K).
 func get_all() -> Array[BeatmapInfo]:
 	return _infos
 
@@ -300,7 +300,7 @@ static func info_from_beatmap(b: BeatmapData, osu_path: String) -> BeatmapInfo:
 	info.source_format = b.source_format
 	info.warning = "; ".join(b.warnings) if b.source_format != "osu" else ""
 	info.mode = b.mode
-	info.key_count = b.key_count() if b.mode == BeatmapData.Mode.MANIA else 0
+	info.key_count = b.key_count()
 	info.title = b.title
 	info.title_unicode = b.title_unicode
 	info.artist = b.artist
@@ -330,7 +330,7 @@ static func info_from_beatmap(b: BeatmapData, osu_path: String) -> BeatmapInfo:
 	info.object_count = b.hit_objects.size()
 	var holds: int = 0
 	for o in b.hit_objects:
-		if o.kind == HitObjectData.Kind.HOLD or o.kind == HitObjectData.Kind.DRUMROLL or o.kind == HitObjectData.Kind.SWELL:
+		if o.kind == HitObjectData.Kind.HOLD:
 			holds += 1
 	info.hold_count = holds
 	info.density = ChartDensityCalculator.compute(b)

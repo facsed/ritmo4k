@@ -2,12 +2,9 @@
 ## Interfaccia CONGELATA (definitions, definition, is_compatible, effective_rate, changes_pitch,
 ## score_multiplier, apply_to_beatmap). Proprietario: Agent A.
 ##
-## Moltiplicatori di punteggio (verificati su ppy/osu ManiaLegacyScoreSimulator.cs e
-## TaikoLegacyScoreSimulator.GetLegacyScoreMultiplier, osu-wiki ScoreV1/osu!mania):
-##   4K: solo le mod che facilitano riducono il punteggio: FACILE, IMMORTALE, LENTO, GRAVE ×0,5
+## Moltiplicatori di punteggio (verificati su ppy/osu ManiaLegacyScoreSimulator.cs, osu-wiki ScoreV1/osu!mania):
+##   solo le mod che facilitano riducono il punteggio: FACILE, IMMORTALE, LENTO, GRAVE ×0,5
 ##       (IMMORTALE ×1,0 in MODERN, come con ScoreV2). Le mod che rendono più difficile valgono ×1,0.
-##   Tamburo: FACILE ×0,5, IMMORTALE ×0,5, LENTO/GRAVE ×0,3, NASCOSTO/DURO ×1,06,
-##            VELOCE/ACUTO/TORCIA ×1,12.
 ## VELOCITÀ COSTANTE è solo visiva: non tocca la mappa (la applica il playfield).
 class_name ModSystem
 extends RefCounted
@@ -28,31 +25,28 @@ const INVERT_GAP_BEATS := 0.25
 const INVERT_MIN_LN_BEATS := 0.125
 
 
-## Definizioni per la UI. Ogni voce: { id, acronym, name, description, multiplier_mania,
-## multiplier_taiko, modes: Array[int] (BeatmapData.Mode), incompatible: Array[int] }.
+## Definizioni per la UI. Ogni voce: { id, acronym, name, description, multiplier, incompatible: Array[int] }.
 ## I nomi sono italiani e originali (niente nomi di altri giochi).
 static func definitions() -> Array[Dictionary]:
-	var M := BeatmapData.Mode.MANIA
-	var T := BeatmapData.Mode.TAIKO
 	return [
-		{"id": ModId.Id.EASY, "acronym": "FA", "name": "Facile", "description": "Finestre di giudizio più larghe.", "multiplier_mania": 0.5, "multiplier_taiko": 0.5, "modes": [M, T], "incompatible": [ModId.Id.HARD]},
-		{"id": ModId.Id.NO_FAIL, "acronym": "IM", "name": "Immortale", "description": "Non si fallisce mai.", "multiplier_mania": 0.5, "multiplier_taiko": 0.5, "modes": [M, T], "incompatible": [ModId.Id.SUDDEN_DEATH, ModId.Id.PERFECT_ONLY, ModId.Id.AUTOPLAY]},
-		{"id": ModId.Id.HALF_TIME, "acronym": "LE", "name": "Lento", "description": "Canzone a 0,75×.", "multiplier_mania": 0.5, "multiplier_taiko": 0.3, "modes": [M, T], "incompatible": [ModId.Id.DOUBLE_TIME, ModId.Id.NIGHTCORE, ModId.Id.DAYCORE]},
-		{"id": ModId.Id.DAYCORE, "acronym": "GR", "name": "Grave", "description": "0,75× con tono abbassato.", "multiplier_mania": 0.5, "multiplier_taiko": 0.3, "modes": [M, T], "incompatible": [ModId.Id.DOUBLE_TIME, ModId.Id.NIGHTCORE, ModId.Id.HALF_TIME]},
-		{"id": ModId.Id.HARD, "acronym": "DU", "name": "Duro", "description": "Finestre di giudizio più strette.", "multiplier_mania": 1.0, "multiplier_taiko": 1.06, "modes": [M, T], "incompatible": [ModId.Id.EASY]},
-		{"id": ModId.Id.SUDDEN_DEATH, "acronym": "MI", "name": "Morte improvvisa", "description": "Un errore e la partita finisce.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M, T], "incompatible": [ModId.Id.NO_FAIL, ModId.Id.PERFECT_ONLY, ModId.Id.AUTOPLAY]},
-		{"id": ModId.Id.PERFECT_ONLY, "acronym": "PE", "name": "Perfezione", "description": "Solo giudizi massimi, altrimenti fallisci.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M, T], "incompatible": [ModId.Id.NO_FAIL, ModId.Id.SUDDEN_DEATH, ModId.Id.AUTOPLAY]},
-		{"id": ModId.Id.DOUBLE_TIME, "acronym": "VE", "name": "Veloce", "description": "Canzone a 1,5×.", "multiplier_mania": 1.0, "multiplier_taiko": 1.12, "modes": [M, T], "incompatible": [ModId.Id.HALF_TIME, ModId.Id.DAYCORE, ModId.Id.NIGHTCORE]},
-		{"id": ModId.Id.NIGHTCORE, "acronym": "AC", "name": "Acuto", "description": "1,5× con tono alzato.", "multiplier_mania": 1.0, "multiplier_taiko": 1.12, "modes": [M, T], "incompatible": [ModId.Id.HALF_TIME, ModId.Id.DAYCORE, ModId.Id.DOUBLE_TIME]},
-		{"id": ModId.Id.HIDDEN, "acronym": "NA", "name": "Nascosto", "description": "Le note spariscono vicino alla linea.", "multiplier_mania": 1.0, "multiplier_taiko": 1.06, "modes": [M, T], "incompatible": [ModId.Id.FADE_IN, ModId.Id.FLASHLIGHT]},
-		{"id": ModId.Id.FADE_IN, "acronym": "CO", "name": "Comparsa", "description": "Le note appaiono tardi (copertura dall'alto che cresce con la combo).", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.HIDDEN, ModId.Id.FLASHLIGHT]},
-		{"id": ModId.Id.FLASHLIGHT, "acronym": "TO", "name": "Torcia", "description": "Si vede solo una parte del campo.", "multiplier_mania": 1.0, "multiplier_taiko": 1.12, "modes": [M, T], "incompatible": [ModId.Id.HIDDEN, ModId.Id.FADE_IN]},
-		{"id": ModId.Id.MIRROR, "acronym": "SP", "name": "Specchio", "description": "Colonne invertite.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.RANDOM]},
-		{"id": ModId.Id.RANDOM, "acronym": "CA", "name": "Caso", "description": "Colonne mescolate a caso.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.MIRROR]},
-		{"id": ModId.Id.HOLD_OFF, "acronym": "SL", "name": "Senza lunghe", "description": "Le note lunghe diventano singole.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.INVERT]},
-		{"id": ModId.Id.INVERT, "acronym": "IN", "name": "Inverso", "description": "Gli spazi diventano note lunghe.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M], "incompatible": [ModId.Id.HOLD_OFF]},
-		{"id": ModId.Id.CONSTANT_SPEED, "acronym": "VC", "name": "Velocità costante", "description": "Ignora i cambi di velocità della mappa.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M, T], "incompatible": []},
-		{"id": ModId.Id.AUTOPLAY, "acronym": "AU", "name": "Automatico", "description": "Gioca da solo. Punteggio non salvato.", "multiplier_mania": 1.0, "multiplier_taiko": 1.0, "modes": [M, T], "incompatible": [ModId.Id.NO_FAIL, ModId.Id.SUDDEN_DEATH, ModId.Id.PERFECT_ONLY]},
+		{"id": ModId.Id.EASY, "acronym": "FA", "name": "Facile", "description": "Finestre di giudizio più larghe.", "multiplier": 0.5, "incompatible": [ModId.Id.HARD]},
+		{"id": ModId.Id.NO_FAIL, "acronym": "IM", "name": "Immortale", "description": "Non si fallisce mai.", "multiplier": 0.5, "incompatible": [ModId.Id.SUDDEN_DEATH, ModId.Id.PERFECT_ONLY, ModId.Id.AUTOPLAY]},
+		{"id": ModId.Id.HALF_TIME, "acronym": "LE", "name": "Lento", "description": "Canzone a 0,75×.", "multiplier": 0.5, "incompatible": [ModId.Id.DOUBLE_TIME, ModId.Id.NIGHTCORE, ModId.Id.DAYCORE]},
+		{"id": ModId.Id.DAYCORE, "acronym": "GR", "name": "Grave", "description": "0,75× con tono abbassato.", "multiplier": 0.5, "incompatible": [ModId.Id.DOUBLE_TIME, ModId.Id.NIGHTCORE, ModId.Id.HALF_TIME]},
+		{"id": ModId.Id.HARD, "acronym": "DU", "name": "Duro", "description": "Finestre di giudizio più strette.", "multiplier": 1.0, "incompatible": [ModId.Id.EASY]},
+		{"id": ModId.Id.SUDDEN_DEATH, "acronym": "MI", "name": "Morte improvvisa", "description": "Un errore e la partita finisce.", "multiplier": 1.0, "incompatible": [ModId.Id.NO_FAIL, ModId.Id.PERFECT_ONLY, ModId.Id.AUTOPLAY]},
+		{"id": ModId.Id.PERFECT_ONLY, "acronym": "PE", "name": "Perfezione", "description": "Solo giudizi massimi, altrimenti fallisci.", "multiplier": 1.0, "incompatible": [ModId.Id.NO_FAIL, ModId.Id.SUDDEN_DEATH, ModId.Id.AUTOPLAY]},
+		{"id": ModId.Id.DOUBLE_TIME, "acronym": "VE", "name": "Veloce", "description": "Canzone a 1,5×.", "multiplier": 1.0, "incompatible": [ModId.Id.HALF_TIME, ModId.Id.DAYCORE, ModId.Id.NIGHTCORE]},
+		{"id": ModId.Id.NIGHTCORE, "acronym": "AC", "name": "Acuto", "description": "1,5× con tono alzato.", "multiplier": 1.0, "incompatible": [ModId.Id.HALF_TIME, ModId.Id.DAYCORE, ModId.Id.DOUBLE_TIME]},
+		{"id": ModId.Id.HIDDEN, "acronym": "NA", "name": "Nascosto", "description": "Le note spariscono vicino alla linea.", "multiplier": 1.0, "incompatible": [ModId.Id.FADE_IN, ModId.Id.FLASHLIGHT]},
+		{"id": ModId.Id.FADE_IN, "acronym": "CO", "name": "Comparsa", "description": "Le note appaiono tardi (copertura dall'alto che cresce con la combo).", "multiplier": 1.0, "incompatible": [ModId.Id.HIDDEN, ModId.Id.FLASHLIGHT]},
+		{"id": ModId.Id.FLASHLIGHT, "acronym": "TO", "name": "Torcia", "description": "Si vede solo una parte del campo.", "multiplier": 1.0, "incompatible": [ModId.Id.HIDDEN, ModId.Id.FADE_IN]},
+		{"id": ModId.Id.MIRROR, "acronym": "SP", "name": "Specchio", "description": "Colonne invertite.", "multiplier": 1.0, "incompatible": [ModId.Id.RANDOM]},
+		{"id": ModId.Id.RANDOM, "acronym": "CA", "name": "Caso", "description": "Colonne mescolate a caso.", "multiplier": 1.0, "incompatible": [ModId.Id.MIRROR]},
+		{"id": ModId.Id.HOLD_OFF, "acronym": "SL", "name": "Senza lunghe", "description": "Le note lunghe diventano singole.", "multiplier": 1.0, "incompatible": [ModId.Id.INVERT]},
+		{"id": ModId.Id.INVERT, "acronym": "IN", "name": "Inverso", "description": "Gli spazi diventano note lunghe.", "multiplier": 1.0, "incompatible": [ModId.Id.HOLD_OFF]},
+		{"id": ModId.Id.CONSTANT_SPEED, "acronym": "VC", "name": "Velocità costante", "description": "Ignora i cambi di velocità della mappa.", "multiplier": 1.0, "incompatible": []},
+		{"id": ModId.Id.AUTOPLAY, "acronym": "AU", "name": "Automatico", "description": "Gioca da solo. Punteggio non salvato.", "multiplier": 1.0, "incompatible": [ModId.Id.NO_FAIL, ModId.Id.SUDDEN_DEATH, ModId.Id.PERFECT_ONLY]},
 	]
 
 
@@ -88,11 +82,6 @@ static func is_compatible(active: Array[int], id: int) -> bool:
 	return true
 
 
-## True se la mod esiste per questa modalità.
-static func is_available(mode: BeatmapData.Mode, id: int) -> bool:
-	return mode in definition(id).get("modes", [])
-
-
 ## Rate finale = rate delle mod (0,75 / 1,5) × custom_rate, limitato a 0,5..2,0.
 static func effective_rate(s: PlaySettings) -> float:
 	if s == null:
@@ -112,23 +101,22 @@ static func changes_pitch(s: PlaySettings) -> bool:
 	return not s.keep_pitch
 
 
-static func score_multiplier(mode: BeatmapData.Mode, s: PlaySettings) -> float:
+static func score_multiplier(s: PlaySettings) -> float:
 	if s == null:
 		return 1.0
 	var m: float = 1.0
 
 	for id in s.mods:
-		m *= mod_multiplier(mode, id, s.scoring_mode)
+		m *= mod_multiplier(id, s.scoring_mode)
 	return m
 
 
 ## Moltiplicatore di una singola mod: è quello mostrato nel pannello e usato nel punteggio.
-static func mod_multiplier(mode: BeatmapData.Mode, id: int, scoring: PlaySettings.ScoringMode) -> float:
-	var taiko: bool = mode == BeatmapData.Mode.TAIKO
-	# 4K MODERN: IMMORTALE non dimezza (come ScoreV2, ManiaLegacyScoreSimulator)
-	if id == ModId.Id.NO_FAIL and not taiko and scoring == PlaySettings.ScoringMode.MODERN:
+static func mod_multiplier(id: int, scoring: PlaySettings.ScoringMode) -> float:
+	# MODERN: IMMORTALE non dimezza (come ScoreV2, ManiaLegacyScoreSimulator)
+	if id == ModId.Id.NO_FAIL and scoring == PlaySettings.ScoringMode.MODERN:
 		return 1.0
-	return float(definition(id).get("multiplier_taiko" if taiko else "multiplier_mania", 1.0))
+	return float(definition(id).get("multiplier", 1.0))
 
 
 ## COMPARSA: frazione dell'altezza della colonna coperta dall'alto per una certa combo (0..1).
@@ -142,9 +130,8 @@ static func is_visual_only(id: int) -> bool:
 	return id in [ModId.Id.HIDDEN, ModId.Id.FADE_IN, ModId.Id.FLASHLIGHT, ModId.Id.CONSTANT_SPEED]
 
 
-## Applica le mod che cambiano gli oggetti (SPECCHIO, CASO, SENZA LUNGHE, INVERSO; nel Tamburo
-## FACILE/DURO ricalcolano i colpi delle girandole con l'OD modificato, come ppy/osu che applica
-## le mod di difficoltà prima della conversione). Restituisce sempre una COPIA.
+## Applica le mod che cambiano gli oggetti (SPECCHIO, CASO, SENZA LUNGHE, INVERSO).
+## Restituisce sempre una COPIA.
 static func apply_to_beatmap(b: BeatmapData, s: PlaySettings) -> BeatmapData:
 	var out: BeatmapData = b.duplicate_beatmap()
 	if s == null:
@@ -153,15 +140,6 @@ static func apply_to_beatmap(b: BeatmapData, s: PlaySettings) -> BeatmapData:
 		out.overall_difficulty = clampf(s.od_override, 0.0, 10.0)
 	if s.hp_override >= 0.0:
 		out.hp_drain = clampf(s.hp_override, 0.0, 10.0)
-	if b.mode == BeatmapData.Mode.TAIKO:
-		if s.od_override >= 0.0 or s.has_mod(ModId.Id.EASY) or s.has_mod(ModId.Id.HARD):
-			var od: float = TaikoHitWindows.adjusted_od(out.overall_difficulty, s)
-			for o in out.hit_objects:
-				if o.kind == HitObjectData.Kind.SWELL:
-					o.required_hits = OsuParser.swell_required_hits(o.end_time_ms - o.time_ms, od)
-		return out
-	if b.mode != BeatmapData.Mode.MANIA:
-		return out
 	var keys: int = b.key_count()
 	if s.has_mod(ModId.Id.MIRROR):
 		for o in out.hit_objects:
