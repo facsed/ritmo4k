@@ -123,6 +123,68 @@ try {
     cmd.exe /c rmdir (Join-Path $proj 'dati') | Out-Null
     Remove-Item -LiteralPath (Join-Path $proj 'tests') -Recurse -Force
 
+    # ---------------------------------------------------------------- guard_command
+    Write-Host '== guard_command =='
+    function Invoke-Cmd([string]$Command, [hashtable]$Env = @{}, [string]$Tool = 'Bash') {
+        $json = @{ tool_name = $Tool; tool_input = @{ command = $Command } } | ConvertTo-Json -Compress
+        return Invoke-Hook 'guard_command.ps1' $json $Env
+    }
+    foreach ($ok in @('ls songs/*/*.wav', 'git diff --stat', 'grep -rn wav src > /dev/null', 'cat .envrc > out.txt',
+            'godot --headless 2>&1 | grep FAIL', 'Get-Content songs\a\a.osu', 'git log -- tests/unit/render/golden',
+            'echo ciao > note.txt', 'rm build/tmp.txt')) {
+        $r = Invoke-Cmd $ok
+        Assert ($r.Code -eq 0) "comando consentito: $ok" $r
+    }
+    foreach ($bad in @('rm songs/a/a.wav', 'echo x > .env', 'Remove-Item songs\b\b.OGG', 'mv a.mp3 b.mp3',
+            'sed -i s/a/b/ tests/fixtures/k/r.replay.json', 'git checkout -- tests/unit/render/golden/a.png',
+            'Set-Content .env.local x', 'cp nuovo.wav songs/a/a.wav', 'ffmpeg -i a.wav -y b.wav')) {
+        $r = Invoke-Cmd $bad
+        Assert ($r.Code -eq 2 -and $r.Err -match 'protetto') "comando bloccato: $bad" $r
+    }
+    $r = Invoke-Cmd 'Remove-Item songs\b\b.ogg' @{} 'PowerShell'
+    Assert ($r.Code -eq 2) 'PowerShell: bloccato come Bash' $r
+    $r = Invoke-Cmd 'rm songs/a/a.wav' @{ RITMO_ALLOW_PROTECTED = 'songs/**' }
+    Assert ($r.Code -eq 0) 'RITMO_ALLOW_PROTECTED: consentito' $r
+    $r = Invoke-Hook 'guard_command.ps1' '{non json'
+    Assert ($r.Code -eq 1) 'errore interno: avviso senza blocco (exit 1)' $r
+
+    # ---------------------------------------------------------------- pre-commit
+    Write-Host '== pre-commit =='
+    $script:git = (Get-Command git -ErrorAction SilentlyContinue).Source
+    if (-not $script:git) { $script:git = 'C:\Users\xokol\claudio\strumenti\git\cmd\git.exe' }
+    $pc = Join-Path $work 'precommit'
+    $hookFile = Join-Path (Split-Path -Parent $hooks) '..\.githooks\pre-commit'
+    Invoke-Setup {
+        New-Item -ItemType Directory -Path $pc -ErrorAction Stop | Out-Null
+        Push-Location $pc
+        Invoke-Git @('init', '-q')
+        Invoke-Git @('config', 'user.email', 'test@example.invalid')
+        Invoke-Git @('config', 'user.name', 'test')
+        Invoke-Git @('config', 'core.hooksPath', (Resolve-Path (Split-Path -Parent $hookFile)).Path)
+        Pop-Location
+    } 'repository per il pre-commit'
+    function Invoke-Commit([string]$File, [hashtable]$Env = @{}) {
+        Push-Location $pc
+        try {
+            $dir = Split-Path -Parent $File
+            if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
+            [System.IO.File]::WriteAllText((Join-Path $pc $File), [guid]::NewGuid().ToString())
+            & $script:git add -- $File 2>&1 | Out-Null
+            foreach ($k in $Env.Keys) { Set-Item "env:$k" $Env[$k] }
+            & $script:git commit -q -m prova 2>&1 | Out-Null
+            $code = $LASTEXITCODE
+            foreach ($k in $Env.Keys) { Remove-Item "env:$k" }
+            & $script:git reset -q --hard 2>&1 | Out-Null
+            return $code
+        } finally { Pop-Location }
+    }
+    Assert ((Invoke-Commit 'src/a.gd') -eq 0) 'pre-commit: file normale consentito'
+    Assert ((Invoke-Commit 'songs/x/x.wav') -ne 0) 'pre-commit: audio bloccato'
+    Assert ((Invoke-Commit '.env.local') -ne 0) 'pre-commit: .env bloccato'
+    Assert ((Invoke-Commit 'tests/unit/render/golden/m.png') -ne 0) 'pre-commit: golden bloccato'
+    Assert ((Invoke-Commit 'tests/fixtures/k/r.replay.json') -ne 0) 'pre-commit: replay bloccato'
+    Assert ((Invoke-Commit 'songs/x/y.ogg' @{ RITMO_ALLOW_PROTECTED = '1' }) -eq 0) 'pre-commit: sblocco esplicito'
+
     # ---------------------------------------------------------------- stop_gate
     Write-Host '== stop_gate =='
     $script:git = (Get-Command git -ErrorAction SilentlyContinue).Source
