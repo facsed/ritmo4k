@@ -52,6 +52,7 @@ Il registro non approva il design: le decisioni su numeri e meccaniche restano a
 | 45 | Audio | Sotto 1,0× l'intonazione conservata aveva ancora artefatti (−10 dB a 0,75×) | Registrazioni dal motore, test_clock_smoother | Finestra 4096 sotto 1,0× (−43 dB) |
 | 46 | GDD | H-03 diceva che i tentativi falliti vengono salvati | Lettura del codice | Voce corretta |
 | 47 | Touch | Le zone seguivano le colonne al centro: fuori dal campo i tocchi andavano persi | Richiesta del Director; test_touch, smoke con tocchi negli angoli | Schermo intero in quattro zone, editor dei confini, luce sulla zona premuta |
+| 48 | Home | La home seguiva una sola illustrazione | Richiesta del Director; test_home_composition (26 finestre), smoke su 7 formati per 2 temi | Due temi, Lacrima d'Ametista ed Eclissi Cremisi, con composizione adattata a ogni formato |
 
 ## Rinviati al Director
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bo8vi55sgkf7v"
-path="res://.godot/imported/reference_home.png-b3880456f5e729432f7c4d26073f918c.ctex"
+uid="uid://buy5v74kqufmp"
+path="res://.godot/imported/eclissi_cremisi.png-1998dd99d1afb48474a0a3c728564aaa.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/resonance/reference_home.png"
-dest_files=["res://.godot/imported/reference_home.png-b3880456f5e729432f7c4d26073f918c.ctex"]
+source_file="res://assets/home/eclissi_cremisi.png"
+dest_files=["res://.godot/imported/eclissi_cremisi.png-1998dd99d1afb48474a0a3c728564aaa.ctex"]
 
 [params]
 

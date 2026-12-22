@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bbx1ysust07"
-path="res://.godot/imported/void_stage.png-e79cdf70329f0b2a0a2338d4c0697002.ctex"
+uid="uid://bcswq2vy5wmhg"
+path="res://.godot/imported/lacrima_ametista.png-d82ae7973fcb7b50c380ce8ce8d61a92.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://assets/resonance/void_stage.png"
-dest_files=["res://.godot/imported/void_stage.png-e79cdf70329f0b2a0a2338d4c0697002.ctex"]
+source_file="res://assets/home/lacrima_ametista.png"
+dest_files=["res://.godot/imported/lacrima_ametista.png-d82ae7973fcb7b50c380ce8ce8d61a92.ctex"]
 
 [params]
 

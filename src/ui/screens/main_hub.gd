@@ -1,12 +1,19 @@
-## Home Void Requiem. Il trasporto resta di proprietà di MusicService.
+## Home a temi (HubTheme): illustrazione, menu e lettore. Il trasporto resta di proprietà di MusicService.
 class_name MainHub
 extends UiScreen
 
-static var _menu_material: ShaderMaterial
+const MOTION_ITEM := 100
 
 var _sky: HubBackdrop
-var _library_label: Label
-var _continue_slot: VBoxContainer
+var _stage: Control
+var _composition := HomeComposition.new()
+var _title: HubControls.Title
+var _play: HubControls.Action
+var _import: HubControls.Action
+var _skin: HubControls.Action
+var _library_label: HubControls.Pill
+var _theme_pill: HubControls.Pill
+var _settings: Button
 var _player_card: MusicPlayerCard
 var _quit_armed_until: int = 0
 
@@ -25,86 +32,50 @@ var _logout: Button
 
 
 func _add_backdrop() -> void:
+	# Prova di un tema da riga di comando: cambia solo la memoria, non il profilo.
+	if user_args().has("tema"):
+		Settings.hub_theme = str(user_args()["tema"])
 	_sky = HubBackdrop.new()
 	add_child(_sky)
 
 
+## I comandi stanno su un livello a tutto schermo e non in contenitori: posizione, grandezza e
+## caratteri vengono da HomeComposition, la stessa che inquadra l'illustrazione.
 func _build() -> void:
 	Game.library_request = ""
 	if Game.skin == null:
 		Game.skin = SkinLoader.load_by_name(Settings.skin_name)
-	var inset := MarginContainer.new()
-	Ui.expand(inset, true, true)
-	inset.add_theme_constant_override("margin_left", 16)
-	inset.add_theme_constant_override("margin_right", 20)
-	body.add_child(inset)
-	var column := Ui.vbox(0)
-	inset.add_child(column)
-	var content := Control.new()
-	Ui.expand(content, true, true)
-	column.add_child(content)
-
-	var menu := Control.new()
-	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	content.add_child(menu)
-	var title := _art(Rect2(0, 0, 460, 206))
-	title.accessibility_name = "Ritmo4K"
-	title.position = Vector2.ZERO
-	menu.add_child(title)
-	_action(menu, "Gioca", Rect2(21, 206, 428, 99), _on_play)
-	_action(menu, "Importa", Rect2(26, 305, 391, 71), func() -> void: Router.goto(Router.IMPORT))
-	_action(menu, "Skin e layout", Rect2(26, 376, 380, 76), func() -> void: _open_settings(SettingsScreen.TAB_TOUCH))
-
-	_library_label = Ui.label("", "SmallLabel")
-	_library_label.position = Vector2(40, 460)
-	_library_label.custom_minimum_size = Vector2(226, 35)
-	_library_label.add_theme_font_size_override("font_size", 16)
-	_library_label.add_theme_color_override("font_color", Palette.MIST)
-	_library_label.add_theme_stylebox_override("normal", _pill(false))
-	_library_label.draw.connect(_draw_badge.bind(_library_label, false))
-	menu.add_child(_library_label)
-	var motion := MenuButton.new()
-	motion.position = Vector2(40, 515)
-	motion.custom_minimum_size = Vector2(328, 35)
-	motion.flat = false
-	motion.text = "TEMA: VOID REQUIEM (OSCURO)"
-	motion.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	motion.add_theme_font_size_override("font_size", 16)
-	motion.add_theme_color_override("font_color", Palette.MIST)
-	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-		motion.add_theme_stylebox_override(state, _pill(state != "normal"))
-	motion.draw.connect(_draw_badge.bind(motion, true))
-	var options := motion.get_popup()
-	options.add_check_item("Animazioni", 0)
-	options.set_item_checked(0, HubBackdrop.motion)
-	options.id_pressed.connect(func(_id: int) -> void:
-		HubBackdrop.motion = not HubBackdrop.motion
-		_sky.stars.set_process(HubBackdrop.motion)
-		options.set_item_checked(0, HubBackdrop.motion)
-	)
-	menu.add_child(motion)
-
-	var actions := Ui.hbox(12)
-	content.add_child(actions)
-	_access = Ui.button("Accesso", _open_profile, "MoonPlayer", 46)
+	_stage = Control.new()
+	_stage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_stage)
+	_stage.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_title = HubControls.Title.new()
+	_title.accessibility_name = "Ritmo4K"
+	_stage.add_child(_title)
+	_play = _action("Gioca", HubControls.Action.Glyph.PLAY, _on_play, true)
+	_import = _action("Importa", HubControls.Action.Glyph.IMPORT, func() -> void: Router.goto(Router.IMPORT))
+	_skin = _action("Skin e layout", HubControls.Action.Glyph.SKIN, func() -> void: _open_settings(SettingsScreen.TAB_TOUCH))
+	_library_label = HubControls.Pill.new(HubControls.Pill.Glyph.FOLDER)
+	_stage.add_child(_library_label)
+	_build_theme_menu()
+	_access = Button.new()
+	_access.pressed.connect(_open_profile)
 	_access.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_access.add_theme_constant_override("h_separation", 12)
-	_access.add_theme_font_size_override("font_size", 18)
-	actions.add_child(_access)
-	var settings := Ui.button("", func() -> void: _open_settings(SettingsScreen.TAB_OFFSET), "MoonPlayer", 46)
-	settings.custom_minimum_size = Vector2(48, 46)
-	settings.tooltip_text = "Calibrazione e impostazioni"
-	settings.accessibility_name = settings.tooltip_text
-	settings.draw.connect(_gear.bind(settings))
-	actions.add_child(settings)
-	actions.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
-	actions.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	actions.position.y = 14
+	_access.clip_text = true
+	_access.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_stage.add_child(_access)
+	_settings = Button.new()
+	_settings.pressed.connect(func() -> void: _open_settings(SettingsScreen.TAB_OFFSET))
+	_settings.tooltip_text = "Calibrazione e impostazioni"
+	_settings.accessibility_name = _settings.tooltip_text
+	_settings.draw.connect(_draw_gear)
+	_stage.add_child(_settings)
+	_player_card = MusicPlayerCard.new()
+	_player_card.open_requested.connect(_on_player_open)
+	_stage.add_child(_player_card)
 	_build_profile()
-	_continue_slot = Ui.vbox(0)
-	column.add_child(_continue_slot)
-	content.resized.connect(_fit_menu.bind(menu, content))
-	_fit_menu(menu, content)
+	_stage.resized.connect(_layout)
+	_layout()
 
 	Imports.changed.connect(_update_library_label)
 	Library.scan_started.connect(_update_library_label)
@@ -115,110 +86,117 @@ func _build() -> void:
 	_on_library_changed()
 
 
-## Le coordinate dell'atlante coincidono con quelle del disegno a 1349 × 698.
-## I nodi sono pulsanti reali, separati dallo sfondo per focus, pressione e animazioni.
-const MENU_ART := preload("res://assets/resonance/reference_home.png")
-
-
-func _fit_menu(menu: Control, content: Control) -> void:
-	if content.size.y <= 0.0 or content.size.x <= 0.0:
-		return
-	if size.y > size.x:
-		# In verticale l'illustrazione occupa la metà alta: menu grande e centrato sotto la figura.
-		menu.scale = Vector2.ONE * minf(content.size.x * 0.68 / 460.0, content.size.y * 0.44 / 560.0)
-		menu.position = Vector2((content.size.x - 460.0 * menu.scale.x) * 0.5, content.size.y - 575.0 * menu.scale.y)
-		return
-	var scale_x := clampf((content.size.x + 68.0) / 1349.0, 0.8, 1.2)
-	var scale_y := (content.size.y + MusicPlayerCard.HEIGHT + 32.0) / 698.0
-	menu.scale = Vector2.ONE * minf(scale_x, minf(scale_y, content.size.y / 540.0))
-	menu.position = Vector2(-32, -16 + maxf(0, (content.size.y - 582 * menu.scale.y) * 0.5))
-
-
-## Le coordinate logiche del ritaglio restano 460 × 452 anche per atlanti più grandi.
-func _art(rect: Rect2) -> TextureRect:
-	var texture := AtlasTexture.new()
-	texture.atlas = MENU_ART
-	var atlas_scale := Vector2(MENU_ART.get_size()) / Vector2(460, 452)
-	texture.region = Rect2(rect.position * atlas_scale, rect.size * atlas_scale)
-	texture.filter_clip = true
-	var artwork := TextureRect.new()
-	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	artwork.size = rect.size
-	artwork.texture = texture
-	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if _menu_material == null:
-		_menu_material = _make_menu_material()
-	artwork.material = _menu_material
-	return artwork
-
-
-static func _make_menu_material() -> ShaderMaterial:
-	var fade := ShaderMaterial.new()
-	fade.shader = preload("res://src/ui/widgets/void_menu.gdshader")
-
-	return fade
-
-
-func _action(menu: Control, caption: String, region: Rect2, callback: Callable) -> void:
-	var button := Button.new()
-	# Il bagliore esterno non è interattivo. Evita sovrapposizioni di un pixel
-	# quando il viewport arrotonda le coordinate scalate del menu.
-	var hit := region.grow_individual(0, -3, 0, -3)
-	button.position = hit.position
-	button.custom_minimum_size = hit.size
-	button.accessibility_name = caption
-	button.focus_mode = Control.FOCUS_ALL
+func _action(caption: String, glyph: int, callback: Callable, primary: bool = false) -> HubControls.Action:
+	var button := HubControls.Action.new(caption, glyph, primary)
 	button.pressed.connect(callback)
-	var artwork := _art(Rect2(0, region.position.y, 460, region.size.y))
-	artwork.position = Vector2(-hit.position.x, region.position.y - hit.position.y)
-	button.add_child(artwork)
-	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
-	button.draw.connect(_highlight.bind(button, artwork))
-	menu.add_child(button)
+	_stage.add_child(button)
+	return button
 
 
-func _highlight(button: Button, artwork: TextureRect) -> void:
-	var glow := 1.0
-	if button.is_pressed():
-		glow = 0.8
-	elif button.is_hovered() or button.has_focus():
-		glow = 1.24
-	artwork.self_modulate = Color(glow, glow, glow)
+func _current_theme() -> HubTheme:
+	return HubTheme.by_id(Settings.hub_theme)
 
 
-func _pill(active: bool) -> StyleBoxFlat:
-	var box := UiTheme.box(Color("383751ed") if active else Color("252537e6"),
-			Palette.LAVENDER if active else Color("646379"), 1, 16, 0, 4)
-	box.content_margin_left = 47
-	box.content_margin_right = 14
-	box.shadow_color = Color("080712ac")
-	box.shadow_size = 6
-	return box
+func _build_theme_menu() -> void:
+	_theme_pill = HubControls.Pill.new(HubControls.Pill.Glyph.PALETTE)
+	_theme_pill.tooltip_text = "Scegli il tema della home"
+	_stage.add_child(_theme_pill)
+	var options: PopupMenu = _theme_pill.get_popup()
+	for i in HubTheme.all().size():
+		options.add_radio_check_item(HubTheme.all()[i].title, i)
+	options.add_separator()
+	options.add_check_item("Animazioni", MOTION_ITEM)
+	options.id_pressed.connect(_on_theme_menu)
+	_theme_pill.about_to_popup.connect(_sync_theme_menu)
 
 
-func _draw_badge(node: Control, palette: bool) -> void:
-	var c := Vector2(27, node.size.y * 0.5)
-	var ink := Color("aaa5cb")
-	if palette:
-		node.draw_circle(c, 9.0, ink, true, -1, true)
-		for p in [Vector2(-4, 0), Vector2(-2, -4), Vector2(3, -4), Vector2(5, 5)]:
-			node.draw_circle(c + p, 4.0 if p.y > 0 else 1.3, Palette.OCEAN, true, -1, true)
-		var d := Vector2(node.size.x - 20, c.y)
-		node.draw_colored_polygon(PackedVector2Array([d + Vector2(-6,-4), d + Vector2(6,-4), d + Vector2(0,5)]), Palette.MIST)
-	else:
-		node.draw_rect(Rect2(c + Vector2(-10,-5), Vector2(20,12)), ink)
-		node.draw_rect(Rect2(c + Vector2(-10,-8), Vector2(9,4)), ink)
-		node.draw_line(c + Vector2(-10,-4), c + Vector2(10,-4), Palette.OCEAN, 1)
+func _sync_theme_menu() -> void:
+	var options: PopupMenu = _theme_pill.get_popup()
+	for i in HubTheme.all().size():
+		options.set_item_checked(options.get_item_index(i), HubTheme.all()[i] == _current_theme())
+	options.set_item_checked(options.get_item_index(MOTION_ITEM), HubBackdrop.motion)
+	HubControls.style_popup(options, _current_theme(), maxf(1.0, _composition.unit))
 
 
-func _gear(button: Button) -> void:
-	var c := button.size * 0.5
-	var ink := Color("c2b9e3")
-	button.draw_arc(c, 7, 0, TAU, 40, ink, 5, true)
+func _on_theme_menu(id: int) -> void:
+	if id == MOTION_ITEM:
+		HubBackdrop.motion = not HubBackdrop.motion
+		_sky.stars.set_process(HubBackdrop.motion)
+		return
+	var chosen: HubTheme = HubTheme.all()[id]
+	if chosen == _current_theme():
+		return
+	Settings.set_value("hub_theme", chosen.id)
+	_sky.apply_theme(chosen)
+	_layout()
+	# Dissolvenza breve: la tavola nuova emerge dal buio invece di scattare.
+	_sky.modulate.a = 0.15
+	create_tween().tween_property(_sky, "modulate:a", 1.0, 0.35)
+
+
+func _layout() -> void:
+	if _stage.size.x <= 0.0 or _stage.size.y <= 0.0:
+		return
+	_composition = HomeComposition.compute(_stage.size, UiSafeArea.safe_insets(_stage.size))
+	var t: HubTheme = _current_theme()
+	var u: float = _composition.unit
+	var at: Vector2 = _composition.menu.position
+	_sky.compose(_composition)
+	_title.apply(t, u)
+	_title.position = at
+	_theme_pill.text = "TEMA: " + t.title.to_upper()
+	# In verticale il menu è centrato: pulsanti tutti larghi uguale.
+	var narrow: float = HomeComposition.MENU.x if _composition.portrait else 346.0
+	for entry: Array in [[_play, 146, HomeComposition.MENU.x, 69], [_import, 232, narrow, 56], [_skin, 305, narrow, 56]]:
+		var button: HubControls.Action = entry[0]
+		button.apply(t, u)
+		button.position = at + Vector2(0, entry[1]) * u
+		button.size = Vector2(entry[2], entry[3]) * u
+	for entry: Array in [[_library_label, 379], [_theme_pill, 433]]:
+		var pill: HubControls.Pill = entry[0]
+		pill.apply(t, u)
+		pill.position = at + Vector2(0, entry[1]) * u
+	_player_card.apply_theme(t, _composition.player_unit())
+	_player_card.position = _composition.player.position
+	_player_card.size = _composition.player.size
+	_layout_corner()
+
+
+## Accesso e impostazioni in alto a destra.
+func _layout_corner() -> void:
+	var t: HubTheme = _current_theme()
+	var insets: Vector4 = UiSafeArea.safe_insets(_stage.size)
+	var u: float = _composition.player_unit()
+	for button: Button in [_access, _settings]:
+		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+			var box: StyleBoxFlat = HubControls.panel(t, state, 8.0, u)
+			box.draw_center = state != "focus"
+			box.content_margin_left = 14.0 * u
+			box.content_margin_right = 14.0 * u
+			button.add_theme_stylebox_override(state, box)
+		button.add_theme_font_size_override("font_size", roundi(19.0 * u))
+		button.add_theme_color_override("font_color", t.ink)
+	_access.add_theme_constant_override("h_separation", roundi(12.0 * u))
+	_access.add_theme_constant_override("icon_max_width", roundi(34.0 * u))
+	var tall: float = 48.0 * u
+	var right: float = _stage.size.x - insets.z - (16.0 if _composition.portrait else 34.0) * u
+	var top: float = insets.y + (16.0 if _composition.portrait else 27.0) * u
+	_settings.size = Vector2(tall, tall)
+	_settings.position = Vector2(right - tall, top)
+	var wide: float = (282.0 if Game.guest.active else 142.0) * u
+	_access.size = Vector2(wide, tall)
+	_access.position = Vector2(_settings.position.x - 13.0 * u - wide, top)
+	_settings.queue_redraw()
+
+
+func _draw_gear() -> void:
+	var ink: Color = _current_theme().ink_soft
+	var u: float = _settings.size.y / 48.0
+	var c: Vector2 = _settings.size * 0.5
+	_settings.draw_arc(c, 7.0 * u, 0, TAU, 40, ink, 5.0 * u, true)
 	for i in 8:
 		var v := Vector2.RIGHT.rotated(i * TAU / 8)
-		button.draw_line(c + v * 8, c + v * 12, ink, 5, true)
+		_settings.draw_line(c + v * 8.0 * u, c + v * 13.0 * u, ink, 5.0 * u, true)
 
 
 func _on_play() -> void:
@@ -231,36 +209,28 @@ func _open_settings(tab: int) -> void:
 
 
 func _on_scan_progress(done: int, total: int) -> void:
-	if Imports.busy:
-		return
-	_library_label.text = "Scansione della libreria: %d/%d…" % [done, total]
+	if not Imports.busy:
+		_set_library_text("Scansione della libreria: %d/%d…" % [done, total])
 
 
 func _update_library_label() -> void:
 	if Imports.busy:
-		_library_label.text = "Importa · " + Imports.summary
-		return
-	if Library.is_scanning():
-		_library_label.text = "Scansione della libreria…"
-		return
-	var n: int = Library.get_all().size()
-	_library_label.text = "LIBRERIA: %d MAPPE" % n
-	_library_label.reset_size()
+		_set_library_text("Importa · " + Imports.summary)
+	elif Library.is_scanning():
+		_set_library_text("Scansione della libreria…")
+	else:
+		var n: int = Library.get_all().size()
+		_set_library_text("LIBRERIA: %d %s" % [n, "MAPPA" if n == 1 else "MAPPE"])
 
 
+func _set_library_text(caption: String) -> void:
+	_library_label.text = caption
+	_library_label.fit()
+
+
+## Al cambio della libreria si aggiorna solo la musica (MusicService ricostruisce la cronologia).
 func _on_library_changed() -> void:
 	_update_library_label()
-	_build_continue()
-
-
-## Card "Continua" = player musicale (MusicPlayerCard): brano dell'ultima mappa giocata, con
-## precedente/successiva dalla cronologia. Creata una volta; al cambio della libreria si
-## aggiorna solo la musica (MusicService ricostruisce la cronologia).
-func _build_continue() -> void:
-	if _player_card == null:
-		_player_card = MusicPlayerCard.new()
-		_player_card.open_requested.connect(_on_player_open)
-		_continue_slot.add_child(_player_card)
 	if not Library.is_scanning():
 		MusicService.enter_hub()
 
@@ -323,10 +293,10 @@ func _build_profile() -> void:
 
 
 func _refresh_access() -> void:
-	_access.custom_minimum_size.x = 274 if Game.guest.active else 142
 	_access.text = "Accesso: " + Game.guest.nickname.left(12) if Game.guest.active else "Accesso"
 	_access.icon = _avatar.texture if Game.guest.active else null
-	_access.add_theme_constant_override("icon_max_width", 36)
+	if _composition.player.has_area():
+		_layout_corner()
 
 
 func _open_profile() -> void:
@@ -389,7 +359,15 @@ func _save_profile(active: bool) -> void:
 	_profile.close_drawer()
 
 
-## Modalità foto: --azione=accesso apre il pannello del profilo ospite.
+## Modalità foto: --azione=accesso apre il profilo ospite, =temi il menu dei temi, =ospite mostra
+## la home con un nome (solo in memoria).
 func _on_before_photo() -> void:
-	if str(user_args().get("azione", "")) == "accesso":
-		_open_profile()
+	match str(user_args().get("azione", "")):
+		"accesso":
+			_open_profile()
+		"temi":
+			_theme_pill.show_popup()
+		"ospite":
+			Game.guest.nickname = "Fungiod_Lama"
+			Game.guest.active = true
+			_refresh_access()

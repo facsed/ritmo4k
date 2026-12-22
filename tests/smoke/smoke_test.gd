@@ -69,6 +69,7 @@ func _ready() -> void:
 	await _phase_catalog()
 	await _phase_wizard()
 	await _phase_practice()
+	await _phase_home()
 	await _phase_flow()
 	if saved_cfg.is_empty():
 		DirAccess.remove_absolute(Settings.PATH)
@@ -181,6 +182,46 @@ func _touch(index: int, at: Vector2, pressed: bool) -> InputEventScreenTouch:
 	event.position = at
 	event.pressed = pressed
 	return event
+
+
+
+## Home vera su molti formati e con tutti i temi: ogni comando è dentro lo schermo, abbastanza
+## grande per un dito e separato dagli altri.
+func _phase_home() -> void:
+	print("- home")
+	var saved: String = Settings.hub_theme
+	for win: Vector2 in [Vector2(1280, 720), Vector2(1024, 768), Vector2(2400, 1080), Vector2(3840, 1080), Vector2(1080, 1920), Vector2(1080, 2400), Vector2(800, 800)]:
+		for t in HubTheme.all():
+			Settings.hub_theme = t.id
+			var vp := SubViewport.new()
+			vp.size = Vector2i(logical_size(win).round())
+			vp.disable_3d = true
+			add_child(vp)
+			var hub: Control = (load("res://src/ui/screens/main_hub.tscn") as PackedScene).instantiate() as Control
+			vp.add_child(hub)
+			for i in 4:
+				await get_tree().process_frame
+			hub.get("_library_label").text = "Importa · un pacchetto dal nome davvero molto lungo.osz · 12/40"
+			hub.get("_library_label").fit()
+			var rects: Dictionary = {}
+			for key: String in ["_title", "_play", "_import", "_skin", "_library_label", "_theme_pill", "_access", "_settings", "_player_card"]:
+				rects[key] = (hub.get(key) as Control).get_global_rect()
+			for key: String in rects:
+				var r: Rect2 = rects[key]
+				if not Rect2(Vector2.ZERO, vp.size).grow(0.5).encloses(r):
+					_fail("home %s %s: %s esce dallo schermo %s" % [win, t.id, key, r])
+				if key in ["_play", "_import", "_skin", "_access", "_settings"] and minf(r.size.x, r.size.y) < 44.0:
+					_fail("home %s: %s troppo piccolo %s" % [win, key, r])
+				for other: String in rects:
+					if other > key and r.intersects(rects[other]):
+						_fail("home %s %s: %s sopra %s" % [win, t.id, key, other])
+			var need: Vector2 = (hub.get("_player_card").get("_row") as Control).get_combined_minimum_size()
+			if need.x > (rects["_player_card"] as Rect2).size.x:
+				_fail("home %s: il lettore chiede %.0f px su %.0f" % [win, need.x, (rects["_player_card"] as Rect2).size.x])
+			vp.queue_free()
+			await get_tree().process_frame
+	Settings.hub_theme = saved
+	print("  OK      temi e formati")
 
 
 # ------------------------------------------------------------------ fase 2
