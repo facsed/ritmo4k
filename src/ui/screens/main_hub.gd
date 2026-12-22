@@ -123,6 +123,11 @@ const MENU_ART := preload("res://assets/resonance/reference_home.png")
 func _fit_menu(menu: Control, content: Control) -> void:
 	if content.size.y <= 0.0 or content.size.x <= 0.0:
 		return
+	if size.y > size.x:
+		# In verticale l'illustrazione occupa la metà alta: menu grande e centrato sotto la figura.
+		menu.scale = Vector2.ONE * minf(content.size.x * 0.68 / 460.0, content.size.y * 0.44 / 560.0)
+		menu.position = Vector2((content.size.x - 460.0 * menu.scale.x) * 0.5, content.size.y - 575.0 * menu.scale.y)
+		return
 	var scale_x := clampf((content.size.x + 68.0) / 1349.0, 0.8, 1.2)
 	var scale_y := (content.size.y + MusicPlayerCard.HEIGHT + 32.0) / 698.0
 	menu.scale = Vector2.ONE * minf(scale_x, minf(scale_y, content.size.y / 540.0))

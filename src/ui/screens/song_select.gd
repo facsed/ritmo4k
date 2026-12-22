@@ -136,7 +136,7 @@ var _chart_counter: Button
 var _seek: HSlider
 var _normal: VBoxContainer
 var _preview_col: VBoxContainer
-var _main: HBoxContainer
+var _main: BoxContainer
 var _grid_scroll: ScrollContainer
 var _grid: Style.PackGrid
 var _pack_row: HBoxContainer
@@ -230,7 +230,8 @@ func _build_browser() -> void:
 	_list.item_selected.connect(_on_item_selected)
 	_list.item_activated.connect(func(_i: BeatmapInfo) -> void: _on_play())
 	body.add_child(Ui.expand(_list,true,true))
-	_main = Ui.hbox(34)
+	_main = BoxContainer.new()
+	_main.add_theme_constant_override("separation", 34)
 	body.add_child(Ui.expand(_main,true,true))
 	_normal = Ui.vbox(6)
 	_main.add_child(Ui.expand(_normal,true,true,1.15))
@@ -348,6 +349,13 @@ func _build_browser() -> void:
 	body.add_child(Style.rule())
 	_build_bar()
 	_page(0)
+	_fit_orientation()
+	resized.connect(_fit_orientation)
+
+
+## Finestra più alta che larga: copertine sopra e dettagli sotto, invece di due colonne strette.
+func _fit_orientation() -> void:
+	_main.vertical = size.y > size.x
 
 
 func _build_candidate_panel() -> void:
