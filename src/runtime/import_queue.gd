@@ -40,6 +40,12 @@ var _folders := PackedStringArray()
 const Thumbnail := preload("res://src/ui/logic/cover_job.gd")
 var _warm_paths: Array = []
 var _warm_job: Thumbnail
+## Lotti di set .osu in coda: nome mostrato -> voci di OsuFolderImporter.find_sets.
+var _batches := {}
+## Voci dei set falliti: "Riprova errori" ritrova così la stessa destinazione.
+var _failed_sets := {}
+const OSU_BATCH := "Mappe .osu"
+const MAX_ERROR_LINES := 20
 
 
 func _ready() -> void:
@@ -79,14 +85,24 @@ func submit(paths: PackedStringArray, root: String = SkinLoader.SKINS_ROOT) -> v
 	if paths.is_empty() or stopping:
 		return
 	if not busy:
-		_queue.clear()
-		_roots.clear()
-		_seen.clear()
-		_index = 0
-		failed.clear()
-		maps = 0
-		skins = 0
-		errors = 0
+		_reset()
+	_enqueue(paths, root)
+
+
+func _reset() -> void:
+	_queue.clear()
+	_roots.clear()
+	_seen.clear()
+	_batches.clear()
+	_failed_sets.clear()
+	_index = 0
+	failed.clear()
+	maps = 0
+	skins = 0
+	errors = 0
+
+
+func _enqueue(paths: PackedStringArray, root: String) -> void:
 	for path in paths:
 		if path.is_empty() or _seen.has(path):
 			continue
@@ -113,6 +129,22 @@ func submit(paths: PackedStringArray, root: String = SkinLoader.SKINS_ROOT) -> v
 	changed.emit()
 
 
+## Accoda set .osu già estratti (voci di OsuFolderImporter.find_sets) come un solo lavoro: con
+## migliaia di elementi separati la coda ne farebbe uno per fotogramma e riempirebbe il registro.
+func submit_osu_sets(entries: Array[Dictionary]) -> void:
+	if entries.is_empty() or stopping:
+		return
+	if not busy:
+		_reset()
+	var label := OSU_BATCH
+	var n := 2
+	while _seen.has(label):
+		label = "%s (%d)" % [OSU_BATCH, n]
+		n += 1
+	_batches[label] = entries.duplicate()
+	_enqueue(PackedStringArray([label]), SkinLoader.SKINS_ROOT)
+
+
 func cancel() -> void:
 	if not busy or _scan:
 		return
@@ -122,8 +154,17 @@ func cancel() -> void:
 
 
 func retry() -> void:
-	if not busy:
-		submit(failed.duplicate())
+	if busy:
+		return
+	var sets: Array[Dictionary] = []
+	var files := PackedStringArray()
+	for path in failed:
+		if _failed_sets.has(path):
+			sets.append(_failed_sets[path])
+		else:
+			files.append(path)
+	submit_osu_sets(sets)
+	submit(files)
 
 
 func _advance() -> void:
@@ -152,11 +193,15 @@ func _advance() -> void:
 		_skin.progress.connect(_skin_progress)
 		_skin.completed.connect(_skin_finished)
 	else:
-		_task = WorkerThreadPool.add_task(_extract.bind(path), false, "Importazione mappe")
+		_task = WorkerThreadPool.add_task(_extract.bind(path, _batches.get(path, [])), false, "Importazione mappe")
 
 
-func _extract(path: String) -> void:
-	if path.get_extension().to_lower() == "osz":
+func _extract(path: String, batch: Array) -> void:
+	if not batch.is_empty():
+		_result = _copy_sets(batch)
+	elif DirAccess.dir_exists_absolute(path):
+		_result = _import_folder(path)
+	elif path.get_extension().to_lower() == "osz":
 		var folder := OszImporter.import_osz(path, "user://songs", _sample)
 		var files := PackedStringArray()
 		if not folder.is_empty():
@@ -164,6 +209,71 @@ func _extract(path: String) -> void:
 		_result = {"ok": not files.is_empty(), "count": files.size(), "error": OszImporter.last_error}
 	else:
 		_result = PackImporter.import_path(path, PackImporter.SONGS_ROOT, Callable(), _sample, true)
+
+
+func _should_stop() -> bool:
+	return stopping
+
+
+## Cartella trascinata: set .osu, pack .sm/.ssc o entrambi.
+func _import_folder(path: String) -> Dictionary:
+	var has := {"osu": false, "sm": false}
+	_find_kinds(path, has, 0)
+	if not has["osu"] and not has["sm"]:
+		return {"ok": false, "error": "La cartella non contiene mappe .osu né pack .sm o .ssc"}
+	var result := {}
+	if has["sm"]:
+		result = PackImporter.import_path(path, PackImporter.SONGS_ROOT, Callable(), _sample, true)
+	if has["osu"] and not stopping:
+		var sets := OsuFolderImporter.find_sets(path, OsuFolderImporter.SONGS_ROOT, _sample, _should_stop)
+		var maps_result := {"ok": false, "error": "Nessuna mappa 4K nella cartella"}
+		if not sets.is_empty() or stopping:
+			maps_result = _copy_sets(sets)
+		if result.is_empty() or not result["ok"]:
+			return maps_result
+		if maps_result["ok"]:
+			result["count"] = int(maps_result["count"]) + (result["songs"] as PackedStringArray).size()
+			result["songs"] = (result["songs"] as PackedStringArray) + (maps_result["songs"] as PackedStringArray)
+			result["warnings"] = (result["warnings"] as PackedStringArray) + (maps_result["warnings"] as PackedStringArray)
+			result["failed_sets"] = maps_result["failed_sets"]
+	return result
+
+
+## Si ferma appena trova entrambi i formati.
+func _find_kinds(dir: String, has: Dictionary, depth: int) -> void:
+	for f in DirAccess.get_files_at(dir):
+		match f.get_extension().to_lower():
+			"osu": has["osu"] = true
+			"sm", "ssc": has["sm"] = true
+	if depth >= OsuFolderImporter.MAX_DEPTH:
+		return
+	for d in DirAccess.get_directories_at(dir):
+		if has["osu"] and has["sm"]:
+			return
+		_find_kinds(dir.path_join(d), has, depth + 1)
+
+
+## Copia i set uno alla volta. L'arresto vale tra un set e il successivo.
+func _copy_sets(entries: Array) -> Dictionary:
+	var out := {"ok": true, "count": 0, "songs": PackedStringArray(), "warnings": PackedStringArray(), "failed_sets": []}
+	var bytes := 0
+	for i in entries.size():
+		if stopping:
+			break
+		var entry: Dictionary = entries[i]
+		var fresh := OsuFolderImporter.reread(entry)
+		var one := {"ok": false, "error": "Il set non c'è più", "bytes": 0}
+		if not fresh.is_empty():
+			one = OsuFolderImporter.import_set(fresh)
+		bytes += int(one["bytes"])
+		if one["ok"]:
+			out["count"] += int(one["count"])
+			out["songs"].append(one["folder"])
+			out["warnings"].append_array(one["warnings"])
+		else:
+			out["failed_sets"].append([entry, one["error"]])
+		_sample("Copia delle mappe", i + 1, entries.size(), entry["name"], bytes)
+	return out
 
 
 # Ultimo campione soltanto. Nessuna chiamata differita per singolo file.
@@ -221,6 +331,18 @@ func _error(message: String) -> void:
 	_log("✗ " + _queue[_index].get_file() + " · " + message)
 
 
+func _log_failed_sets(items: Array) -> void:
+	for i in items.size():
+		var entry: Dictionary = items[i][0]
+		errors += 1
+		failed.append(entry["source"])
+		_failed_sets[entry["source"]] = entry
+		if i < MAX_ERROR_LINES:
+			_log("✗ %s · %s" % [entry["name"], items[i][1]])
+	if items.size() > MAX_ERROR_LINES:
+		_log("Altri %d errori" % (items.size() - MAX_ERROR_LINES))
+
+
 func _collect() -> void:
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
@@ -230,7 +352,8 @@ func _collect() -> void:
 		var count := int(_result.get("count", songs.size()))
 		maps += count
 		_folders.append_array(songs)
-		_needs_scan = true
+		_needs_scan = _needs_scan or count > 0 or not songs.is_empty()
+		_log_failed_sets(_result.get("failed_sets", []))
 		_log("✓ %s · %d brani/mappe · %s" % [_queue[_index].get_file(), count, String.humanize_size(_bytes)])
 		var warnings: PackedStringArray = _result.get("warnings", PackedStringArray())
 		for i in mini(5, warnings.size()):

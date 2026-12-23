@@ -202,3 +202,38 @@ func test_reimport_del_pack_installato_non_lo_svuota() -> void:
 	PackImporter.import_path(installed, root)
 	assert_eq(FileAccess.get_file_as_string(installed.path_join("Brano/b.ssc")), before, "chart intatta")
 	assert_eq(FileAccess.get_file_as_string(installed.path_join("Brano/b.ogg")), "audio finto", "audio intatto")
+
+
+func test_elenco_dei_pack_e_stato() -> void:
+	var src: String = TMP.path_join("Songs")
+	for song in ["Pack A/Uno", "Pack A/Due", "Pack B/Tre"]:
+		_write(src.path_join(song).path_join("m.ssc"), CHART_SSC % "m.ogg")
+		_write(src.path_join(song).path_join("m.ogg"), "finto")
+	_write(src.path_join("Vuota/leggimi.txt"), "niente chart")
+	var root: String = TMP.path_join("songs_dest")
+	var packs: Array[Dictionary] = PackImporter.find_packs(src, root)
+	assert_eq(packs.size(), 2)
+	assert_eq(packs[0]["charts"], 2)
+	assert_eq(packs[0]["status"], OsuFolderImporter.Status.NEW)
+	PackImporter.import_path(packs[0]["source"], root)
+	assert_eq(PackImporter.find_packs(src, root)[0]["status"], OsuFolderImporter.Status.PRESENT)
+	_write(src.path_join("Pack A/Quattro/m.ssc"), CHART_SSC % "m.ogg")
+	assert_eq(PackImporter.find_packs(src, root)[0]["status"], OsuFolderImporter.Status.UPDATE)
+	# scelta la cartella di un pack: una voce sola
+	assert_eq(PackImporter.find_packs(src.path_join("Pack A"), root).size(), 1)
+
+
+## Reimportare una cartella non riscrive i file uguali e aggiorna quelli cambiati.
+func test_reimport_cartella_salta_i_file_identici() -> void:
+	var src: String = TMP.path_join("sorgente/P")
+	_write(src.path_join("B/b.ssc"), CHART_SSC % "b.ogg")
+	_write(src.path_join("B/b.ogg"), "audio 1")
+	var root: String = TMP.path_join("songs")
+	PackImporter.import_path(src, root)
+	_write(src.path_join("B/b.ogg"), "audio 2")
+	var phases: Array = []
+	var report := func(phase: String, _n: int, _t: int, entry: String, _b: int) -> void: phases.append(phase + " " + entry)
+	assert_true(PackImporter.import_path(src, root, Callable(), report, true)["ok"])
+	assert_true(phases.has("Già presente B/b.ssc"))
+	assert_true(phases.has("Estrazione B/b.ogg"))
+	assert_eq(FileAccess.get_file_as_string(root.path_join("P/B/b.ogg")), "audio 2")

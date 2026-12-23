@@ -15,6 +15,8 @@ extends RefCounted
 
 const UNSUPPORTED_ARCHIVE_MESSAGE := "I file .rar e .7z non sono supportati: estrai in una cartella o usa .zip"
 const SONGS_ROOT := "user://songs"
+## Fino a questo peso due file si confrontano per contenuto, oltre basta la dimensione.
+const COMPARE_LIMIT := 2097152
 
 
 ## Importa un .zip o una cartella. Restituisce:
@@ -55,6 +57,56 @@ static func list_files_recursive(root: String, rel: String = "") -> PackedString
 	for d in DirAccess.get_directories_at(here):
 		out.append_array(list_files_recursive(root, d if rel == "" else rel + "/" + d))
 	return out
+
+
+## Pack .sm/.ssc di una cartella di brani, senza scrivere niente. Se root è già un pack (i brani sono
+## direttamente sotto) la voce è una sola. Ogni voce: {"kind": "sm", "source", "name", "title",
+## "artist": "", "charts": numero di brani, "bytes", "pending", "status": OsuFolderImporter.Status}.
+static func find_packs(root: String, songs_root: String = SONGS_ROOT, report: Callable = Callable(),
+		stop: Callable = Callable()) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	var dirs: PackedStringArray = DirAccess.get_directories_at(root)
+	var folders: PackedStringArray = PackedStringArray()
+	var root_is_pack: bool = _preferred_chart_file(root) != ""
+	for d in dirs:
+		if stop.is_valid() and stop.call():
+			return out
+		folders.append(root.path_join(d))
+		root_is_pack = root_is_pack or _preferred_chart_file(root.path_join(d)) != ""
+	if root_is_pack:
+		folders = PackedStringArray([root])
+	for i in folders.size():
+		if stop.is_valid() and stop.call():
+			return out
+		var folder: String = folders[i]
+		var title: String = folder.trim_suffix("/").get_file()
+		var plan: Dictionary = plan_layout(list_files_recursive(folder), title)
+		if plan["ok"]:
+			out.append(_pack_entry(folder, title, plan, songs_root))
+		if report.is_valid():
+			report.call("Lettura pack", i + 1, folders.size(), title, 0)
+	return out
+
+
+static func _pack_entry(folder: String, title: String, plan: Dictionary, songs_root: String) -> Dictionary:
+	var exists: bool = false
+	for p: String in plan["packs"]:
+		exists = exists or DirAccess.dir_exists_absolute(songs_root.path_join(p))
+	var bytes: int = 0
+	var pending: int = 0
+	var changed: int = 0
+	var map: Dictionary = plan["map"]
+	for e: String in map:
+		var size: int = FileAccess.get_size(folder.path_join(e))
+		bytes += size
+		var dest: String = songs_root.path_join(map[e])
+		if not exists or not FileAccess.file_exists(dest) or FileAccess.get_size(dest) != size:
+			pending += size
+			changed += 1
+	return {"kind": "sm", "source": folder, "name": title, "title": title, "artist": "",
+			"charts": (plan["songs"] as PackedStringArray).size(), "bytes": bytes, "pending": pending,
+			"status": OsuFolderImporter.Status.NEW if not exists else (
+					OsuFolderImporter.Status.UPDATE if changed > 0 else OsuFolderImporter.Status.PRESENT)}
 
 
 ## Piano di copia (puro, testabile): per ogni voce quale file di destinazione (relativo a songs_root).
@@ -196,6 +248,17 @@ static func _same_file(a: String, b: String) -> bool:
 	return pa == pb
 
 
+## True se dest è già una copia di source: non riscriverla evita copie inutili e lascia valida la
+## cache della libreria.
+static func _is_identical(source: String, dest: String) -> bool:
+	if not FileAccess.file_exists(dest):
+		return false
+	var size: int = FileAccess.get_size(source)
+	if size != FileAccess.get_size(dest):
+		return false
+	return size > COMPARE_LIMIT or FileAccess.get_file_as_bytes(source) == FileAccess.get_file_as_bytes(dest)
+
+
 static func _import_folder(folder: String, songs_root: String, progress: Callable, result: Dictionary, report: Callable) -> Dictionary:
 	var entries: PackedStringArray = list_files_recursive(folder)
 	var plan: Dictionary = plan_layout(entries, folder.trim_suffix("/").trim_suffix("\\").get_file())
@@ -210,6 +273,13 @@ static func _import_folder(folder: String, songs_root: String, progress: Callabl
 		var dest: String = songs_root.path_join(map[entry])
 		DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
 		var source: String = folder.path_join(entry)
+		if _is_identical(source, dest):
+			done += 1
+			if report.is_valid():
+				report.call("Già presente", done, total, entry, bytes)
+			if progress.is_valid():
+				progress.call(done, total)
+			continue
 		# Prima si legge, poi si apre in scrittura: aprire con WRITE svuota il file, e se
 		# sorgente e destinazione coincidono (pack già installato trascinato di nuovo) lo si
 		# perderebbe. In quel caso il file è già al suo posto.

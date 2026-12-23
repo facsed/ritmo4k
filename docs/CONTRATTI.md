@@ -38,6 +38,11 @@ Perimetro: `src/core/parsers/*`, `src/core/rulesets/*`, `src/core/analysis/*`, `
 API congelate (esistono già come versione base):
 - `OsuParser.parse_file(path, headers_only=false) -> BeatmapData`, `parse_text(text, folder="", headers_only=false)`, `static var last_error`
 - `OszImporter.import_osz(zip_path, songs_root="user://songs") -> String`, `extract_zip(zip, dest) -> bool`, `sanitize_name(n)`
+- Importazione dal PC (`openspec/changes/import-cartelle-pc`):
+  - `OsuFolderImporter.find_sets(root, songs_root, report, stop, stats) -> Array[Dictionary]`, `reread(entry, songs_root) -> Dictionary`, `import_set(entry, songs_root) -> Dictionary`, `enum Status { NEW, PRESENT, UPDATE }`
+  - `PackImporter.find_packs(root, songs_root, report, stop) -> Array[Dictionary]`
+  - `SongSources.locate(kind, chosen) -> String`, con `kind` uguale a `osu` o `sm`
+  - `Imports.submit_osu_sets(entries)`: un solo lavoro in coda per tutti i set
 - `HitWindows.create(b, s) -> HitWindows` con `window(j)`, `miss_window()`, `judge(abs_offset) -> Judgement.Type`; sottoclassi `ManiaHitWindows`, `TaikoHitWindows`
 - `Ruleset.create(b, s) -> Ruleset`; `signal judged(event)`; `states: PackedByteArray` (ObjectState);
   `lane_count()`, `press(lane, t)`, `release(lane, t)`, `update(t)`, `is_finished()`, `judgeable_count()`,

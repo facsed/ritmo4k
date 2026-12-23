@@ -22,6 +22,8 @@ Riferimenti: [architettura](ARCHITECTURE.md), [contratti](CONTRATTI.md), [decisi
 | F-02 | .osz | Zip con almeno un .osu, protezione zip-slip, suffisso « (2)» per le cartelle già esistenti. Un .osz che contiene solo modalità non supportate risulta comunque «importato» |
 | F-03 | .sm / .ssc | Solo dance-single. Note: 1 = tap; 2 = hold; 4 = roll, trattato come hold; M = mina, letta ma non giocata. WARPS e FAKES vengono scartati, SCROLLS e SPEEDS diventano SV. Il .ssc prevale sul .sm. OD predefinito 7 |
 | F-04 | Pack | .zip o cartella Pack/Brano/*.sm. .rar e .7z vengono rifiutati |
+| F-06 | Set .osu già estratti | Una cartella con dei .osu si importa senza .osz: solo chart 4K, audio e sfondo. Reimportare riusa la stessa cartella (**approvato**) |
+| F-07 | Importa dal PC | Solo su PC. Elenco di set .osu e pack .sm/.ssc già installati, con scelta e una sola conferma. L'origine resta invariata (**approvato**) |
 | F-05 | .osk | Skin osu! a 4 tasti, compilata in atlante con cache |
 
 ## 3. Giudizi e finestre
