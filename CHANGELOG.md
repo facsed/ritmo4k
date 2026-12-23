@@ -1,5 +1,11 @@
 # Cronologia
 
+## In sviluppo
+
+- **Importa dal PC.** Dalla schermata Importa, «Scegli dalle cartelle del PC» elenca i set .osu già estratti e i pack .sm/.ssc già installati. Scegli cosa portare, confermi una volta e il gioco fa il resto.
+- **Cartelle .osu trascinate.** Un set estratto o un'intera cartella di set si importa senza creare un .osz.
+- **Pack già presenti.** Reimportare una cartella non riscrive i file identici.
+
 ## 0.9.0 · Eclissi Cremisi
 
 - **Home nuova.** Tema Eclissi Cremisi con illustrazione animata: segue il mouse, reagisce ai bassi e si può fermare con «Animazioni». I colori valgono in tutti i menu.

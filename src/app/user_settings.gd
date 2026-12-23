@@ -84,6 +84,9 @@ var ln_visual_cut_ms: float = 0.0
 var hub_motion: bool = true                ## tavola, braci e spettro animati nei menu
 var language: String = "it"
 var last_played_osu: String = ""
+## PC: cartelle scelte a mano in «Importa dal PC» ("" = ricerca automatica)
+var pc_osu_folder: String = ""
+var pc_sm_folder: String = ""
 var song_sort: String = "title"            ## "title" | "bpm" | "duration" | "nps"
 
 

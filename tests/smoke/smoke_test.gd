@@ -18,6 +18,7 @@ const SCREENS: Array[String] = [
 	"res://src/ui/screens/settings_screen.tscn",
 	"res://src/ui/screens/calibration_wizard.tscn",
 	"res://src/ui/screens/import_screen.tscn",
+	"res://src/ui/screens/pc_import_screen.tscn",
 ]
 ## Dimensioni della FINESTRA da provare. Il progetto usa stretch "canvas_items" + "expand"
 ## con base 1280×720: il viewport logico non scende mai sotto la base e si allarga nel verso

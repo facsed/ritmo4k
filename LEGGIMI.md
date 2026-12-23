@@ -97,6 +97,9 @@ Prima di fare commit, mettete i vostri nomi nel repo:
 - Test: `powershell -ExecutionPolicy Bypass -File scripts\run_tests.ps1`.
 - Tasti: 4K D F J K; Tamburo D F J K (bordo, centro, centro, bordo). Esc = pausa / indietro.
 - Mappe: importa file .osz dalla schermata Importa o trascinandoli sulla finestra.
+- Mappe già installate sul PC: Importa → Scegli dalle cartelle del PC. Il gioco cerca le cartelle
+  Songs; se non le trova, indicale con «Scegli cartella». Un clic seleziona una riga, Maiusc+clic
+  un intervallo. I file originali non vengono toccati.
 - Prova dei controlli touch su PC: Impostazioni → Gioco → "usa il mouse come un dito".
 
 ## Versione 0.3

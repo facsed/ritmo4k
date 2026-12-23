@@ -7,7 +7,7 @@ I percorsi sono relativi a `src/` salvo diversa indicazione. Gli autoload sono d
 
 | Flusso | Componenti da seguire |
 |---|---|
-| Importazione | Imports (runtime/import_queue.gd) → OszImporter o PackImporter → Library (runtime/beatmap_library.gd) → BeatmapInfo |
+| Importazione | Imports (runtime/import_queue.gd) → OszImporter, OsuFolderImporter o PackImporter → Library (runtime/beatmap_library.gd) → BeatmapInfo |
 | Selezione | ui/logic/song_catalog.gd → SongListLogic.set_key → SongListView e LibraryStrip → ui/screens/song_select.gd. Il percorso completo identifica una difficoltà |
 | Home | MainHub → MusicPlayerCard → MusicService. Game.library_request indica apertura esplicita, Game.library_return lo stato da ripristinare |
 | Partita | Game.select → gameplay/gameplay_screen.gd → ModSystem, SongClock, TouchInputRouter, ruleset e ScoreProcessor |
@@ -104,7 +104,7 @@ Core conserva logica e modelli puri. Runtime adatta I/O, clock e periferiche. UI
 
 **Stato attuale**
 
-- Schermate (app/router.gd): hub, selezione, partita, risultati, impostazioni, calibrazione e importazione. Ogni scena contiene un solo nodo radice e i figli sono creati da codice.
+- Schermate (app/router.gd): hub, selezione, partita, risultati, impostazioni, calibrazione, importazione e importazione dal PC. Ogni scena contiene un solo nodo radice e i figli sono creati da codice.
 - Tema procedurale in ui/theme/ui_theme.gd e palette in ui/theme/palette.gd, con due set di colori: il primo per il gioco, il secondo «Resonance» per i menu.
 - Area touch minima 48 px.
 - Home: HubTheme (tinte), HomeComposition (inquadratura e posizioni, pura), HubControls e hub_layers.gdshader, che ricompone e anima i livelli di assets/home/cremisi/. Le altre schermate usano void_galaxy.gdshader con le stesse tinte.

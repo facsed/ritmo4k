@@ -9,6 +9,7 @@ const RESULTS := "res://src/ui/screens/results_screen.tscn"       ## Agent C
 const SETTINGS := "res://src/ui/screens/settings_screen.tscn"     ## Agent C (skin, touch layout, audio, tasti)
 const CALIBRATION := "res://src/ui/screens/calibration_wizard.tscn"  ## Agent C
 const IMPORT := "res://src/ui/screens/import_screen.tscn"         ## Agent C
+const PC_IMPORT := "res://src/ui/screens/pc_import_screen.tscn"  ## solo PC, da IMPORT
 
 ## Pila delle schermate visitate, per il tasto Indietro (Android) / Esc.
 var _history: PackedStringArray = []

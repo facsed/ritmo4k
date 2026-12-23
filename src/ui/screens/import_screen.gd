@@ -16,6 +16,7 @@ var _folder_list: VBoxContainer
 var _scan_button: Button
 var _dialog: FileDialog
 var _cancel: Button
+var _from_pc: Button
 var _retry: Button
 var _skins_root := SkinLoader.SKINS_ROOT
 var _busy: bool:
@@ -143,7 +144,7 @@ func _build_pc(col: VBoxContainer) -> void:
 	dcol.alignment = BoxContainer.ALIGNMENT_CENTER
 	drop.add_child(dcol)
 	dcol.add_child(Ui.label("Trascina qui i file o le cartelle", "HeaderLabel", HORIZONTAL_ALIGNMENT_CENTER))
-	var formats := Ui.label("Mappe .osz   ·   Pack .zip (.sm e .ssc)   ·   Skin .osk", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
+	var formats := Ui.label("Mappe .osz e .osu   ·   Pack .zip (.sm e .ssc)   ·   Skin .osk", "MutedLabel", HORIZONTAL_ALIGNMENT_CENTER)
 	formats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dcol.add_child(formats)
 	var buttons := Ui.hbox(10)
@@ -154,6 +155,9 @@ func _build_pc(col: VBoxContainer) -> void:
 	var skins := Ui.button("Scegli skin (.osk)", func() -> void: _open_dialog("*.osk ; Skin"), "", 64)
 	Ui.expand(skins)
 	buttons.add_child(skins)
+	_from_pc = Ui.button("Scegli dalle cartelle del PC", func() -> void: Router.goto(Router.PC_IMPORT), "", 64)
+	_from_pc.tooltip_text = "Mappe .osu già estratte e pack .sm/.ssc già installati"
+	col.add_child(_from_pc)
 
 
 func _build_mobile_help(col: VBoxContainer) -> void:
