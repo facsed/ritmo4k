@@ -41,13 +41,13 @@ Classe statica, senza autoload, usabile nei test:
 
 La destinazione è `OszImporter.sanitize_name` del percorso relativo, con i livelli uniti da « - ». Così un set già importato da .osz con lo stesso nome viene riconosciuto. Se due origini danno lo stesso nome (confronto senza maiuscole), a ciascuna si aggiunge un breve hash del percorso relativo: è stabile, a differenza di « (2)».
 
-Audio e sfondo si risolvono sui nomi reali della cartella senza distinguere le maiuscole e conservano il nome scritto nella chart, così funzionano anche dove le maiuscole contano. I percorsi assoluti, con unità o con `..` si rifiutano. Non si usa `OszImporter.safe_relative_path`, che accorcia i nomi a 120 caratteri e può togliere l'estensione alle chart con titoli lunghi.
+Audio e sfondo si risolvono sui nomi reali della cartella senza distinguere le maiuscole e conservano il nome scritto nella chart, così funzionano anche dove le maiuscole contano. I percorsi assoluti, con unità o con `..` si rifiutano. Non si usa `OszImporter.safe_relative_path`, che può modificare i nomi: qui vengono dal disco e sono già validi.
 
 Tra elenco e copia i file possono cambiare: ogni set si rilegge subito prima di copiarlo, conservando la destinazione. Così «Riprova errori» funziona dopo aver riparato un set.
 
 ### 4. Scrittura in due tempi, chart per ultime
 
-Ogni file si scrive come `<nome>.part` e poi si rinomina. L'ordine è audio, sfondo, chart. La libreria indicizza solo .osu, .sm e .ssc: un'interruzione lascia al più file invisibili, e il set risulta «da aggiornare».
+Ogni file si scrive come `copia.part` e poi si rinomina. L'ordine è audio, sfondo, chart. La libreria indicizza solo .osu, .sm e .ssc: un'interruzione lascia al più file invisibili, e il set risulta «da aggiornare».
 
 La copia procede a blocchi, senza caricare interi file audio in memoria.
 

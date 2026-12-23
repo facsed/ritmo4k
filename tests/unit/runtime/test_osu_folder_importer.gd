@@ -158,6 +158,15 @@ func test_singolo_set_arresto_e_libreria_esclusa() -> void:
 	assert_eq(OsuFolderImporter.find_sets(SRC, LIB, Callable(), func() -> bool: return true).size(), 0)
 
 
+func test_nome_vicino_al_limite_del_disco() -> void:
+	var chart: String = "n".repeat(250) + ".osu"
+	_write("S/" + chart, _chart())
+	_write("S/audio.mp3", "suono")
+	var r: Dictionary = OsuFolderImporter.import_set(OsuFolderImporter.find_sets(SRC, LIB)[0], LIB)
+	assert_true(r["ok"], r["error"])
+	assert_true(FileAccess.file_exists(LIB.path_join("S").path_join(chart)))
+
+
 func test_file_oltre_un_blocco() -> void:
 	_write("S/m.osu", _chart())
 	var big: PackedByteArray = PackedByteArray()

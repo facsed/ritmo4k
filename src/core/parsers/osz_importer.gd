@@ -10,6 +10,9 @@
 class_name OszImporter
 extends RefCounted
 
+## Lunghezza massima di un nome di file: 255 byte su Android e Linux (su Windows 255 caratteri).
+const MAX_FILE_NAME_BYTES := 255
+
 static var last_error: String = ""
 
 
@@ -115,13 +118,37 @@ static func safe_relative_path(entry: String) -> String:
 			continue
 		if p == "..":
 			return ""
-		parts.append(sanitize_name(p))
+		parts.append(p)
+	# I nomi dei file si conservano interi: le chart indicano audio e sfondo per nome.
+	var is_folder: bool = rel.ends_with("/")
+	for i in parts.size():
+		var is_file: bool = i == parts.size() - 1 and not is_folder
+		parts[i] = _sanitize_file_name(parts[i]) if is_file else sanitize_name(parts[i])
 	return "/".join(parts)
 
 
-## Nome di cartella/file valido su tutti i sistemi (niente caratteri vietati, punti finali,
-## nomi riservati di Windows come CON o NUL). Mai vuoto.
+## Nome di file valido. Si accorcia solo oltre il limite dei dischi: resta l'estensione, e un
+## codice ricavato dal nome intero tiene distinte le difficoltà che iniziano allo stesso modo.
+static func _sanitize_file_name(n: String) -> String:
+	var clean: String = _valid_name(n)
+	if clean.to_utf8_buffer().size() <= MAX_FILE_NAME_BYTES:
+		return clean
+	var ext: String = clean.get_extension().left(10)
+	var tail: String = " " + clean.sha256_text().left(8) + ("." + ext if ext != "" else "")
+	var room: int = MAX_FILE_NAME_BYTES - tail.to_utf8_buffer().size()
+	var stem: String = clean.get_basename().left(room)
+	while stem.to_utf8_buffer().size() > room:
+		stem = stem.left(stem.length() - 1)
+	return stem + tail
+
+
+## Nome di cartella valido su tutti i sistemi, al massimo 120 caratteri. Mai vuoto.
 static func sanitize_name(n: String) -> String:
+	return _valid_name(n, 120)
+
+
+## Toglie caratteri vietati, punti finali e nomi riservati di Windows come CON o NUL.
+static func _valid_name(n: String, limit: int = -1) -> String:
 	var out: String = ""
 	for ch in n:
 		var code: int = ch.unicode_at(0)
@@ -129,7 +156,8 @@ static func sanitize_name(n: String) -> String:
 	out = out.strip_edges()
 	while out.ends_with("."):
 		out = out.left(out.length() - 1).strip_edges()
-	out = out.left(120)
+	if limit > 0:
+		out = out.left(limit)
 	if out.get_basename().to_upper() in ["CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "LPT1", "LPT2", "LPT3"]:
 		out = "_" + out
 	return out if out != "" else "mappa"

@@ -4,7 +4,7 @@
 ## - import_set() copia le chart 4K con il loro audio e il loro sfondo. Restano fuori le altre
 ##   modalità, i video, gli storyboard e i suoni personalizzati, che il gioco non usa.
 ## - L'origine è in sola lettura.
-## - Ogni file si scrive come ".part" e poi si rinomina, le chart per ultime: un'interruzione non
+## - Ogni file si scrive come "copia.part" e poi si rinomina, le chart per ultime: un'interruzione non
 ##   lascia in libreria mappe incomplete.
 ## Tutto statico e senza stato condiviso: si può chiamare da un thread secondario.
 class_name OsuFolderImporter
@@ -248,7 +248,8 @@ static func _copy(source: String, target: String) -> String:
 	var input := FileAccess.open(source, FileAccess.READ)
 	if input == null:
 		return "Impossibile leggere: " + source.get_file()
-	var part: String = target + ".part"
+	# Nome corto e fisso: aggiungere ".part" a un nome già lungo supererebbe il limite del disco.
+	var part: String = target.get_base_dir().path_join("copia.part")
 	var output := FileAccess.open(part, FileAccess.WRITE)
 	if output == null:
 		return "Impossibile scrivere: " + target.get_file()

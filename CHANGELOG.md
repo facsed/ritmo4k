@@ -4,6 +4,7 @@
 
 - **Importa dal PC.** Dalla schermata Importa, «Scegli dalle cartelle del PC» elenca i set .osu già estratti e i pack .sm/.ssc già installati. Scegli cosa portare, confermi una volta e il gioco fa il resto.
 - **Cartelle .osu trascinate.** Un set estratto o un'intera cartella di set si importa senza creare un .osz.
+- **Nomi lunghi.** Le difficoltà e gli audio con nomi oltre i 120 caratteri si importano correttamente da .osz e .zip. Per i set già importati, importa di nuovo il file.
 - **Pack già presenti.** Reimportare una cartella non riscrive i file identici.
 
 ## 0.9.0 · Eclissi Cremisi
