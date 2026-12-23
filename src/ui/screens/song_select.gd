@@ -1063,6 +1063,9 @@ func _apply_loaded(info: BeatmapInfo) -> void:
 	_clock.play(start)
 	if _resume_paused:
 		_clock.pause()
+		# L'avvio dell'audio richiede tempo, e l'orologio intanto avanza: ora che è fermo si rimette
+		# sul punto esatto, altrimenti ogni ritorno da Skin sposterebbe la posizione.
+		_clock.seek(start)
 	_resume_paused = false
 	_sync_pause()
 	if stream == null and info.audio_path != "":

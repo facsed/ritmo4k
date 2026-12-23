@@ -817,8 +817,11 @@ func _phase_preview() -> void:
 		return
 	if not screen._expanded or screen._current.osu_path != other or not screen._practice or screen._loop_a != a or screen._loop_b != b:
 		_fail("selezione, intervallo o vista persi tornando da Skin")
-	if not screen._clock.is_paused() or absf(screen._clock.time_ms()-before) > 0.1 or not is_equal_approx(screen._clock.get_rate(),1.25):
-		_fail("trasporto perso tornando da Skin")
+	# In pausa il tempo è fermo: la posizione deve tornare identica, anche su una macchina carica.
+	var drift: float = absf(screen._clock.time_ms() - before)
+	if not screen._clock.is_paused() or drift > 0.001 or not is_equal_approx(screen._clock.get_rate(),1.25):
+		_fail("trasporto perso tornando da Skin (in pausa: %s, scarto %.4f ms, rate %.2f)" % [
+				screen._clock.is_paused(), drift, screen._clock.get_rate()])
 	screen._open_records()
 	screen.handle_back()
 	if not screen._expanded or screen._records.is_open:
