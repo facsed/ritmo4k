@@ -10,6 +10,7 @@ $env:RITMO_QA_ROOT = 'D:\Ritmo4K-QA'
 
 - Il gate importa il progetto, esegue unitari, smoke e confronti grafici. Con `-NoGolden` esclude questi ultimi. `-Filter test_mania_ruleset` esegue solo la relativa suite dopo l'import. Un filtro vuoto di risultati non vale come successo.
 - Il runner grafico richiede un checkout importato. Senza `-Skin` esegue quattro scenari e segnala l'esclusione delle LN. Con il percorso della cartella Bestfast estratta aggiunge tre risoluzioni. Non usare dati personali come cartella di output.
+- L'importazione dal PC ha una prova dedicata, `res://tests/smoke/pc_import_probe.tscn`, fuori dal gate. Vuole un profilo isolato con `pc-import` nel percorso di APPDATA (HOME su Unix). Con `-- --set=5000` misura una libreria grande.
 - APPDATA, TEMP e TMP sono separati per invocazione. Solo scrittura e lettura delle impostazioni condividono intenzionalmente il profilo. Le cartelle dei test restano disponibili per diagnosi. Controllare lo spazio tra esecuzioni.
 - Aprire report.json nella cartella stampata, poi i file .log e .err dello scenario fallito. Timeout predefinito 120 s per scenario di playtest. I millisecondi includono l'avvio del processo. Codice di uscita, riepilogo mancante, errori di script o risorse rimaste aperte fanno fallire lo scenario.
 

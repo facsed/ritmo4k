@@ -41,7 +41,9 @@ Classe statica, senza autoload, usabile nei test:
 
 La destinazione è `OszImporter.sanitize_name` del percorso relativo, con i livelli uniti da « - ». Così un set già importato da .osz con lo stesso nome viene riconosciuto. Se due origini danno lo stesso nome (confronto senza maiuscole), a ciascuna si aggiunge un breve hash del percorso relativo: è stabile, a differenza di « (2)».
 
-Audio e sfondo si risolvono sui nomi reali della cartella senza distinguere le maiuscole e conservano il nome scritto nella chart, così funzionano anche dove le maiuscole contano. I percorsi passano da `OszImporter.safe_relative_path`. Se è diverso dal percorso dichiarato, il file non si copia.
+Audio e sfondo si risolvono sui nomi reali della cartella senza distinguere le maiuscole e conservano il nome scritto nella chart, così funzionano anche dove le maiuscole contano. I percorsi assoluti, con unità o con `..` si rifiutano. Non si usa `OszImporter.safe_relative_path`, che accorcia i nomi a 120 caratteri e può togliere l'estensione alle chart con titoli lunghi.
+
+Tra elenco e copia i file possono cambiare: ogni set si rilegge subito prima di copiarlo, conservando la destinazione. Così «Riprova errori» funziona dopo aver riparato un set.
 
 ### 4. Scrittura in due tempi, chart per ultime
 
@@ -70,7 +72,7 @@ La logica riceve radici e ambiente come parametri, così si prova senza quei gio
 
 ### 8. Selezione ed elenco
 
-Lo stato della selezione sta in `src/ui/logic/import_selection.gd`, puro e testato: filtro, intervallo, tutti, nessuno, solo nuovi, totali. La schermata usa un solo `Tree` con caselle, che disegna soltanto le righe visibili, e due sezioni.
+Lo stato della selezione sta in `src/ui/logic/import_selection.gd`, puro e testato: filtro, intervallo, tutti, nessuno, solo nuovi, totali. Le voci senza audio, che non si possono importare, si vedono ma non partono selezionate. La schermata usa un solo `Tree` con caselle, che disegna soltanto le righe visibili, e due sezioni.
 
 I testi dicono «Mappe .osu» e «Pack .sm e .ssc», perché AGENTS.md esclude i nomi di altri giochi dalla UI. I nomi compaiono solo nei percorsi dell'utente.
 
