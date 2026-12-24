@@ -51,6 +51,7 @@ var audio_output_device: String = "Default"
 var debug_clock_overlay: bool = false
 # --- Grafica (usate dal rendering) ---
 var debug_perf_overlay: bool = false       ## riquadro con draw call, frame time, VRAM
+var fullscreen: bool = false               ## PC: schermo intero (F11); ignorato su Android
 var vsync_mode: String = "on"              ## PC: "mailbox" | "on" | "off" (su Android il vsync è sempre attivo)
 var max_fps: int = 0                       ## 0 = nessun limite (consigliato su Android: niente blocco a 60)
 # --- v0.4 ---
@@ -85,6 +86,10 @@ var hub_motion: bool = true                ## tavola, braci e spettro animati ne
 var language: String = "it"
 var last_played_osu: String = ""
 var song_sort: String = "title"            ## "title" | "bpm" | "duration" | "nps"
+
+## Modalità della finestra prima dello schermo intero. Sta nei metadati del nodo
+## perché _keys() salva ogni variabile e questa vale solo per la sessione.
+const META_WINDOW_BEFORE := &"window_before_fullscreen"
 
 
 func _ready() -> void:
@@ -124,6 +129,7 @@ func load_settings() -> void:
 		set(key, clampf(value, limits.x, limits.y) if is_finite(value) else limits.z)
 	put_touch_splits(TouchLayout.clean_splits(touch_splits()))
 	_apply_audio_output_device()
+	_apply_fullscreen()
 	_migrate_offsets()
 	refresh_audio_profile(false)
 
@@ -168,6 +174,8 @@ func set_value(key: String, value: Variant) -> void:
 			_apply_audio_output_device()
 			refresh_audio_profile(false)
 	set(key, value)
+	if key == "fullscreen":
+		_apply_fullscreen()
 	save_settings()
 	changed.emit(key)
 
@@ -299,6 +307,18 @@ func _migrate_offsets() -> void:
 	c.mp3_offset_ms = mp3_offset_ms
 	# senza file salvato (primo avvio) non serve scrivere nulla
 	store_offset_config(c, "offsets", FileAccess.file_exists(PATH))
+
+
+func _apply_fullscreen() -> void:
+	if not FullscreenPolicy.can_apply(OS.has_feature("mobile"), DisplayServer.get_name(), OS.get_cmdline_user_args()):
+		return
+	var current: DisplayServer.WindowMode = DisplayServer.window_get_mode()
+	if not FullscreenPolicy.is_fullscreen(current):
+		set_meta(META_WINDOW_BEFORE, current)
+	var before: DisplayServer.WindowMode = get_meta(META_WINDOW_BEFORE, DisplayServer.WINDOW_MODE_WINDOWED)
+	var target: DisplayServer.WindowMode = FullscreenPolicy.target_mode(fullscreen, current, before)
+	if target != current:
+		DisplayServer.window_set_mode(target)
 
 
 func _apply_audio_output_device() -> void:

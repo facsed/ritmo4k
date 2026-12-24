@@ -101,6 +101,7 @@ Rate personalizzato: passo 0,05, combinato con le mod di velocità e limitato tr
 | C-04 | Touch 4K | Lo schermo intero è diviso in quattro zone, una per colonna, indipendenti dalla skin (predefinito 25% ciascuna). Si modificano i tre confini, liberi o a specchio (minimo 10% per zona), la parte alta libera (0–60%) e la visibilità in partita. Campo orizzontale o verticale |
 | C-06 | Salta intro | Disponibile se la prima nota dista almeno 4000·rate ms; porta a `prima − 2200·rate` |
 | C-07 | Upscroll | Solo se la skin lo prevede (UpsideDown), senza impostazione dell'utente |
+| C-08 | Schermo intero | Solo PC. F11 o interruttore in Impostazioni → Gioco; predefinito in finestra, scelta ricordata. Se F11 è il tasto di una colonna vale la colonna (**approvato**) |
 
 ## 10. Calibrazione e audio
 

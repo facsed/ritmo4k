@@ -16,8 +16,9 @@ Gioco ritmico 4K sviluppato in GDScript con Godot 4.8: quattro colonne di note, 
 | --- | --- |
 | Colonne | D, F, J, K da sinistra a destra |
 | Pausa | Esc |
+| Schermo intero o finestra | F11 |
 
-In **Impostazioni** puoi cambiare i tasti, calibrare audio e immagini e regolare le quattro zone di tocco. Il pacchetto è per Windows x64. Il touch è stato provato con input simulati su PC.
+Il gioco parte in finestra e ricorda la modalità scelta. In **Impostazioni** puoi cambiare i tasti, calibrare audio e immagini e regolare le quattro zone di tocco. Il pacchetto è per Windows x64. Il touch è stato provato con input simulati su PC.
 
 ## Libreria e pratica
 

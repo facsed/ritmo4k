@@ -35,6 +35,9 @@ var _reset_confirm: UiConfirm
 var _profile: OptionButton
 var _audio_slider: UiLabeledSlider
 var _visual_slider: UiLabeledSlider
+## Interruttore dello schermo intero: segue anche F11. Assente su mobile.
+var _fullscreen_toggle: CheckButton
+var _is_mobile: bool = OS.has_feature("mobile")
 
 
 ## Editor touch e regolazioni: affiancati, o impilati in verticale.
@@ -93,6 +96,7 @@ func _build() -> void:
 			_touch_row.vertical = tall
 	resized.connect(orient)
 	orient.call()
+	Settings.changed.connect(_on_setting_changed)
 	_reset_confirm = UiConfirm.new()
 	add_child(_reset_confirm)
 	_reset_confirm.confirmed.connect(func() -> void:
@@ -112,6 +116,7 @@ func _show_tab(i: int) -> void:
 	_touch_sliders.clear()
 	_editor = null
 	_touch_row = null
+	_fullscreen_toggle = null
 	for j in _tab_buttons.size():
 		_tab_buttons[j].set_pressed_no_signal(j == i)
 	for c in _content.get_children():
@@ -154,8 +159,15 @@ func _slider(col: Control, title: String, key: String, min_v: float, max_v: floa
 	return s
 
 
-func _toggle(col: Control, title: String, key: String) -> void:
-	col.add_child(Ui.toggle(title, bool(Settings.get(key)), func(on: bool) -> void: Settings.set_value(key, on)))
+func _toggle(col: Control, title: String, key: String) -> CheckButton:
+	var b := Ui.toggle(title, bool(Settings.get(key)), func(on: bool) -> void: Settings.set_value(key, on))
+	col.add_child(b)
+	return b
+
+
+func _on_setting_changed(key: String) -> void:
+	if key == "fullscreen" and _fullscreen_toggle != null:
+		_fullscreen_toggle.set_pressed_no_signal(Settings.fullscreen)
 
 
 ## Riga "titolo + chip a scelta singola" per valori testuali.
@@ -216,6 +228,8 @@ func _build_game() -> void:
 	_toggle(col, "Pratica: pannello ridotto a linguetta", "practice_panel_collapsed")
 	_toggle(col, "PC: usa il mouse come un dito (prova dei layout touch)", "debug_mouse_touch")
 	_section(col, "Grafica")
+	if not _is_mobile:
+		_fullscreen_toggle = _toggle(col, "Schermo intero (F11)", "fullscreen")
 	_choice(col, "Sincronia verticale (PC)", "vsync_mode", ["Veloce", "Attiva", "Spenta"], ["mailbox", "on", "off"])
 	_choice(col, "Limite di fotogrammi", "max_fps", ["Nessuno", "60", "120", "144", "240"], [0, 60, 120, 144, 240])
 	_toggle(col, "Mostra le prestazioni (draw call, tempo per frame)", "debug_perf_overlay")

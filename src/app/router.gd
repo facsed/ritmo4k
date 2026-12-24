@@ -22,6 +22,15 @@ func _ready() -> void:
 	get_tree().root.theme = UiTheme.get_theme()
 
 
+## F11 vale in ogni schermata. In _input, così l'evento non arriva alla partita né ai pulsanti;
+## la riassegnazione dei tasti nelle Impostazioni lo riceve prima di questo autoload.
+func _input(event: InputEvent) -> void:
+	if OS.has_feature("mobile") or not FullscreenPolicy.is_toggle(event, Settings.keys_mania):
+		return
+	get_viewport().set_input_as_handled()
+	Settings.set_value("fullscreen", not Settings.fullscreen)
+
+
 ## Va a una schermata e svuota la cronologia (es. tornare all'hub senza cicli).
 func goto_root(scene_path: String) -> void:
 	_history.clear()

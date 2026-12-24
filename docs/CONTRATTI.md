@@ -151,6 +151,11 @@ Funzioni: `offset_config()`, `store_offset_config(c, key="offsets")`, `device_au
 `apply_offsets_to(clock, osu_path)`. Migrazione automatica dei vecchi valori al primo avvio.
 `PlaySettings.mp3_offset_ms` aggiunto; `audio_offset_ms` ora è l'offset del profilo attivo.
 
+### Schermo intero (PC)
+`Settings.fullscreen` (predefinito `false`): `set_value("fullscreen", on)` salva e applica subito;
+`load_settings()` la riapplica all'avvio. `Router` la alterna con F11, salvo F11 in `keys_mania`.
+Regole pure in `FullscreenPolicy` (src/app/fullscreen_policy.gd). Ignorata su mobile, headless e `--foto`.
+
 ### Calibrazione (solo logica e audio)
 - `CalibrationStats` (src/core/audio/calibration_stats.gd): `compute(deltas_ms) -> CalibrationStats.Estimate`
   con `offset_ms` (media troncata 10% degli inlier: il valore da salvare), `median_ms`,

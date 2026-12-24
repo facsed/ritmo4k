@@ -1,5 +1,9 @@
 # Cronologia
 
+## Prossima versione
+
+- **Schermo intero su PC.** Si attiva con F11 o da Impostazioni → Gioco → Grafica. Il gioco parte in finestra e ricorda la scelta.
+
 ## 0.9.0 · Eclissi Cremisi
 
 - **Home nuova.** Tema Eclissi Cremisi con illustrazione animata: segue il mouse, reagisce ai bassi e si può fermare con «Animazioni». I colori valgono in tutti i menu.
