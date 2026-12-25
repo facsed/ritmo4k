@@ -112,6 +112,11 @@ func unfreeze(now_usec: int) -> void:
 	_frozen = false
 	_est_usec = now_usec
 	_last_sample_usec = -1  # il primo campione dopo la pausa non deve vedere un dt enorme
+	# Il mixer si ferma e riparte solo a blocchi: dopo la pausa l'audio è spostato fino a un blocco
+	# (23 ms su Android) rispetto alla stima. Ci si riaggancia subito, come dopo un seek: con la
+	# correzione lenta le prime note restavano fuori tempo per qualche secondo.
+	_n = 0
+	_far_count = 0
 
 
 func is_frozen() -> bool:

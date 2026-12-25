@@ -52,3 +52,9 @@ func test_tempo_di_giudizio_al_rate() -> void:
 	c._running = true
 	assert_almost(c.time_ms_ago(20_000), 970.0, 0.001, "20 ms reali = 30 ms di brano a 1,5x")
 	c.free()
+
+
+func test_eta_precisa_solo_se_credibile() -> void:
+	assert_eq(TouchTimes.refine_age(7_640, 8), 7_640, "nanosecondi: niente arrotondamento")
+	assert_eq(TouchTimes.refine_age(90_000, 8), 8_000, "orologi diversi: vale quella in ms")
+	assert_eq(TouchTimes.refine_age(-500, 0), 0, "mai nel futuro")

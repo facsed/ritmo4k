@@ -30,6 +30,7 @@ var _at := PackedInt64Array()
 var _view: JavaObject = null
 var _listener: JavaObject = null
 var _system_clock: JavaClass = null
+var _system: JavaClass = null  # solo se l'ora in nanosecondi è disponibile
 
 
 ## Registra un tocco avvenuto all'istante at_usec (scala di Time.get_ticks_usec).
@@ -87,7 +88,9 @@ func attach() -> bool:
 		return false
 	_system_clock = JavaClassWrapper.wrap("android.os.SystemClock")
 	# Preparata qui: la prima lettura di una classe Java è lenta e non deve capitare a metà partita.
-	JavaClassWrapper.wrap("android.view.MotionEvent")
+	var motion: JavaClass = JavaClassWrapper.wrap("android.view.MotionEvent")
+	# Da Android 14 l'ora degli eventi c'è anche in nanosecondi; prima solo in ms interi.
+	_system = JavaClassWrapper.wrap("java.lang.System") if motion != null and motion.has_java_method("getEventTimeNanos") else null
 	_view = game_view(activity)
 	if _view == null or _system_clock == null:
 		push_warning("Vista del gioco non trovata: i tocchi usano l'ora di consegna.")
@@ -133,5 +136,15 @@ func _on_touch(_touched: JavaObject, event: JavaObject) -> bool:
 	if not pressed and action != ACTION_UP and action != ACTION_POINTER_UP:
 		return false
 	var age_ms: int = maxi(0, int(_system_clock.uptimeMillis()) - int(event.getEventTime()))
-	record(int(event.getPointerId(event.getActionIndex())), pressed, Time.get_ticks_usec() - age_ms * 1000)
+	var age_usec: int = age_ms * 1000
+	if _system != null:
+		@warning_ignore("integer_division")
+		age_usec = refine_age((int(_system.nanoTime()) - int(event.getEventTimeNanos())) / 1000, age_ms)
+	record(int(event.getPointerId(event.getActionIndex())), pressed, Time.get_ticks_usec() - age_usec)
 	return false
+
+
+## Età in microsecondi: quella precisa se concorda con quella in ms (che sbaglia fino a 1 ms per
+## lato, più il tempo fra le due letture), altrimenti quella in ms.
+static func refine_age(precise_usec: int, age_ms: int) -> int:
+	return precise_usec if precise_usec >= 0 and absi(precise_usec - age_ms * 1000) <= 3000 else age_ms * 1000

@@ -193,3 +193,27 @@ func test_latenza_pitch_shift() -> void:
 		var fx := AudioServer.get_bus_effect(AudioServer.get_bus_index(SongClock.PITCH_BUS), 0) as AudioEffectPitchShift
 		assert_eq(256 << int(fx.fft_size), SongClock.pitch_fft_samples(rate), "finestra a %.2f×" % rate)
 	clock.free()
+
+
+## Alla ripresa l'audio può essere spostato di un blocco del mixer: le prime note non devono pagarlo.
+func test_riaggancio_rapido_dopo_la_pausa() -> void:
+	for shift: float in [-23.0, 23.0]:
+		var c := _running(0.0)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 7
+		var now: int = 0
+		for i in 600:
+			now += FRAME
+			c.feed_audio(now / 1000.0 + rng.randfn(0.0, 8.0), now)
+		c.freeze(now)
+		var lost: int = 5000 * MS
+		now += lost
+		c.unfreeze(now)
+		var worst: float = 0.0
+		for i in 120:
+			now += FRAME
+			var truth: float = (now - lost) / 1000.0 + shift
+			c.feed_audio(truth + rng.randfn(0.0, 8.0), now)
+			if i >= 30:
+				worst = maxf(worst, absf(c.predicted_at(now) - truth))
+		assert_true(worst < 5.0, "scarto massimo da mezzo secondo in poi: %.1f ms (spostamento %+d)" % [worst, int(shift)])
