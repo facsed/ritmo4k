@@ -80,3 +80,39 @@ func test_spento_lascia_tutto_alla_gui() -> void:
 	r.set_enabled(false)
 	assert_false(r.handle_event(_touch(1, false, Vector2(500, 500))), "spento: niente rilasci dopo")
 	r.free()
+
+
+## Android: dopo mezzo secondo a dito fermo arriva una seconda pressione (long_press).
+func test_dito_fermo_non_spezza_la_nota_lunga() -> void:
+	var r := _router()
+	r._mania_zones = TouchInputRouter.compute_mania_zones(Vector2(1000, 1000))
+	var log: Array[String] = []
+	r.lane_pressed.connect(func(_l: int, _t: float) -> void: log.append("giù"))
+	r.lane_released.connect(func(_l: int, _t: float) -> void: log.append("su"))
+	r.handle_event(_touch(0, true, Vector2(500, 900)))
+	var held := _touch(0, true, Vector2(500, 900))
+	held.long_press = true
+	assert_true(r.handle_event(held), "è ancora il dito di gioco")
+	assert_eq(log, ["giù"] as Array[String], "nessun rilascio e nessun colpo in più")
+	r.handle_event(_touch(0, false, Vector2(500, 900)))
+	assert_eq(log, ["giù", "su"] as Array[String], "un solo rilascio, alla fine")
+	r.free()
+
+
+## Il colpo vale all'istante del tocco e non a quello in cui Godot lo consegna.
+func test_tocco_datato_all_istante_vero() -> void:
+	var r := _router()
+	r._mania_zones = TouchInputRouter.compute_mania_zones(Vector2(1000, 1000))
+	var c := SongClock.new()
+	c._running = true
+	c._smoother.unfreeze(Time.get_ticks_usec())
+	r._clock = c
+	var times: Array[float] = []
+	r.lane_pressed.connect(func(_l: int, t: float) -> void: times.append(t))
+	r._times.record(0, true, Time.get_ticks_usec() - 30_000)
+	var e := _touch(0, true, Vector2(500, 900))
+	r._input(e)
+	r.handle_event(e)
+	assert_almost(c.time_ms() - times[0], 30.0, 3.0, "30 ms prima della consegna")
+	c.free()
+	r.free()

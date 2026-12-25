@@ -458,6 +458,10 @@ func _finish_listen() -> void:
 		_buttons("Ripeti", _start_listen, AVANTI_FASE_2, func() -> void: _show_align())
 	else:
 		_text("La stima non è affidabile: conviene ripetere. Se salti, resta l'offset audio salvato (%s)." % UiFormat.signed_ms(_flow.audio_offset_ms, 0), "SmallLabel")
+		if _flow.can_use_estimate():
+			_panel_col.add_child(Ui.button("Usa comunque %s" % UiFormat.signed_ms(e.offset_ms, 0), func() -> void:
+				_flow.use_estimate()
+				_show_align(), "GhostButton", UiTheme.TOUCH_MIN))
 		_buttons("Salta", func() -> void: _show_align(), "Ripeti l'ascolto", _start_listen)
 
 

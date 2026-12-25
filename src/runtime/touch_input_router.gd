@@ -45,6 +45,9 @@ var _tracker := FingerLaneTracker.new()
 var _mania_zones: Array[Rect2] = []
 var _key_lanes: Dictionary = {}   # keycode -> corsia
 var _mouse_down: bool = false
+## Ora vera dei tocchi (Android) ed età di quello in consegna.
+var _times := TouchTimes.new()
+var _touch_age_usec: int = 0
 var _input_mode := ImmediateInputMode.new()  # Input.use_accumulated_input = false finché siamo nell'albero
 
 
@@ -67,10 +70,12 @@ func setup(clock: SongClock, lanes: int = 4) -> void:
 ## project.godot ha anche input_devices/buffering/agile_event_flushing = true (Android).
 func _enter_tree() -> void:
 	_input_mode.engage()
+	_times.attach()
 
 
 func _exit_tree() -> void:
 	_input_mode.release()
+	_times.detach()
 
 
 func _ready() -> void:
@@ -128,6 +133,14 @@ func _notification(what: int) -> void:
 		release_all()
 
 
+## Qui si legge soltanto l'ora del tocco. Passano tutti i tocchi, anche quelli destinati ai pulsanti:
+## così ognuno ritira la propria e non quella di un altro. Il colpo resta in _unhandled_input.
+func _input(event: InputEvent) -> void:
+	var t := event as InputEventScreenTouch
+	if t != null and t.device != InputEvent.DEVICE_ID_EMULATION and not (t.pressed and t.long_press):
+		_touch_age_usec = _times.take(t.index, t.pressed, Time.get_ticks_usec())
+
+
 ## Perché _unhandled_input e non _input: in _input il router vedeva gli eventi PRIMA dei pulsanti
 ## e, con il mouse come dito, ne consumava i rilasci (bug del wizard v0.3). Qui arrivano solo gli
 ## eventi che nessun Control ha preso: un tocco su un pulsante resta al pulsante. Per questo i
@@ -145,20 +158,26 @@ func handle_event(event: InputEvent) -> bool:
 		return false
 	if event is InputEventScreenTouch:
 		var t := event as InputEventScreenTouch
+		var age: int = _touch_age_usec
+		_touch_age_usec = 0
 		# Tocco "finto" creato dal mouse (emulate_touch_from_mouse): con mouse_as_touch il mouse
 		# conta già come dito 0, contarlo due volte farebbe due colpi per clic.
 		if mouse_as_touch and t.device == InputEvent.DEVICE_ID_EMULATION:
 			return false
+		# Dito fermo da mezzo secondo: Godot su Android manda una seconda pressione dello stesso dito.
+		# Non è un colpo, e trattarla da pressione spezzerebbe la nota lunga che il dito sta tenendo.
+		if t.pressed and t.long_press:
+			return _game_touches.has(t.index)
 		if t.pressed:
 			if _is_blocked(t.position):
 				return false
 			_game_touches[t.index] = true
-			_emit(_tracker.touch_down(t.index, _lane_at(t.position)), _now())
+			_emit(_tracker.touch_down(t.index, _lane_at(t.position)), _now(age))
 			return true
 		if not _game_touches.has(t.index):
 			return false  # dito partito su un pulsante: il rilascio è suo
 		_game_touches.erase(t.index)
-		_emit(_tracker.touch_up(t.index), _now())
+		_emit(_tracker.touch_up(t.index), _now(age))
 		return true
 	if event is InputEventScreenDrag:
 		var d := event as InputEventScreenDrag
@@ -219,8 +238,9 @@ func _is_blocked(p: Vector2) -> bool:
 	return false
 
 
-func _now() -> float:
-	return _clock.time_ms() if _clock != null else 0.0
+## Tempo della canzone all'istante dell'evento, avvenuto age_usec microsecondi fa.
+func _now(age_usec: int = 0) -> float:
+	return _clock.time_ms_ago(age_usec) if _clock != null else 0.0
 
 
 func _emit(events: Array[Vector2i], t: float) -> void:

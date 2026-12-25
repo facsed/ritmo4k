@@ -176,6 +176,18 @@ func finish_listen() -> CalibrationStats.Estimate:
 	return listen_estimate
 
 
+## La stima incerta si può comunque usare se i tocchi validi bastano: anche con ±15 ms avvicina
+## più di un offset mai misurato, e la verifica la rifinisce.
+func can_use_estimate() -> bool:
+	return listen_estimate != null and listen_estimate.inlier_count >= CalibrationStats.MIN_INLIERS
+
+
+## Il giocatore sceglie di tenere la stima incerta.
+func use_estimate() -> void:
+	if can_use_estimate():
+		audio_offset_ms = clampf(roundf(listen_estimate.offset_ms), -AUDIO_RANGE_MS, AUDIO_RANGE_MS)
+
+
 ## true se la fase 1 va chiusa al tempo grezzo t (dopo l'ultimo battito + margine).
 func listen_should_end(raw_ms: float) -> bool:
 	return step == Step.LISTEN and raw_ms >= tap_end_ms()

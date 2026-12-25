@@ -210,6 +210,11 @@ func time_ms() -> float:
 	return raw_time_ms() - judge_offset_ms()
 
 
+## Tempo di giudizio di age_usec microsecondi fa: per gli eventi consegnati dopo che sono avvenuti.
+func time_ms_ago(age_usec: int) -> float:
+	return time_ms() - (float(age_usec) * 0.001 * _rate if is_playing() else 0.0)
+
+
 ## Tempo di giudizio (nome esplicito; identico a time_ms()).
 func judge_time_ms() -> float:
 	return time_ms()

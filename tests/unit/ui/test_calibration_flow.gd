@@ -200,3 +200,28 @@ func test_ritocco_da_offset_visivo_fuori_scala() -> void:
 	assert_eq(f.visual_offset_ms, 420.0, "non oltre il valore di partenza")
 	f.nudge_visual(-1.0)
 	assert_eq(f.visual_offset_ms, 419.0)
+
+
+## Tocchi irregolari: la stima resta "non affidabile", ma chi gioca può scegliere di usarla.
+func test_stima_incerta_utilizzabile_a_scelta() -> void:
+	var f := CalibrationFlow.new("speakers", 5.0, 0.0)
+	f.start_listen()
+	var i: int = 0
+	for b in CalibrationFlow.tap_beats():
+		f.add_listen_tap(b + 80.0 + (30.0 if i % 2 == 0 else -30.0))
+		i += 1
+	assert_false(f.finish_listen().is_reliable, "dispersione alta")
+	assert_almost(f.audio_offset_ms, 5.0, 0.001, "da sola non cambia l'offset")
+	assert_true(f.can_use_estimate(), "abbastanza tocchi")
+	f.use_estimate()
+	assert_almost(f.audio_offset_ms, 80.0, 1.0, "offset scelto")
+
+
+func test_pochi_tocchi_non_utilizzabili() -> void:
+	var f := CalibrationFlow.new("speakers", 5.0, 0.0)
+	f.start_listen()
+	f.add_listen_tap(CalibrationFlow.tap_beats()[6] + 80.0)
+	f.finish_listen()
+	f.use_estimate()
+	assert_false(f.can_use_estimate(), "un tocco solo")
+	assert_almost(f.audio_offset_ms, 5.0, 0.001, "offset invariato")
