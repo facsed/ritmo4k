@@ -276,3 +276,6 @@ Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tie
 ### HUD
 - `GameHud.set_values()` va chiamata a ogni frame come prima: confronta valori quantizzati e non fa
   nulla se non cambia niente di visibile. `HitErrorBar` si ridisegna solo mentre le tacche sfumano.
+- `SongClock.time_ms_ago(age_usec)`: tempo di giudizio di qualche istante fa. `TouchInputRouter` lo usa con
+  `TouchTimes` (src/runtime/touch_times.gd), che su Android registra l'ora vera dei tocchi; altrove l'età è 0.
+- `DisplayRate` (src/app/display_rate.gd), creato da `Router`, chiede ad Android la frequenza dello schermo.

@@ -7,6 +7,11 @@
 - **Orientamento dei menu.** Sul telefono i menu possono stare in verticale, indipendentemente dalla partita. Il predefinito è orizzontale.
 - **Contatore FPS.** «Mostra prestazioni» funziona nei menu e in partita, su PC e telefono: solo FPS oppure tutti i dettagli.
 - **Tasto Indietro su Android.** Torna alla schermata precedente; prima chiudeva il gioco.
+- **Più di 60 FPS su Android.** Il gioco chiede al telefono la frequenza più alta dello schermo (90, 120, 144 Hz).
+- **Menu più leggeri.** Il fondale non viene ricalcolato a ogni fotogramma.
+- **Tocchi più precisi su Android.** Il colpo vale quando il dito tocca lo schermo, a qualsiasi FPS. Chi aveva già calibrato deve rifarlo.
+- **Note lunghe su Android.** Un dito fermo per mezzo secondo non le spezza più.
+- **Calibrazione.** Con tocchi irregolari la stima si può usare comunque e rifinire nella verifica.
 
 ## 0.9.0 · Eclissi Cremisi
 

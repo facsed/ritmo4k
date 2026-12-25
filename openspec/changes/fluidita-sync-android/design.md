@@ -1,0 +1,22 @@
+# Design
+
+## Context
+
+Android 15 fa partire i giochi a 60 Hz (godot#104179). Swappy legge la frequenza solo quando nasce la swapchain e da lì richiede quella. Godot consegna i tocchi a inizio frame, senza la loro ora. Il driver OpenSL ES dichiara latenza 0.
+
+## Goals / Non-Goals
+
+**Goals:** togliere i blocchi noti senza plugin né modifiche al motore, con lo stesso aspetto.
+**Non-Goals:** compensare da soli la latenza audio del telefono, che cambia da modello a modello: resta alla calibrazione.
+
+## Decisions
+
+- `Surface.setFrameRate()` tramite `AndroidRuntime`, poi si reimposta il vsync per ricreare la swapchain. Alternativa scartata: spegnere Swappy, che toglie anche la regolarità dei frame.
+- `OnTouchListener` sulla vista di Godot, attivo solo con il router presente. Alternativa scartata: un plugin Kotlin, che richiede la build Gradle.
+- Se un aggancio non riesce si torna al comportamento precedente.
+
+## Risks / Trade-offs
+
+- [Android può rifiutare la frequenza con risparmio energetico o telefono caldo] → si smette dopo dieci prove e si riprova al ritorno nell'app.
+- [Pipeline sempre attiva: fino a un frame in più fra disegno e schermo] → è costante e la copre l'offset visivo.
+- [L'ora vera anticipa i colpi rispetto a prima] → chi aveva già calibrato sul telefono deve rifarlo.

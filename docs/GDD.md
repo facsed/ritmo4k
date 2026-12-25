@@ -105,6 +105,8 @@ Rate personalizzato: passo 0,05, combinato con le mod di velocità e limitato tr
 | C-09 | Importazione su Android | Selettore di file del sistema, più file insieme, senza permessi di archiviazione (**approvato**) |
 | C-10 | Orientamento dei menu | Solo telefono e tablet. Vale per tutto ciò che non è la partita; predefinito orizzontale, modificabile in verticale (**approvato**) |
 | C-11 | Contatore delle prestazioni | Spento, solo FPS o dettagli, nei menu e in partita, su PC e mobile (**approvato**); predefinito spento |
+| C-12 | Frequenza su Android | Sempre la più alta dello schermo alla risoluzione in uso; vsync e limite FPS si scelgono solo su PC |
+| C-13 | Istante dei tocchi | Su Android vale l'ora registrata dal sistema, non quella di consegna. La pressione lunga di Android non è un colpo |
 
 ## 10. Calibrazione e audio
 
