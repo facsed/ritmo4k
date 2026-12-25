@@ -3,6 +3,10 @@
 ## Prossima versione
 
 - **Schermo intero su PC.** Si attiva con F11 o da Impostazioni → Gioco → Grafica. Il gioco parte in finestra e ricorda la scelta.
+- **Importazione su Android.** «Sfoglia i file» apre il selettore del telefono: si naviga in tutte le cartelle e si scelgono più mappe, pack e skin insieme, senza dare permessi all'app.
+- **Orientamento dei menu.** Sul telefono i menu possono stare in verticale, indipendentemente dalla partita. Il predefinito è orizzontale.
+- **Contatore FPS.** «Mostra prestazioni» funziona nei menu e in partita, su PC e telefono: solo FPS oppure tutti i dettagli.
+- **Tasto Indietro su Android.** Torna alla schermata precedente; prima chiudeva il gioco.
 
 ## 0.9.0 · Eclissi Cremisi
 

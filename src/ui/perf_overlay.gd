@@ -1,20 +1,24 @@
-## Riquadro delle prestazioni in sovraimpressione (strumento di sviluppo).
+## Contatore delle prestazioni sopra ogni schermata, menu e partita. Lo crea e lo aggiorna Router.
 ##
-## Mostra, aggiornati 4 volte al secondo:
+## "fps": una riga con FPS, tempo medio e 99° percentile dei frame, frequenza dello schermo.
+## "full" mostra anche, aggiornati 4 volte al secondo:
 ## - draw call, primitive e oggetti disegnati nell'ultimo frame (RenderingServer.get_rendering_info
 ##   per tutto il renderer, più i contatori "canvas" del viewport principale se il renderer li fornisce);
 ## - memoria video usata (totale e texture);
 ## - durata del frame (intervallo fra due _process): media e 99° percentile sugli ultimi 300 frame,
 ##   più il tempo CPU di _process.
-## Si attiva con l'argomento "--perf" (dopo "--" sulla riga di comando) o con l'impostazione di
-## debug "debug_perf_overlay" (se esiste in Settings). Con "--perf-log" stampa anche un riepilogo
-## sulla console ogni 2 secondi: serve per misurare da riga di comando senza guardare lo schermo.
+## Si sceglie in Impostazioni → Gioco → Grafica (Settings.perf_overlay). L'argomento "--perf" (dopo
+## "--" sulla riga di comando) forza "full"; "--perf-log" stampa anche un riepilogo sulla console
+## ogni 2 secondi, per misurare senza guardare lo schermo.
 ##
 ## Niente allocazioni per frame: il buffer dei tempi è circolare e preallocato; il testo (che
 ## crea stringhe) si ricompone solo 4 volte al secondo.
 class_name PerfOverlay
 extends CanvasLayer
 
+const OFF := "off"
+const FPS := "fps"
+const FULL := "full"
 const WINDOW := 300
 const REFRESH_USEC := 250000
 const LOG_USEC := 2000000
@@ -81,52 +85,44 @@ var texture_mem_mb: float = 0.0
 ## Massimo delle draw call nella finestra corrente del log (per riportare i picchi).
 var peak_draw_calls: int = 0
 var log_to_console: bool = false
-var tag: String = ""
+var mode: String = FULL
 
 var _label: Label
-var _panel: ColorRect
+var _panel: PanelContainer
 var _last_usec: int = 0
 var _refresh_at: int = 0
 var _log_at: int = 0
 
 
-## Aggiunge il riquadro a parent se richiesto (argomento --perf o impostazione di debug).
-static func attach_if_requested(parent: Node, p_tag: String = "") -> PerfOverlay:
-	if not is_requested():
-		return null
-	var o := PerfOverlay.new()
-	o.tag = p_tag
-	o.log_to_console = "--perf-log" in OS.get_cmdline_user_args()
-	parent.add_child(o)
-	return o
+static func requested_mode(setting: String, user_args: PackedStringArray) -> String:
+	if "--perf" in user_args or "--perf-log" in user_args:
+		return FULL
+	return setting if setting in [FPS, FULL] else OFF
 
 
-static func is_requested() -> bool:
-	var args: PackedStringArray = OS.get_cmdline_user_args()
-	if "--perf" in args or "--perf-log" in args:
-		return true
-	# L'impostazione appartiene all'Orchestrator: la leggiamo solo se esiste.
-	var settings: Node = Engine.get_main_loop().root.get_node_or_null("Settings") if Engine.get_main_loop() is SceneTree else null
-	if settings != null:
-		var v: Variant = settings.get("debug_perf_overlay")
-		return v is bool and v
-	return false
+func set_mode(value: String) -> void:
+	mode = value
+	_refresh_at = 0  # si aggiorna al prossimo frame
 
 
 func _ready() -> void:
 	layer = 120
-	_panel = ColorRect.new()
-	_panel.color = Color(0, 0, 0, 0.55)
+	process_mode = Node.PROCESS_MODE_ALWAYS  # misura anche con la partita in pausa
+	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.position = Vector2(8, 8)
-	_panel.size = Vector2(300, 118)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(0, 0, 0, 0.6)
+	box.set_corner_radius_all(6)
+	box.content_margin_left = 8
+	box.content_margin_right = 8
+	box.content_margin_top = 3
+	box.content_margin_bottom = 3
+	_panel.add_theme_stylebox_override("panel", box)
 	add_child(_panel)
 	_label = Label.new()
-	_label.position = Vector2(14, 10)
-	_label.add_theme_font_size_override("font_size", 13)
 	_label.add_theme_color_override("font_color", Color(0.85, 1.0, 0.85))
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_label)
+	_panel.add_child(_label)
 	_last_usec = Time.get_ticks_usec()
 	_refresh_at = _last_usec + REFRESH_USEC
 	_log_at = _last_usec + LOG_USEC
@@ -141,15 +137,31 @@ func _process(_delta: float) -> void:
 	peak_draw_calls = maxi(peak_draw_calls, draw_calls)
 	if now >= _refresh_at:
 		_refresh_at = now + REFRESH_USEC
-		_label.text = summary_text()
-		# in basso a sinistra: non copre salute, punteggio e pulsante di pausa
-		var vh: float = get_viewport().get_visible_rect().size.y
-		_panel.position = Vector2(8, vh - _panel.size.y - 8.0)
-		_label.position = _panel.position + Vector2(6, 2)
+		_label.text = summary_text() if mode == FULL else fps_text()
+		_place()
 	if log_to_console and now >= _log_at:
 		_log_at = now + LOG_USEC
-		print("[perf] ", tag, " ", summary_text().replace("\n", " | "), " | picco dc ", peak_draw_calls)
+		print("[perf] ", _scene_name(), " ", summary_text().replace("\n", " | "), " | picco dc ", peak_draw_calls)
 		peak_draw_calls = 0
+
+
+## Nei menu in alto al centro, dove le schermate lasciano spazio fra titolo e comandi. In partita
+## in basso a sinistra: non copre salute, punteggio e pulsante di pausa. Sempre fuori dalla tacca.
+func _place() -> void:
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	# In verticale la partita tiene 1280 px logici sul lato corto: senza scala il testo sarebbe minuscolo.
+	_label.add_theme_font_size_override("font_size", roundi(16.0 * maxf(1.0, minf(view.x, view.y) / 720.0)))
+	_panel.reset_size()
+	var insets: Vector4 = UiSafeArea.safe_insets(view)
+	if _scene_name() == "gameplay_screen":
+		_panel.position = Vector2(insets.x + 8.0, view.y - insets.w - 8.0 - _panel.size.y)
+	else:
+		_panel.position = Vector2((view.x - _panel.size.x) * 0.5, insets.y)
+
+
+func _scene_name() -> String:
+	var scene: Node = get_tree().current_scene
+	return scene.scene_file_path.get_file().get_basename() if scene != null else ""
 
 
 func _read_counters() -> void:
@@ -166,9 +178,15 @@ func _read_counters() -> void:
 			RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME)
 
 
-## Testo del riquadro (crea stringhe: chiamarla di rado).
+func fps_text() -> String:
+	var ms: float = frames.mean()
+	var hz: float = DisplayServer.screen_get_refresh_rate()
+	return "%d FPS · %s ms · p99 %s ms%s" % [roundi(1000.0 / maxf(0.001, ms)), UiFormat.decimal(ms, 1),
+			UiFormat.decimal(frames.percentile(0.99), 1), " · %d Hz" % roundi(hz) if is_finite(hz) and hz > 0.0 else ""]
+
+
+## Testo completo (crea stringhe: chiamarla di rado).
 func summary_text() -> String:
-	var fps: float = 1000.0 / maxf(0.001, frames.mean())
-	return "draw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nframe %.2f ms medio, p99 %.2f ms (%.0f fps)\nCPU _process %.2f ms medio, p99 %.2f ms" % [
+	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nCPU _process %.2f ms medio, p99 %.2f ms" % [
 		draw_calls, canvas_draw_calls, primitives, objects, canvas_items, video_mem_mb, texture_mem_mb,
-		frames.mean(), frames.percentile(0.99), fps, cpu.mean(), cpu.percentile(0.99)]
+		cpu.mean(), cpu.percentile(0.99)]

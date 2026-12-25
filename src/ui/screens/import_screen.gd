@@ -1,8 +1,8 @@
 ## Importazione di mappe (.osz) e skin (.osk).
 ## PC: selettore di file del sistema + trascinamento dei file sulla finestra.
-## Android/iOS: spiega dove mettere i file e scansiona le cartelle di importazione
-## (Download se accessibile, altrimenti user://import/). Su tutte le piattaforme c'è anche
-## "Riscansiona libreria".
+## Android: selettore di file del sistema, che naviga in tutte le cartelle senza permessi. I file
+## scelti arrivano come indirizzi "content://": li copia Imports (vedi ContentFile).
+## Su tutte le piattaforme c'è anche "Riscansiona libreria".
 class_name ImportScreen
 extends UiScreen
 
@@ -157,26 +157,26 @@ func _build_pc(col: VBoxContainer) -> void:
 
 
 func _build_mobile_help(col: VBoxContainer) -> void:
-	var l := Ui.label("Come importare sul telefono", "HeaderLabel")
-	col.add_child(l)
-	var t := Ui.label("1. Scarica i pacchetti .osz (mappe), .zip (pack) o .osk (skin) dal browser: finiscono nella cartella Download.\n2. Oppure copiali via USB nella cartella di importazione del gioco indicata qui sotto.\n3. Tocca \"Importa tutti\".", "")
+	col.add_child(Ui.button("Sfoglia i file", _open_dialog.bind(""), "AccentButton", 72))
+	var t := Ui.label("Scegli mappe .osz, pack .zip (.sm e .ssc) o skin .osk da qualsiasi cartella del telefono, da una scheda SD o dal cloud. Tieni premuto su un file per sceglierne più di uno.", "MutedLabel")
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(t)
 
 
-## Cartelle osservate: Download (se accessibile) e user://import/.
+## Cartella osservata su PC. Su Android le app non possono leggere Download: si usa il selettore.
 func _import_dirs() -> Array[String]:
 	var dirs: Array[String] = []
-	if _is_mobile():
-		var dl: String = OS.get_system_dir(OS.SYSTEM_DIR_DOWNLOADS)
-		if dl != "" and DirAccess.dir_exists_absolute(dl):
-			dirs.append(dl)
-	dirs.append(IMPORT_DIR)
+	if not _is_mobile():
+		dirs.append(IMPORT_DIR)
 	return dirs
 
 
 func _build_folder_section(col: VBoxContainer) -> void:
 	col.add_child(Menu.divider())
+	if _is_mobile():
+		_scan_button = Ui.button("Riscansiona libreria", _rescan)
+		col.add_child(_scan_button)
+		return
 	col.add_child(Menu.heading("Cartelle di importazione", 26))
 	for d in _import_dirs():
 		var p := Ui.label(ProjectSettings.globalize_path(d), "MonoLabel")
@@ -190,10 +190,9 @@ func _build_folder_section(col: VBoxContainer) -> void:
 	var all := Ui.button("Importa tutti", _import_from_folders)
 	Ui.expand(all)
 	buttons.add_child(all)
-	if not _is_mobile():
-		var open := Ui.button("Apri cartella", func() -> void: OS.shell_open(ProjectSettings.globalize_path(IMPORT_DIR)))
-		Ui.expand(open)
-		buttons.add_child(open)
+	var open := Ui.button("Apri cartella", func() -> void: OS.shell_open(ProjectSettings.globalize_path(IMPORT_DIR)))
+	Ui.expand(open)
+	buttons.add_child(open)
 	_scan_button = Ui.button("Riscansiona libreria", _rescan)
 	Ui.expand(_scan_button)
 	buttons.add_child(_scan_button)
@@ -213,6 +212,8 @@ func _pending_files() -> PackedStringArray:
 
 
 func _refresh_folder_list() -> void:
+	if _folder_list == null:
+		return
 	for c in _folder_list.get_children():
 		c.queue_free()
 	var files: PackedStringArray = _pending_files()
@@ -222,6 +223,7 @@ func _refresh_folder_list() -> void:
 
 # ------------------------------------------------------------------ importazione
 
+## Senza filtro il selettore mostra tutto: Android non conosce .osz e .osk e li renderebbe grigi.
 func _open_dialog(filter: String) -> void:
 	if _dialog != null:
 		_dialog.queue_free()
@@ -229,7 +231,8 @@ func _open_dialog(filter: String) -> void:
 	_dialog.access = FileDialog.ACCESS_FILESYSTEM
 	_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
 	_dialog.use_native_dialog = true
-	_dialog.filters = PackedStringArray([filter])
+	if filter != "":
+		_dialog.filters = PackedStringArray([filter])
 	_dialog.title = "Scegli i file da importare"
 	_dialog.files_selected.connect(func(paths: PackedStringArray) -> void: _import_files(paths))
 	add_child(_dialog)

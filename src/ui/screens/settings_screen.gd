@@ -205,6 +205,8 @@ func _build_game() -> void:
 	_section(col, "Velocità")
 	_slider(col, "Velocità di scorrimento", "scroll_speed", 1, 40, 1, func(v: float) -> String: return str(roundi(v)))
 	_section(col, "Campo di gioco")
+	if _is_mobile:
+		_choice(col, "Orientamento dei menu", "menu_orientation", ["Orizzontale", "Verticale"], ["landscape", "portrait"])
 	_choice(col, "Orientamento in partita", "mania_layout", ["Orizzontale", "Verticale"], ["landscape", "portrait"])
 	_section(col, "Punteggio e audio")
 	_choice(col, "Modalità punteggio", "scoring_mode", ["Classica", "Moderna"],
@@ -232,7 +234,7 @@ func _build_game() -> void:
 		_fullscreen_toggle = _toggle(col, "Schermo intero (F11)", "fullscreen")
 	_choice(col, "Sincronia verticale (PC)", "vsync_mode", ["Veloce", "Attiva", "Spenta"], ["mailbox", "on", "off"])
 	_choice(col, "Limite di fotogrammi", "max_fps", ["Nessuno", "60", "120", "144", "240"], [0, 60, 120, 144, 240])
-	_toggle(col, "Mostra le prestazioni (draw call, tempo per frame)", "debug_perf_overlay")
+	_choice(col, "Mostra prestazioni", "perf_overlay", ["No", "FPS", "Dettagli"], [PerfOverlay.OFF, PerfOverlay.FPS, PerfOverlay.FULL])
 
 
 ## Scheda Offset: modello a 3 livelli (profilo del dispositivo audio, schermo, mappa).

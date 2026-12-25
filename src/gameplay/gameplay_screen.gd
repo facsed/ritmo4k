@@ -70,9 +70,7 @@ var _first_ms: float = 0.0
 var _last_ms: float = 0.0
 var _loop_a: float = -1.0
 var _loop_b: float = -1.0
-var _orientation_set: bool = false
 var _frame_policy := FrameRatePolicy.new()
-var _perf: PerfOverlay
 var _beats := BeatTracker.new()
 var _kiai_amount: float = 0.0
 const BEAT_PULSE := &"beat_pulse"
@@ -110,11 +108,9 @@ func _ready() -> void:
 		_skin = SkinLoader.load_skin_dir(str(_args["skin"]))
 	_skin.ln_visual_cut_ms = Settings.ln_visual_cut_ms
 	_frame_policy.apply(_args)  # vsync e limite FPS (PC), nessun limite su Android
-	_set_orientation()
 	_build_nodes(raw)
 	get_viewport().size_changed.connect(_layout)
 	_layout.call_deferred()
-	_perf = PerfOverlay.attach_if_requested(self, "4K")  # --perf / --perf-log
 	if _args.has("perf-solo-campo"):
 		# misure: solo il campo di gioco (niente HUD, barra degli errori, pulsante, sfondo)
 		for n in [_hud, _error_bar, _pause_button, _bg, _dim]:
@@ -133,8 +129,6 @@ func _exit_tree() -> void:
 	# l'anteprima del Song Select usa gli stessi shader: niente battito "congelato" dalla partita
 	RenderingServer.global_shader_parameter_set(BEAT_PULSE, 0.0)
 	RenderingServer.global_shader_parameter_set(KIAI_AMOUNT, 0.0)
-	if _orientation_set:
-		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_SENSOR_LANDSCAPE)
 	if _clock != null:
 		_clock.stop()
 
@@ -192,15 +186,6 @@ func _apply_debug_settings() -> void:
 			var id: int = ModId.Id.keys().find(name.strip_edges().to_upper())
 			if id >= 0 and not _settings.has_mod(id):
 				_settings.mods.append(id)
-
-
-## Layout 4K verticale: sui telefoni ruota lo schermo per la durata della partita.
-func _set_orientation() -> void:
-	if Settings.mania_layout != "portrait":
-		return
-	if OS.has_feature("mobile"):
-		DisplayServer.screen_set_orientation(DisplayServer.SCREEN_PORTRAIT)
-		_orientation_set = true
 
 
 func _build_nodes(raw: BeatmapData) -> void:

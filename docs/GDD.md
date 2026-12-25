@@ -102,6 +102,9 @@ Rate personalizzato: passo 0,05, combinato con le mod di velocità e limitato tr
 | C-06 | Salta intro | Disponibile se la prima nota dista almeno 4000·rate ms; porta a `prima − 2200·rate` |
 | C-07 | Upscroll | Solo se la skin lo prevede (UpsideDown), senza impostazione dell'utente |
 | C-08 | Schermo intero | Solo PC. F11 o interruttore in Impostazioni → Gioco; predefinito in finestra, scelta ricordata. Se F11 è il tasto di una colonna vale la colonna (**approvato**) |
+| C-09 | Importazione su Android | Selettore di file del sistema, più file insieme, senza permessi di archiviazione (**approvato**) |
+| C-10 | Orientamento dei menu | Solo telefono e tablet. Vale per tutto ciò che non è la partita; predefinito orizzontale, modificabile in verticale (**approvato**) |
+| C-11 | Contatore delle prestazioni | Spento, solo FPS o dettagli, nei menu e in partita, su PC e mobile (**approvato**); predefinito spento |
 
 ## 10. Calibrazione e audio
 

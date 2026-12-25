@@ -50,7 +50,7 @@ var audio_output_device: String = "Default"
 ## Debug: riquadro di diagnostica dell'orologio in partita (come l'argomento --diag-clock).
 var debug_clock_overlay: bool = false
 # --- Grafica (usate dal rendering) ---
-var debug_perf_overlay: bool = false       ## riquadro con draw call, frame time, VRAM
+var perf_overlay: String = "off"           ## in menu e partita: "off" | "fps" | "full" (vedi PerfOverlay)
 var fullscreen: bool = false               ## PC: schermo intero (F11); ignorato su Android
 var vsync_mode: String = "on"              ## PC: "mailbox" | "on" | "off" (su Android il vsync è sempre attivo)
 var max_fps: int = 0                       ## 0 = nessun limite (consigliato su Android: niente blocco a 60)
@@ -65,6 +65,7 @@ var sm_offset_compensation_ms: float = 0.0 ## correzione globale per i chart .sm
 var pack_offsets_ms: Dictionary = {}       ## correzione per pack: nome pack -> ms
 
 # --- Touch 4K ---
+var menu_orientation: String = "landscape" ## schermate fuori dalla partita, su telefono: "landscape" | "portrait"
 var mania_layout: String = "landscape"     ## "landscape" | "portrait" (su telefono ruota lo schermo in partita)
 ## Zone di tocco: lo schermo tagliato in quattro. Confini in frazione della larghezza (TouchLayout).
 var touch_split_1: float = 0.25
@@ -122,6 +123,9 @@ func load_settings() -> void:
 				if TOUCH_LIMITS.has(k) and typeof(saved) not in [TYPE_FLOAT, TYPE_INT]:
 					continue
 				set(k, saved)
+		# Fino alla 0.9.0 era un interruttore, solo in partita.
+		if not cfg.has_section_key("settings", "perf_overlay") and cfg.get_value("settings", "debug_perf_overlay", false) == true:
+			perf_overlay = "full"
 	# Recupera i singoli valori fuori dominio senza azzerare il profilo.
 	for key: String in TOUCH_LIMITS:
 		var limits: Vector3 = TOUCH_LIMITS[key]

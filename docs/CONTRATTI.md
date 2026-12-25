@@ -156,6 +156,14 @@ Funzioni: `offset_config()`, `store_offset_config(c, key="offsets")`, `device_au
 `load_settings()` la riapplica all'avvio. `Router` la alterna con F11, salvo F11 in `keys_mania`.
 Regole pure in `FullscreenPolicy` (src/app/fullscreen_policy.gd). Ignorata su mobile, headless e `--foto`.
 
+### Orientamento, contatore e importazione su Android
+- `Settings.menu_orientation` ("landscape" predefinito | "portrait"): schermate fuori dalla partita. La
+  partita segue `mania_layout`. Applica solo `Router`, con `OrientationPolicy` (src/app/orientation_policy.gd).
+- `Settings.perf_overlay` ("off" predefinito | "fps" | "full"): sostituisce `debug_perf_overlay`, letto una
+  volta per la migrazione. `Router` tiene l'unico `PerfOverlay`; `--perf` e `--perf-log` forzano "full".
+- `Imports.submit()` accetta anche indirizzi `content://`: `ContentFile` (src/runtime/content_file.gd) li
+  copia in `user://import_tmp`, con nome ed estensione giusti, e cancella la copia a fine importazione.
+
 ### Calibrazione (solo logica e audio)
 - `CalibrationStats` (src/core/audio/calibration_stats.gd): `compute(deltas_ms) -> CalibrationStats.Estimate`
   con `offset_ms` (media troncata 10% degli inlier: il valore da salvare), `median_ms`,

@@ -37,6 +37,10 @@ var _needs_scan := false
 var _roots := {}
 var _seen := {}
 var _folders := PackedStringArray()
+## File scelti su Android: copia temporanea o indirizzo -> nome mostrato, copia -> indirizzo.
+var _names := {}
+var _origins := {}
+var _fetching := false
 const Thumbnail := preload("res://src/ui/logic/cover_job.gd")
 var _warm_paths: Array = []
 var _warm_job: Thumbnail
@@ -44,6 +48,7 @@ var _warm_job: Thumbnail
 
 func _ready() -> void:
 	set_process(false)
+	ContentFile.clear_temp()
 	Library.scan_progress.connect(_scan_progress)
 	Library.scan_finished.connect(_scan_finished)
 	Library.cache_started.connect(_saving)
@@ -82,6 +87,8 @@ func submit(paths: PackedStringArray, root: String = SkinLoader.SKINS_ROOT) -> v
 		_queue.clear()
 		_roots.clear()
 		_seen.clear()
+		_names.clear()
+		_origins.clear()
 		_index = 0
 		failed.clear()
 		maps = 0
@@ -92,6 +99,8 @@ func submit(paths: PackedStringArray, root: String = SkinLoader.SKINS_ROOT) -> v
 			continue
 		_seen[path] = true
 		_roots[path] = root
+		if ContentFile.is_content(path):
+			_names[path] = ContentFile.display_name(path)
 		_queue.append(path)
 	if busy or _queue.is_empty():
 		return
@@ -146,13 +155,42 @@ func _advance() -> void:
 	_bytes = 0
 	_progress("Verifica archivio", 0, 0)
 	_last = Time.get_ticks_msec()
-	_log("File %d · %s" % [_index + 1, path.get_file()])
-	if path.get_extension().to_lower() == "osk":
+	if not _origins.has(path):
+		_log("File %d · %s" % [_index + 1, _label(path)])
+	if ContentFile.is_content(path):
+		_fetching = true
+		_task = WorkerThreadPool.add_task(_fetch.bind(path, str(_names[path]), _index), false, "Copia del file scelto")
+	elif path.get_extension().to_lower() == "osk":
 		_skin = SkinLoader.import_osk_async(path, _roots[path])
 		_skin.progress.connect(_skin_progress)
 		_skin.completed.connect(_skin_finished)
 	else:
 		_task = WorkerThreadPool.add_task(_extract.bind(path), false, "Importazione mappe")
+
+
+func _label(path: String) -> String:
+	return str(_names.get(path, path.get_file()))
+
+
+func _fetch(uri: String, shown: String, index: int) -> void:
+	_result = ContentFile.fetch(uri, shown, ContentFile.TEMP_ROOT.path_join(str(index)), _sample)
+
+
+## La copia prende il posto dell'indirizzo nella coda e segue la strada dei file su PC.
+func _use_fetched() -> void:
+	_fetching = false
+	var uri := _queue[_index]
+	var local: String = _result.get("path", "")
+	if local.is_empty():
+		_error(str(_result.get("error", "File non valido")))
+		_index += 1
+	else:
+		_queue[_index] = local
+		_roots[local] = _roots[uri]
+		_names[local] = _names[uri]
+		_origins[local] = uri
+	_result = {}
+	_advance()
 
 
 func _extract(path: String) -> void:
@@ -211,27 +249,32 @@ func _skin_finished(title: String, ok: bool) -> void:
 	else:
 		_error(_skin.error)
 	_skin = null
+	ContentFile.discard(_queue[_index])
 	_index += 1
 	_advance.call_deferred()
 
 
 func _error(message: String) -> void:
 	errors += 1
-	failed.append(_queue[_index])
-	_log("✗ " + _queue[_index].get_file() + " · " + message)
+	var path := _queue[_index]
+	failed.append(_origins.get(path, path))
+	_log("✗ " + _label(path) + " · " + message)
 
 
 func _collect() -> void:
 	WorkerThreadPool.wait_for_task_completion(_task)
 	_task = -1
 	_read_report()
+	if _fetching:
+		_use_fetched()
+		return
 	if _result.get("ok", false):
 		var songs: PackedStringArray = _result.get("songs", PackedStringArray())
 		var count := int(_result.get("count", songs.size()))
 		maps += count
 		_folders.append_array(songs)
 		_needs_scan = true
-		_log("✓ %s · %d brani/mappe · %s" % [_queue[_index].get_file(), count, String.humanize_size(_bytes)])
+		_log("✓ %s · %d brani/mappe · %s" % [_label(_queue[_index]), count, String.humanize_size(_bytes)])
 		var warnings: PackedStringArray = _result.get("warnings", PackedStringArray())
 		for i in mini(5, warnings.size()):
 			_log("! " + warnings[i])
@@ -240,6 +283,7 @@ func _collect() -> void:
 	else:
 		_error(str(_result.get("error", "File non valido")))
 	_result = {}
+	ContentFile.discard(_queue[_index])
 	_index += 1
 	_advance()
 
@@ -297,7 +341,7 @@ func _process(_delta: float) -> void:
 	_read_report()
 	var n := _queue.size()
 	var phase := ImportProgress.phase_label(_phase)
-	summary = phase if _scan else "%d/%d · %s · %s" % [mini(_index + 1, n), n, phase, _queue[_index].get_file().left(40) if _index < n else ""]
+	summary = phase if _scan else "%d/%d · %s · %s" % [mini(_index + 1, n), n, phase, _label(_queue[_index]).left(40) if _index < n else ""]
 	if stopping:
 		summary = "Arresto richiesto · " + phase
 	var counts := "%d/%d" % [_done, _total] if _total > 0 else "…"
