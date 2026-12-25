@@ -6,7 +6,9 @@
 ##   per tutto il renderer, più i contatori "canvas" del viewport principale se il renderer li fornisce);
 ## - memoria video usata (totale e texture);
 ## - durata del frame (intervallo fra due _process): media e 99° percentile sugli ultimi 300 frame,
-##   più il tempo CPU di _process.
+##   più il tempo CPU di _process;
+## - tempo di disegno: preparazione sulla CPU e lavoro della scheda grafica (finestra e SubViewport
+##   in uso). Dice quale dei due tiene bassi gli FPS. Si misura solo in questa modalità.
 ## Si sceglie in Impostazioni → Gioco → Grafica (Settings.perf_overlay). L'argomento "--perf" (dopo
 ## "--" sulla riga di comando) forza "full"; "--perf-log" stampa anche un riepilogo sulla console
 ## ogni 2 secondi, per misurare senza guardare lo schermo.
@@ -86,6 +88,9 @@ var texture_mem_mb: float = 0.0
 var peak_draw_calls: int = 0
 var log_to_console: bool = false
 var mode: String = FULL
+var draw_cpu := FrameRing.new()
+var gpu := FrameRing.new()
+var _measured: Array[RID] = []
 
 var _label: Label
 var _panel: PanelContainer
@@ -103,6 +108,39 @@ static func requested_mode(setting: String, user_args: PackedStringArray) -> Str
 func set_mode(value: String) -> void:
 	mode = value
 	_refresh_at = 0  # si aggiorna al prossimo frame
+	_measure_viewports()
+
+
+func _exit_tree() -> void:
+	mode = OFF
+	_measure_viewports()
+
+
+## La misura ha un costo: si accende solo per i viewport presenti quando si mostrano i dettagli.
+func _measure_viewports() -> void:
+	var found: Array[RID] = []
+	if mode == FULL and is_inside_tree():
+		found.append(get_viewport().get_viewport_rid())
+		var scene: Node = get_tree().current_scene
+		if scene != null:
+			for v: Node in scene.find_children("*", "SubViewport", true, false):
+				found.append((v as SubViewport).get_viewport_rid())
+	for rid: RID in found:
+		if rid not in _measured:
+			RenderingServer.viewport_set_measure_render_time(rid, true)
+	if mode != FULL and get_viewport() != null:
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), false)
+	_measured = found
+
+
+func _read_draw_times() -> void:
+	var work: float = 0.0
+	var setup: float = RenderingServer.get_frame_setup_time_cpu()
+	for rid: RID in _measured:
+		work += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		setup += RenderingServer.viewport_get_measured_render_time_cpu(rid)
+	gpu.push(work)
+	draw_cpu.push(setup)
 
 
 func _ready() -> void:
@@ -134,9 +172,11 @@ func _process(_delta: float) -> void:
 	_last_usec = now
 	cpu.push(float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0)
 	_read_counters()
+	_read_draw_times()
 	peak_draw_calls = maxi(peak_draw_calls, draw_calls)
 	if now >= _refresh_at:
 		_refresh_at = now + REFRESH_USEC
+		_measure_viewports()
 		_label.text = summary_text() if mode == FULL else fps_text()
 		_place()
 	if log_to_console and now >= _log_at:
@@ -187,6 +227,6 @@ func fps_text() -> String:
 
 ## Testo completo (crea stringhe: chiamarla di rado).
 func summary_text() -> String:
-	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nCPU _process %.2f ms medio, p99 %.2f ms" % [
+	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nCPU _process %.2f ms medio, p99 %.2f ms\nDisegno: CPU %.2f ms, GPU %.2f ms (p99 %.2f)" % [
 		draw_calls, canvas_draw_calls, primitives, objects, canvas_items, video_mem_mb, texture_mem_mb,
-		cpu.mean(), cpu.percentile(0.99)]
+		cpu.mean(), cpu.percentile(0.99), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99)]
