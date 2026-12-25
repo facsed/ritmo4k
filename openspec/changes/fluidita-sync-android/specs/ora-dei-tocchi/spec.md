@@ -19,3 +19,10 @@ Il gioco SHALL ignorare la seconda pressione che Android genera per un dito ferm
 #### Scenario: Nota lunga con un dito
 - **WHEN** il dito resta fermo oltre mezzo secondo
 - **THEN** la corsia resta premuta fino al rilascio vero
+
+### Requirement: Ripresa dalla pausa
+Dopo una pausa l'orologio SHALL riagganciarsi all'audio entro mezzo secondo.
+
+#### Scenario: Audio spostato di un blocco
+- **WHEN** alla ripresa l'audio è spostato di 23 ms rispetto alla stima
+- **THEN** dopo mezzo secondo lo scarto è sotto 5 ms

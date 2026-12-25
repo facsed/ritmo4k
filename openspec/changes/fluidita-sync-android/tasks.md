@@ -7,6 +7,9 @@
 - [x] 1.3 `DisplayRate`, `swappy_mode` e opzioni PC nascoste sul telefono; verificare la scelta della frequenza con test unitari
 - [x] 1.4 «Usa comunque» nella calibrazione; verificare con test unitari
 - [x] 1.5 Aggiornare `CHANGELOG.md`, `docs/GDD.md` e `docs/CONTRATTI.md`
+- [x] 1.6 Home: movimenti calcolati su una griglia di vertici, letture nascoste saltate, disco e spettro in un elemento solo, alone e onda separati dal pulsante. Verificare con confronto a cinque istanti fissi (differenza media sotto 0,5 su 255) e draw call: da 151 a 91
+- [x] 1.7 Orologio: riaggancio rapido alla ripresa; verificare con un test che fallisce col filtro precedente (fino a 20 ms di scarto, ora sotto 5 da mezzo secondo in poi)
+- [x] 1.8 Ora dei tocchi in nanosecondi da Android 14 e tempi di disegno CPU/GPU nel contatore
 
 ## 2. Verifica
 

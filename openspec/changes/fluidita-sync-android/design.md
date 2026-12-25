@@ -13,6 +13,8 @@ Android 15 fa partire i giochi a 60 Hz (godot#104179). Swappy legge la frequenza
 
 - `Surface.setFrameRate()` tramite `AndroidRuntime`, poi si reimposta il vsync per ricreare la swapchain. Alternativa scartata: spegnere Swappy, che toglie anche la regolarità dei frame.
 - `OnTouchListener` sulla vista di Godot, attivo solo con il router presente. Alternativa scartata: un plugin Kotlin, che richiede la build Gradle.
+- Movimenti della home nel vertex shader su una griglia 64 × 36 con le coordinate interpolate. Alternativa scartata: animare a metà frequenza, che a 120 Hz si vede e alterna fotogrammi pesanti e leggeri.
+- Sul telefono la tavola legge un livello intero delle immagini: un quarto dei dati, differenza non visibile.
 - Se un aggancio non riesce si torna al comportamento precedente.
 
 ## Risks / Trade-offs
