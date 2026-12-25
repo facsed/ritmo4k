@@ -91,3 +91,12 @@ func _place_player(usable: Rect2, k: float) -> void:
 	var tall: float = (PLAYER_STACKED if stacked else PLAYER_HEIGHT) * k
 	player_unit = k
 	player = Rect2(usable.get_center().x - width * 0.5, usable.end.y - 16.0 * k - tall, width, tall)
+
+
+## Larghezza vera della tavola, in pixel (BOARD in hub_layers.gdshader).
+const BOARD_WIDTH := 1344.0
+
+
+## Pixel da calcolare: quelli dello schermo, ma sul telefono la tavola non supera la sua misura.
+static func view_scale(screen_scale: float, art_width: float, capped: bool) -> float:
+	return minf(screen_scale, BOARD_WIDTH / art_width) if capped and art_width > 0.0 else screen_scale

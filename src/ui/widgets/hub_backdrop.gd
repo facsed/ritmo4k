@@ -1,6 +1,10 @@
 ## Fondale dei menu. In home mostra l'illustrazione del tema composta per il formato dello schermo
 ## (HomeComposition); nelle altre schermate un cielo sfumato nelle tinte dello stesso tema.
 ## La decorazione resta indipendente dall'input.
+##
+## Lo shader del fondale gira in un SubViewport: il cielo, che è fermo, si calcola una volta sola e
+## poi si copia. Sul telefono anche la tavola animata si calcola alla sua risoluzione vera e non a
+## quella dello schermo: i pixel in più non aggiungono dettaglio e costavano metà del frame.
 class_name HubBackdrop
 extends Control
 
@@ -16,6 +20,10 @@ var home: bool = true
 var stars := Stardust.new()
 var _art: Texture2D
 var _scene := ShaderMaterial.new()
+var _view := SubViewport.new()
+var _board := Control.new()
+## Larghezza logica della tavola (da HomeComposition).
+var _art_width: float = 0.0
 ## Stato del movimento, letto anche dai comandi della home.
 var clock: float = 0.0
 var look := Vector2.ZERO
@@ -33,7 +41,17 @@ func _ready() -> void:
 	stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	_scene.shader = LAYERED if home else GALAXY
-	material = _scene
+	_view.disable_3d = true
+	_view.gui_disable_input = true
+	_view.size_2d_override_stretch = true
+	_view.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	_board.material = _scene
+	_board.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_board.draw.connect(_draw_board)
+	_view.add_child(_board)
+	add_child(_view)
+	resized.connect(_fit_view)
+	get_window().size_changed.connect(_fit_view)
 	add_child(stars)
 	if not home:
 		stars.self_modulate.a = 0.20
@@ -41,6 +59,7 @@ func _ready() -> void:
 	stars.rich = home
 	set_motion(Settings.hub_motion)
 	_apply_theme(HubTheme.current())
+	_fit_view()
 
 
 func _apply_theme(t: HubTheme) -> void:
@@ -57,7 +76,7 @@ func _apply_theme(t: HubTheme) -> void:
 		_scene.set_shader_parameter("mid_tint", _rgb(t.sky_mid))
 		_scene.set_shader_parameter("core_tint", _rgb(t.sky_core))
 		_scene.set_shader_parameter("ink", _rgb(t.night) * 0.3)
-	queue_redraw()
+	_render_board()
 
 
 ## Accende o spegne ogni movimento; da spento la tavola torna ferma nella sua inquadratura.
@@ -70,6 +89,7 @@ func set_motion(on: bool) -> void:
 	if home:
 		_scene.set_shader_parameter("motion", 1.0 if on else 0.0)
 		_push()
+		_render_board()
 
 
 func _process(delta: float) -> void:
@@ -135,7 +155,28 @@ func compose(c: HomeComposition) -> void:
 	_scene.set_shader_parameter("extent", c.art.size / size)
 	_scene.set_shader_parameter("fade", c.fade / size.y)
 	_scene.set_shader_parameter("shade_x", c.shade_x / size.x)
+	_art_width = c.art.size.x
+	_fit_view()
+
+
+func _fit_view() -> void:
+	if not is_inside_tree() or size.x < 1.0 or size.y < 1.0:
+		return
+	var screen: float = get_viewport().get_final_transform().get_scale().x * get_global_transform_with_canvas().get_scale().x
+	var factor: float = HomeComposition.view_scale(maxf(screen, 0.01), _art_width, home and OS.has_feature("mobile"))
+	_view.size = Vector2i((size * factor).ceil()).max(Vector2i.ONE * 2)
+	_view.size_2d_override = Vector2i(size.ceil())
+	_board.size = size
+	_board.queue_redraw()
+	_render_board()
 	queue_redraw()
+
+
+## In moto si ridisegna a ogni frame, da fermo una volta sola.
+func _render_board() -> void:
+	var live: bool = home and is_processing()
+	_board.queue_redraw()
+	_view.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE if live else SubViewport.UPDATE_ONCE
 
 
 static func _rgb(c: Color) -> Vector3:
@@ -143,20 +184,27 @@ static func _rgb(c: Color) -> Vector3:
 
 
 func _draw() -> void:
+	draw_texture_rect(_view.get_texture(), Rect2(Vector2.ZERO, size), false)
+
+
+func _draw_board() -> void:
 	if size.x <= 0 or size.y <= 0 or _art == null:
 		return
 	if home:
-		draw_texture_rect(_art, Rect2(Vector2.ZERO, size), false)
+		_board.draw_texture_rect(_art, Rect2(Vector2.ZERO, size), false)
 		return
 	var source := _art.get_size()
 	var crop := size / maxf(size.x / source.x, size.y / source.y)
 	var origin := (source - crop) * Vector2(0.65, 0.12)
-	draw_texture_rect_region(_art, Rect2(Vector2.ZERO, size), Rect2(origin, crop))
+	_board.draw_texture_rect_region(_art, Rect2(Vector2.ZERO, size), Rect2(origin, crop))
 
 
 ## Particelle: braci su più piani e frammenti che galleggiano.
 class Stardust extends Control:
 	const PLAIN := 36
+	const DISC := 64
+	## Un disco bianco per tutte le luci: con una sola texture si disegnano in una chiamata sola.
+	static var _disc: ImageTexture
 	var time: float = 0.0
 	var elapsed: float = 0.0
 	var tint: Color = Palette.LAVENDER
@@ -177,6 +225,8 @@ class Stardust extends Control:
 	func _draw() -> void:
 		if size.x <= 1.0 or size.y <= 1.0:
 			return
+		if _disc == null:
+			_disc = _make_disc()
 		_draw_embers()
 		if rich:
 			_draw_shards()
@@ -201,8 +251,22 @@ class Stardust extends Control:
 			var p := Vector2(fposmod(i * 0.618, 1.0) * size.x + sway, size.y * (1.0 - life)) + (_shift(depth) if rich else Vector2.ZERO)
 			var light: float = sin(life * PI) * (0.65 + 0.35 * sin(time * 3.0 + i)) + beat * 0.3 * sin(life * PI)
 			var r: float = (1.0 + 1.2 * fposmod(i * 0.73, 1.0) + 1.1 * depth) * unit
-			draw_circle(p, r * 3.0, Color(tint, light * 0.16), true, -1.0, true)
-			draw_circle(p, r, Color(tint.lerp(Color.WHITE, 0.35), minf(1.0, light * 0.9)), true, -1.0, true)
+			_light(p, r * 3.0, Color(tint, light * 0.16))
+			_light(p, r, Color(tint.lerp(Color.WHITE, 0.35), minf(1.0, light * 0.9)))
+
+	func _light(p: Vector2, r: float, color: Color) -> void:
+		# Il disco lascia un pixel di margine per il bordo morbido.
+		var half: float = r * DISC / (DISC - 2.0)
+		draw_texture_rect(_disc, Rect2(p - Vector2(half, half), Vector2(half, half) * 2.0), false, color)
+
+	static func _make_disc() -> ImageTexture:
+		var img := Image.create_empty(DISC, DISC, false, Image.FORMAT_RGBA8)
+		for y in DISC:
+			for x in DISC:
+				var d: float = Vector2(x + 0.5, y + 0.5).distance_to(Vector2.ONE * DISC * 0.5)
+				img.set_pixel(x, y, Color(1, 1, 1, clampf(DISC * 0.5 - 0.5 - d, 0.0, 1.0)))
+		img.generate_mipmaps()
+		return ImageTexture.create_from_image(img)
 
 	## Frammenti che ruotano e salgono piano ai lati, lontano dal volto.
 	func _draw_shards() -> void:

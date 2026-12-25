@@ -12,7 +12,7 @@ static func install(screen: Control) -> void:
 	screen.theme = _theme
 	var sky := HubBackdrop.new()
 	sky.home = false
-	sky.modulate = Color(0.78,0.78,0.86)
+	sky.stars.modulate = Color(0.78,0.78,0.86)  # il cielo ha già le sue tinte
 	screen.add_child(sky)
 
 

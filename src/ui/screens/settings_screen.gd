@@ -232,8 +232,9 @@ func _build_game() -> void:
 	_section(col, "Grafica")
 	if not _is_mobile:
 		_fullscreen_toggle = _toggle(col, "Schermo intero (F11)", "fullscreen")
-	_choice(col, "Sincronia verticale (PC)", "vsync_mode", ["Veloce", "Attiva", "Spenta"], ["mailbox", "on", "off"])
-	_choice(col, "Limite di fotogrammi", "max_fps", ["Nessuno", "60", "120", "144", "240"], [0, 60, 120, 144, 240])
+	if not _is_mobile:  # sul telefono il gioco segue sempre lo schermo
+		_choice(col, "Sincronia verticale (PC)", "vsync_mode", ["Veloce", "Attiva", "Spenta"], ["mailbox", "on", "off"])
+		_choice(col, "Limite di fotogrammi", "max_fps", ["Nessuno", "60", "120", "144", "240"], [0, 60, 120, 144, 240])
 	_choice(col, "Mostra prestazioni", "perf_overlay", ["No", "FPS", "Dettagli"], [PerfOverlay.OFF, PerfOverlay.FPS, PerfOverlay.FULL])
 
 

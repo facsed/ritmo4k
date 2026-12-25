@@ -27,6 +27,7 @@ func _ready() -> void:
 	Settings.changed.connect(_on_setting_changed)
 	_apply_orientation(false)
 	_update_perf()
+	add_child(DisplayRate.new())
 
 
 ## F11 vale in ogni schermata. In _input, così l'evento non arriva alla partita né ai pulsanti;
