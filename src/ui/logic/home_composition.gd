@@ -100,3 +100,12 @@ const BOARD_WIDTH := 1344.0
 ## Pixel da calcolare: quelli dello schermo, ma sul telefono la tavola non supera la sua misura.
 static func view_scale(screen_scale: float, art_width: float, capped: bool) -> float:
 	return minf(screen_scale, BOARD_WIDTH / art_width) if capped and art_width > 0.0 else screen_scale
+
+
+## Livello di dettaglio delle immagini (doppie rispetto alla tavola) per la tavola larga e alta
+## board_px pixel. Mezzo livello in meno: i tratti del disegno restano incisi. light (telefono):
+## livello intero, si legge una sola immagine e un quarto dei dati; la differenza non si vede.
+static func board_lod(board_px: Vector2, light: bool) -> float:
+	var texels: float = 2.0 * maxf(BOARD_WIDTH / board_px.x, 756.0 / board_px.y)
+	var lod: float = maxf(0.0, log(texels) / log(2.0) - 0.5)
+	return ceilf(lod) if light else lod

@@ -193,6 +193,11 @@ class Action extends Button:
 	var _beat: float = 0.0
 	var _moving: bool = false
 	var _lift: float = 0.0
+	## Alone e onda del tasto principale si muovono a ogni fotogramma: stanno per conto loro, così il
+	## pulsante (testo, riquadro, icona) non viene ricostruito ogni volta.
+	const HALO_REST := 0.16
+	var _halo: Panel = null
+	var _wave: Control = null
 
 	func _init(caption: String, p_glyph: int, p_primary: bool = false) -> void:
 		text = caption.to_upper()
@@ -201,14 +206,33 @@ class Action extends Button:
 		primary = p_primary
 		alignment = HORIZONTAL_ALIGNMENT_LEFT
 		focus_mode = Control.FOCUS_ALL
+		if primary:
+			_halo = Panel.new()
+			_halo.show_behind_parent = true
+			_wave = Control.new()
+			_wave.draw.connect(_draw_bars)
+			for part: Control in [_halo, _wave]:
+				part.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				part.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+				add_child(part)
+			_halo.self_modulate.a = HALO_REST
 
 	func apply(t: HubTheme, unit: float) -> void:
 		_theme = t
 		_unit = unit
+		if primary:
+			var glow: StyleBoxFlat = HubControls.panel(t, "normal", 11.0, unit, true)
+			glow.bg_color = Color(t.primary, 0.0)
+			glow.set_border_width_all(0)
+			glow.shadow_color = t.glow
+			_halo.add_theme_stylebox_override("panel", glow)
+			_wave.queue_redraw()
 		for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
 			var box: StyleBoxFlat = HubControls.panel(t, state, 11.0 if primary else 8.0, unit, primary)
 			box.draw_center = state != "focus"
 			box.content_margin_left = 73.0 * unit
+			if primary and state != "focus":
+				box.shadow_size = 0  # lo disegna _halo
 			add_theme_stylebox_override(state, box)
 		add_theme_font_override("font", HubControls.bold())
 		add_theme_font_size_override("font_size", roundi((30.0 if primary else 22.0) * unit))
@@ -225,17 +249,17 @@ class Action extends Button:
 		_lift = lerpf(_lift, wanted, 1.0 - exp(-delta * 14.0))
 		offset_transform_scale = Vector2.ONE * (1.0 + 0.035 * _lift + (0.012 * beat if primary else 0.0))
 		if primary:
-			var box := get_theme_stylebox("normal") as StyleBoxFlat
-			if box != null:
-				box.shadow_color.a = 0.18 + 0.05 * sin(clock * 1.8) + 0.30 * beat
-			queue_redraw()
+			_halo.self_modulate.a = 0.18 + 0.05 * sin(clock * 1.8) + 0.30 * beat
+			_wave.queue_redraw()
 
 	func rest() -> void:
 		_moving = false
 		_beat = 0.0
 		_lift = 0.0
 		offset_transform_scale = Vector2.ONE
-		queue_redraw()
+		if primary:
+			_halo.self_modulate.a = HALO_REST
+			_wave.queue_redraw()
 
 	func _draw() -> void:
 		if _theme == null:
@@ -246,7 +270,7 @@ class Action extends Button:
 		match glyph:
 			Glyph.PLAY:
 				draw_colored_polygon(PackedVector2Array([c + Vector2(-10, -13) * u, c + Vector2(14, 0) * u, c + Vector2(-10, 13) * u]), _theme.ink)
-				_draw_wave()
+				_draw_dashes()
 			Glyph.IMPORT:
 				var w: float = 2.4 * u
 				draw_polyline(PackedVector2Array([c + Vector2(-13, 4) * u, c + Vector2(-13, 12) * u, c + Vector2(13, 12) * u, c + Vector2(13, 4) * u]), ink, w, true)
@@ -265,7 +289,9 @@ class Action extends Button:
 		draw_colored_polygon(points, ink)
 
 	## Onda sonora a destra, come nel disegno.
-	func _draw_wave() -> void:
+	func _draw_bars() -> void:
+		if _theme == null:
+			return
 		var u: float = _unit
 		var c := Vector2(size.x - 72.0 * u, size.y * 0.5)
 		var ink := Color(_theme.ink_soft, 0.9)
@@ -275,7 +301,13 @@ class Action extends Button:
 			if _moving:
 				tall *= 0.75 + 0.35 * sin(_clock * 4.2 + i * 1.1) + 0.55 * _beat
 			tall = minf(tall, size.y * 0.36)
-			draw_line(Vector2(x, c.y - tall), Vector2(x, c.y + tall), ink, 2.6 * u, true)
+			_wave.draw_line(Vector2(x, c.y - tall), Vector2(x, c.y + tall), ink, 2.6 * u, true)
+
+	## Tratti fermi ai lati dell'onda.
+	func _draw_dashes() -> void:
+		var u: float = _unit
+		var c := Vector2(size.x - 72.0 * u, size.y * 0.5)
+		var ink := Color(_theme.ink_soft, 0.9)
 		for side: float in [-1.0, 1.0]:
 			var from: float = c.x + side * 30.0 * u
 			var step: float = (52.0 if side < 0.0 else 32.0) * u / 8.0

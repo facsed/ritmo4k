@@ -13,6 +13,9 @@ const LAYERED := preload("res://src/ui/widgets/hub_layers.gdshader")
 ## Nome nello shader → file nella cartella dei livelli.
 const LAYERS: Dictionary = {"details": "dettagli", "hair": "capelli", "body": "corpo", "hands": "mani", "lids": "palpebre"}
 const BLINK_SEC := 0.22
+## Celle della griglia su cui hub_layers calcola i movimenti: circa 21 punti della tavola l'una.
+const GRID := Vector2i(64, 36)
+static var _grid: ArrayMesh
 const GALAXY := preload("res://src/ui/widgets/void_galaxy.gdshader")
 
 var home: bool = true
@@ -24,6 +27,7 @@ var _view := SubViewport.new()
 var _board := Control.new()
 ## Larghezza logica della tavola (da HomeComposition).
 var _art_width: float = 0.0
+var _art_height: float = 0.0
 ## Stato del movimento, letto anche dai comandi della home.
 var clock: float = 0.0
 var look := Vector2.ZERO
@@ -156,6 +160,7 @@ func compose(c: HomeComposition) -> void:
 	_scene.set_shader_parameter("fade", c.fade / size.y)
 	_scene.set_shader_parameter("shade_x", c.shade_x / size.x)
 	_art_width = c.art.size.x
+	_art_height = c.art.size.y
 	_fit_view()
 
 
@@ -167,6 +172,8 @@ func _fit_view() -> void:
 	_view.size = Vector2i((size * factor).ceil()).max(Vector2i.ONE * 2)
 	_view.size_2d_override = Vector2i(size.ceil())
 	_board.size = size
+	if home and _art_width > 0.0:
+		_scene.set_shader_parameter("lod", HomeComposition.board_lod(Vector2(_art_width, _art_height) * factor, OS.has_feature("mobile")))
 	_board.queue_redraw()
 	_render_board()
 	queue_redraw()
@@ -191,12 +198,36 @@ func _draw_board() -> void:
 	if size.x <= 0 or size.y <= 0 or _art == null:
 		return
 	if home:
-		_board.draw_texture_rect(_art, Rect2(Vector2.ZERO, size), false)
+		if _grid == null:
+			_grid = _make_grid()
+		_board.draw_mesh(_grid, _art, Transform2D(0.0, size, 0.0, Vector2.ZERO))
 		return
 	var source := _art.get_size()
 	var crop := size / maxf(size.x / source.x, size.y / source.y)
 	var origin := (source - crop) * Vector2(0.65, 0.12)
 	_board.draw_texture_rect_region(_art, Rect2(Vector2.ZERO, size), Rect2(origin, crop))
+
+
+## Griglia da (0, 0) a (1, 1) con le UV uguali alla posizione.
+static func _make_grid() -> ArrayMesh:
+	var points := PackedVector2Array()
+	var order := PackedInt32Array()
+	for y in GRID.y + 1:
+		for x in GRID.x + 1:
+			points.append(Vector2(x, y) / Vector2(GRID))
+	for y in GRID.y:
+		for x in GRID.x:
+			var i: int = y * (GRID.x + 1) + x
+			var below: int = i + GRID.x + 1
+			order.append_array([i, i + 1, below, below, i + 1, below + 1])
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = points
+	arrays[Mesh.ARRAY_TEX_UV] = points
+	arrays[Mesh.ARRAY_INDEX] = order
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, Mesh.ARRAY_FLAG_USE_2D_VERTICES)
+	return mesh
 
 
 ## Particelle: braci su più piani e frammenti che galleggiano.
@@ -214,6 +245,9 @@ class Stardust extends Control:
 	var beat: float = 0.0
 	var _shard := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
 	var _half := PackedVector2Array([Vector2.ZERO, Vector2.ZERO, Vector2.ZERO])
+	var _shard_ink := PackedColorArray([Color.WHITE])
+	var _half_ink := PackedColorArray([Color.WHITE])
+	var _no_uv := PackedVector2Array()
 
 	func _process(delta: float) -> void:
 		elapsed += delta
@@ -294,5 +328,9 @@ class Stardust extends Control:
 			_half[1] = _shard[1]
 			_half[2] = _shard[2]
 			var a: float = sin(life * PI) * (0.55 + 0.25 * beat)
-			draw_colored_polygon(_shard, Color(tint.darkened(0.35), a))
-			draw_colored_polygon(_half, Color(tint.lerp(Color.WHITE, 0.45), a * 0.8))
+			_shard_ink[0] = Color(tint.darkened(0.35), a)
+			_half_ink[0] = Color(tint.lerp(Color.WHITE, 0.45), a * 0.8)
+			# draw_primitive e non draw_colored_polygon: quello crea e butta un buffer sulla scheda
+			# grafica per ogni scheggia a ogni fotogramma.
+			draw_primitive(_shard, _shard_ink, _no_uv)
+			draw_primitive(_half, _half_ink, _no_uv)

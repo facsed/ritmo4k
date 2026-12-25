@@ -37,6 +37,11 @@ var _play: Button
 var _prev: Button
 var _next: Button
 var _track := Control.new()
+## Barre dello spettro: un riquadro solo, i livelli arrivano allo shader senza ridisegnare.
+var _bars := ColorRect.new()
+var _bars_ink := ShaderMaterial.new()
+var _disc: Texture2D = null
+var _disc_unit: float = 0.0
 var _pointer := -2
 var _progress: ProgressBar
 var _info: BeatmapInfo = null
@@ -106,6 +111,11 @@ func _ready() -> void:
 	_track.add_child(_progress)
 	# La barra è figlia della traccia: senza questo coprirebbe il pallino disegnato dalla traccia.
 	_progress.show_behind_parent = true
+	_bars_ink.shader = preload("res://src/ui/widgets/spectrum_bars.gdshader")
+	_bars.material = _bars_ink
+	_bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bars.show_behind_parent = true
+	_track.add_child(_bars)
 	_track.draw.connect(_draw_spectrum)
 	_progress.value_changed.connect(func(_value: float) -> void: _track.queue_redraw())
 	_progress.anchor_right = 1
@@ -148,6 +158,7 @@ func _ready() -> void:
 func apply_theme(t: HubTheme, unit: float, stacked: bool = false) -> void:
 	_theme = t
 	_unit = unit
+	_disc = null
 	if _title == null:
 		return
 	if stacked != _stacked:
@@ -252,11 +263,25 @@ func _draw_disc() -> void:
 		return
 	var c := _cover.size * 0.5
 	_cover.draw_style_box(UiTheme.box(_theme.title_bottom, _theme.title_top, 1, roundi(6 * _unit)), Rect2(Vector2.ZERO, _cover.size))
+	if _disc == null or _disc_unit != _unit:
+		_disc = _make_disc(_theme, _unit)
+		_disc_unit = _unit
+	_cover.draw_texture_rect(_disc, Rect2(c - Vector2.ONE * 30.0 * _unit, Vector2.ONE * 60.0 * _unit), false)
+
+
+## Immagine unica: con cerchi e archi separati il disco costava ottanta chiamate di disegno a
+## ogni fotogramma, più di tutto il resto della home.
+static func _make_disc(t: HubTheme, unit: float) -> Texture2D:
+	var shapes: String = ""
 	for i in 12:
-		var r: float = (27.0 - i * 2.0) * _unit
-		_cover.draw_circle(c, r, _theme.primary.lerp(_theme.title_top, i / 12.0), true, -1, true)
-		_cover.draw_arc(c, r, i, i + 3.0, 32, Color("ffffff77"), 1.0, true)
-	_cover.draw_circle(c, 3.0 * _unit, _theme.night, true, -1, true)
+		var r: float = 27.0 - i * 2.0
+		var from: Vector2 = Vector2.ONE * 30.0 + Vector2.from_angle(i) * r
+		var to: Vector2 = Vector2.ONE * 30.0 + Vector2.from_angle(i + 3.0) * r
+		shapes += '<circle cx="30" cy="30" r="%f" fill="#%s"/>' % [r, t.primary.lerp(t.title_top, i / 12.0).to_html(false)]
+		shapes += '<path d="M%f %fA%f %f 0 0 1 %f %f" fill="none" stroke="#fff" stroke-opacity="0.467" stroke-width="%f"/>' % [
+				from.x, from.y, r, r, to.x, to.y, 1.0 / unit]
+	shapes += '<circle cx="30" cy="30" r="3" fill="#%s"/>' % t.night.to_html(false)
+	return UiTheme.svg(shapes, Vector2i(60, 60), unit)
 
 
 ## Attiva l'analizzatore solo durante la riproduzione con la card visibile.
@@ -289,7 +314,7 @@ func _sample_spectrum(delta: float) -> void:
 		var db := linear_to_db(maxf(0.00001, maxf(stereo.x, stereo.y)))
 		var level := clampf((db + 68.0) / 60.0, 0.0, 1.0)
 		_levels[i] = maxf(level * level, _levels[i] * decay)
-	_track.queue_redraw()
+	_bars_ink.set_shader_parameter("levels", _levels)
 
 
 func _draw_spectrum() -> void:
@@ -302,14 +327,14 @@ func _draw_spectrum() -> void:
 	var cursor_x := _track.size.x * ratio
 	var fade := maxf(1.0, width * 0.06)
 	var y := _track.size.y * 0.5
-	for i in count:
-		var t := (i + 0.5) / count
-		var band := t * (BANDS - 1)
-		var k := floori(band)
-		var h := (2.0 + 33.0 * lerpf(_levels[k], _levels[k + 1], band - k)) * _unit
-		var x := t * width
-		var col := _theme.glow.lerp(Color(_theme.ink_soft, 0.75), smoothstep(cursor_x - fade, cursor_x + fade, x))
-		_track.draw_line(Vector2(x, y + 9 * _unit), Vector2(x, y + 9 * _unit - h), col, 3 * _unit, true)
+	var ahead := Color(_theme.ink_soft, 0.75)
+	# Le barre partono 9 unità sotto il centro e salgono al massimo di 35, più una di respiro per lato.
+	_bars.position = Vector2(0.0, y - 27.0 * _unit)
+	_bars.size = Vector2(width, 37.0 * _unit)
+	for entry: Array in [["levels", _levels], ["box", _bars.size], ["count", float(count)], ["unit", _unit], ["cursor", cursor_x],
+			["fade", fade], ["played", Vector4(_theme.glow.r, _theme.glow.g, _theme.glow.b, _theme.glow.a)],
+			["ahead", Vector4(ahead.r, ahead.g, ahead.b, ahead.a)]]:
+		_bars_ink.set_shader_parameter(entry[0], entry[1])
 	_track.draw_circle(Vector2(cursor_x, y + 22 * _unit), 6 * _unit, Color.WHITE, true, -1, true)
 
 
@@ -359,6 +384,7 @@ func _on_metadata(info: BeatmapInfo) -> void:
 	_cover.visible = has and _span() >= 660
 	_cover.queue_redraw()
 	_progress.value = 0.0
+	_track.queue_redraw()
 
 
 func _on_state(playing: bool) -> void:
