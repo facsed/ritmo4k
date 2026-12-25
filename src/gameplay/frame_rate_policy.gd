@@ -8,11 +8,7 @@
 ##
 ## Android: Engine.max_fps = 0 e vsync acceso. Non blocchiamo MAI a 60: su uno schermo a 90/120 Hz
 ## il gioco deve poter andare alla frequenza del pannello (note più fluide, input campionato più spesso).
-## ATTENZIONE (da verificare nell'export): su alcuni dispositivi con Android 15 il sistema limita le
-## app a 60 Hz se non dichiarano una frequenza preferita (segnalazione godot#104179). Va controllato
-## con l'overlay prestazioni (--perf) su un telefono a 120 Hz: se resta a 60 serve impostare la
-## frequenza preferita della superficie (Surface.setFrameRate / preferredDisplayModeId) nel template
-## Android o con un plugin, oppure una versione di Godot che lo faccia da sola.
+## La frequenza del pannello la chiede DisplayRate (da Android 15 i giochi partono a 60 Hz).
 class_name FrameRatePolicy
 extends RefCounted
 

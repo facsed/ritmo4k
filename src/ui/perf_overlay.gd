@@ -90,6 +90,8 @@ var log_to_console: bool = false
 var mode: String = FULL
 var draw_cpu := FrameRing.new()
 var gpu := FrameRing.new()
+## Parte di gpu spesa nei SubViewport (tavola della home).
+var gpu_sub := FrameRing.new()
 var _measured: Array[RID] = []
 
 var _label: Label
@@ -135,11 +137,15 @@ func _measure_viewports() -> void:
 
 func _read_draw_times() -> void:
 	var work: float = 0.0
+	var sub: float = 0.0
 	var setup: float = RenderingServer.get_frame_setup_time_cpu()
 	for rid: RID in _measured:
-		work += RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		var one: float = RenderingServer.viewport_get_measured_render_time_gpu(rid)
+		work += one
+		sub += one if rid != _measured[0] else 0.0
 		setup += RenderingServer.viewport_get_measured_render_time_cpu(rid)
 	gpu.push(work)
+	gpu_sub.push(sub)
 	draw_cpu.push(setup)
 
 
@@ -227,6 +233,6 @@ func fps_text() -> String:
 
 ## Testo completo (crea stringhe: chiamarla di rado).
 func summary_text() -> String:
-	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nCPU _process %.2f ms medio, p99 %.2f ms\nDisegno: CPU %.2f ms, GPU %.2f ms (p99 %.2f)" % [
+	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nCPU _process %.2f ms medio, p99 %.2f ms\nDisegno: CPU %.2f ms, GPU %.2f ms (p99 %.2f, fondale %.2f)" % [
 		draw_calls, canvas_draw_calls, primitives, objects, canvas_items, video_mem_mb, texture_mem_mb,
-		cpu.mean(), cpu.percentile(0.99), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99)]
+		cpu.mean(), cpu.percentile(0.99), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99), gpu_sub.mean()]

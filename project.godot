@@ -35,7 +35,7 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/vsync/vsync_mode=1
-window/frame_pacing/android/swappy_mode=0
+window/frame_pacing/android/enable_frame_pacing=false
 
 [input_devices]
 
@@ -63,5 +63,5 @@ common/max_physics_steps_per_frame=8
 renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_2d=2
-anti_aliasing/quality/msaa_2d.mobile=1
+anti_aliasing/quality/msaa_2d.mobile=0
 environment/defaults/default_clear_color=Color(0.0431, 0.0549, 0.0784, 1)
