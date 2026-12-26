@@ -30,6 +30,11 @@ var _date := LineEdit.new()
 var _avatar := TextureRect.new()
 var _message := Label.new()
 var _photo_job: CoverJob
+## L'entrata parte quando i fotogrammi sono regolari: i primi preparano immagini e shader.
+const CALM_FRAMES := 3
+const CALM_LIMIT_SEC := 0.6
+var _calm := 0
+var _waited := 0.0
 var _logout: Button
 
 
@@ -120,7 +125,11 @@ func _set_motion(on: bool) -> void:
 
 ## Entrata scaglionata all'apertura, poi i comandi seguono appena lo sguardo e la musica.
 func _process(delta: float) -> void:
-	_age += delta
+	if _calm < CALM_FRAMES and _waited < CALM_LIMIT_SEC:
+		_waited += delta
+		_calm = _calm + 1 if delta < 0.025 else 0
+	else:
+		_age += minf(delta, 1.0 / 30.0)
 	var u: float = _composition.unit
 	for entry in _movers:
 		var item: Control = entry[0]

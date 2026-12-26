@@ -263,7 +263,7 @@ func _phase_covers() -> void:
 		var tex: Texture2D = strip.get("_detail").get_value(wanted)
 		if strip.call("_cover_path", charts[step[0]]) != wanted or tex == null:
 			_fail("copertina di %s: attesa %s" % [charts[step[0]].version, wanted.get_file()])
-		elif tex.get_width() < 640:
+		elif tex.get_width() != tex.get_height() or tex.get_width() < 356:  # il quadrato che si vede, a grandezza piena
 			_fail("copertina a bassa risoluzione: %s" % tex.get_size())
 		if strip.get("_leaving") != null:
 			_fail("la copertina precedente resta sotto la nuova")

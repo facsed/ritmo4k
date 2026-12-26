@@ -132,11 +132,11 @@ func _covers(slots: Array[BeatmapInfo]) -> void:
 			break
 	check(strip._detail.get_value(slots[6].background_path) != null, "Dettaglio centrale")
 	for i in range(1, 12):
-		check(strip._cache.get_value(slots[i].background_path) != null, "Precaricamento ±5")
+		check(strip._detail.get_value(slots[i].background_path) != null, "Precaricamento ±5")
 	var hits := 0
 	for i in range(7, 27):
 		strip.browse(i, slots[i], true)
-		if strip._cache.get_value(slots[i].background_path) != null:
+		if strip._detail.get_value(slots[i].background_path) != null:
 			hits += 1
 		await get_tree().process_frame
 		await get_tree().process_frame
@@ -182,8 +182,8 @@ func _browse(screen: SongSelectScreen) -> void:
 		check(screen._candidate_name.text == screen._view.slots[slot].display_title(), "Titolo durante il drag")
 		check(screen._art._candidate == slot, "Copertina durante il drag")
 	screen._seek.value = 3
-	await _until(func() -> bool: return screen._art._cache.has("user://probe.png"))
-	check(screen._art._cache.get_value("user://probe.png") != null, "Cover dopo la sosta")
+	await _until(func() -> bool: return screen._art._detail.has("user://probe.png"))
+	check(screen._art._detail.get_value("user://probe.png") != null, "Cover dopo la sosta")
 	# Il candidato precedente resta utile come vicino, senza sostituire il centro.
 	check(cover.save_png("user://late.png") == OK, "Cover ritardata")
 	screen._view.slots[2].background_path = "user://late.png"
@@ -198,8 +198,8 @@ func _browse(screen: SongSelectScreen) -> void:
 	bad.close()
 	screen._view.slots[0].background_path = "user://broken.png"
 	screen._seek.value = 0
-	await _until(func() -> bool: return screen._art._cache.has("user://late.png") and screen._art._cache.has("user://broken.png"))
-	check(screen._art._cache.get_value("user://late.png") != null and screen._art._candidate == 0, "Vicino precaricato senza sostituire il centro")
+	await _until(func() -> bool: return screen._art._detail.has("user://late.png") and screen._art._cache.has("user://broken.png"))
+	check(screen._art._detail.get_value("user://late.png") != null and screen._art._candidate == 0, "Vicino precaricato senza sostituire il centro")
 	check(screen._art._cache.has("user://broken.png") and screen._art._cache.get_value("user://broken.png") == null, "PNG non valido")
 	screen._view.slots[3].background_path = ""
 	screen._seek.value = 4

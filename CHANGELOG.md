@@ -10,6 +10,9 @@
 - **Più di 60 FPS su Android.** Il gioco chiede al telefono la frequenza più alta dello schermo (90, 120, 144 Hz).
 - **Menu più leggeri.** Il fondale non viene ricalcolato a ogni fotogramma.
 - **Home più fluida.** L'illustrazione animata, il pulsante «Gioca» e il lettore costano molto meno a ogni fotogramma. L'aspetto resta lo stesso.
+- **Carosello nitido.** Le copertine restano a piena qualità anche scorrendo in fretta.
+- **Home più rapida.** Tornando in home l'illustrazione è già pronta e i comandi entrano senza scatti.
+- **Partita più regolare su Android.** Il gioco chiede al telefono priorità per il disegno.
 - **Tocchi più precisi su Android.** Il colpo vale quando il dito tocca lo schermo, a qualsiasi FPS. Chi aveva già calibrato deve rifarlo.
 - **Note lunghe su Android.** Un dito fermo per mezzo secondo non le spezza più.
 - **Ripresa dalla pausa.** Le prime note dopo la pausa sono subito a tempo.

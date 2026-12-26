@@ -136,6 +136,14 @@ func test_miniature_worker_e_cache() -> void:
 	other.collect()
 	assert_eq(other.image.get_size(), Vector2i(256, 128))
 	assert_true(not other.disk_hit)
+	# Carosello: solo il quadrato centrale, a grandezza piena, anche quando torna dal disco.
+	for i in 2:
+		var square := cover.new(path, 256, true)
+		square.start()
+		square.collect()
+		assert_eq(square.image.get_size(), Vector2i(256, 256))
+		assert_eq(square.image.get_format(), Image.FORMAT_RGBA8, "pronta per la scheda grafica")
+		assert_eq(square.disk_hit, i == 1)
 	DirAccess.remove_absolute(path)
 
 

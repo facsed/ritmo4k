@@ -8,20 +8,24 @@ signal browsing(slot: int)
 const Job := preload("res://src/ui/logic/cover_job.gd")
 const CoverPlaceholder := preload("res://src/ui/logic/cover_placeholder.gd")
 const Atlas := CoverPlaceholder.ATLAS
-const DETAIL_DELAY_US := 120000
-## Lato lungo delle miniature. La copertina al centro si carica alla grandezza che occupa davvero.
-const THUMB := 512
-const DETAIL_MAX := 1600
+## Lato delle miniature per le righe della lista.
+const THUMB := 128
+## Le copertine del carosello si caricano tutte alla grandezza che hanno al centro: scorrendo non si
+## vede mai una versione sgranata. Limiti del lato in pixel.
+const SHARP_MIN := 384
+const SHARP_MAX := 1024
+const SHARP_BYTES := 96 * 1024 * 1024
+const SHARP_BYTES_MOBILE := 48 * 1024 * 1024
 const BLEND_SEC := 0.22
 var _direction := 1
-var _detail_path := ""
-var _detail := LruCache.new(4, 24 * 1024 * 1024)
+## Copertine nitide, tenute in memoria finché c'è spazio.
+var _detail := LruCache.new(64, SHARP_BYTES_MOBILE if OS.has_feature("mobile") else SHARP_BYTES)
+var _edge := 0
 var _wanted := {}
 var _halo := StyleBoxFlat.new()
 var _candidate := -1
 var _candidate_info: BeatmapInfo
 var _selected: BeatmapInfo
-var _due := 0
 var labels: Array[String] = []
 var charts: Array[BeatmapInfo] = []
 ## Slot → difficoltà da mostrare, cioè l'ultima scelta in quel brano. Senza, vale la prima del set.
@@ -37,7 +41,8 @@ var _drag := false
 var _velocity := 0.0
 var _last := 0
 var _snap: Tween
-var _cache := LruCache.new(48 if OS.has_feature("mobile") else 96, (24 if OS.has_feature("mobile") else 48) * 1024 * 1024)
+## Miniature delle righe. Un valore nullo segna un'immagine mancante o rovinata.
+var _cache := LruCache.new(256, 24 * 1024 * 1024)
 ## Copertina che sta uscendo quando cambia la difficoltà dello stesso brano.
 var _leaving: Texture2D
 var _blend: float = 1.0
@@ -75,6 +80,8 @@ func _ready() -> void:
 	set_process(false)
 	focus_entered.connect(queue_redraw)
 	focus_exited.connect(queue_redraw)
+	resized.connect(_check_edge)
+	get_window().size_changed.connect(_check_edge)
 
 
 func count() -> int:
@@ -110,7 +117,7 @@ func _cover_path(info: BeatmapInfo) -> String:
 	# Nei set in cui ogni difficoltà è un brano a sé, ognuna ha il proprio sfondo: vale quello.
 	# La copertina comune serve alle mappe senza immagine o con il file mancante.
 	var own: String = info.background_path
-	if own != "" and not (_cache.has(own) and _cache.get_value(own) == null):
+	if own != "" and not _is_broken(own):
 		return own
 	return covers.get(SongListLogic.set_key(info), own)
 
@@ -153,20 +160,39 @@ func _reveal(path: String) -> void:
 		_blend_tween = null)
 
 
-## Lato lungo utile per la copertina al centro: pixel veri dello schermo, contando che di
-## un'immagine 16:9 si vede solo il quadrato centrale.
-func _detail_edge() -> int:
+## Pixel veri dello schermo occupati dalla copertina al centro.
+func _sharp_edge() -> int:
 	var pixels: float = _step() * 1.04 * get_global_transform_with_canvas().get_scale().x * get_viewport().get_final_transform().get_scale().x
-	return clampi(ceili(pixels * 16.0 / 9.0 / 128.0) * 128, THUMB + 128, DETAIL_MAX)
+	return clampi(ceili(pixels / 64.0) * 64, SHARP_MIN, SHARP_MAX)
+
+
+## Se il riquadro cresce (finestra ingrandita, telefono ruotato) le copertine vanno rilette.
+func _check_edge() -> void:
+	if not artwork or not is_inside_tree() or size.x < 2.0 or _sharp_edge() <= _edge:
+		return
+	_edge = _sharp_edge()
+	Job.strip_edge = _edge
+	_detail.clear()
+	if count() > 0:
+		_plan(_candidate if _candidate >= 0 else index)
+	queue_redraw()
+
+
+func _is_broken(path: String) -> bool:
+	return _cache.has(path) and _cache.get_value(path) == null
 
 
 func _plan(center: int) -> void:
 	_todo.clear()
 	_wanted.clear()
-	_detail_path = ""
-	_due = Time.get_ticks_usec() + DETAIL_DELAY_US
+	if _edge == 0:
+		_edge = _sharp_edge() if is_inside_tree() else SHARP_MIN
+	# Non più di quante ne stiano in memoria, altrimenti si scaccerebbero a vicenda.
+	var room: int = maxi(3, floori(_detail.max_bytes / (_edge * _edge * 4.0 * 1.34)) - 1)
 	# Prima il centro e i due vicini, poi gli altri nella direzione del gesto.
-	for offset in [0, 1, -1, 2, -2, 3, 4, 5, -3, -4, -5]:
+	for offset in [0, 1, -1, 2, -2, 3, 4, 5, -3, 6, 7, 8, -4, -5]:
+		if _wanted.size() >= room:
+			break
 		var pos := _position(center + int(offset) * _direction)
 		if pos < 0:
 			continue
@@ -174,11 +200,11 @@ func _plan(center: int) -> void:
 		if path.is_empty() or _wanted.has(path):
 			continue
 		_wanted[path] = true
-		if offset == 0 and not _detail.has(path):
-			_detail_path = path
-		if not _cache.has(path) and not _detail.has(path):
+		if _detail.has(path):
+			_detail.get_value(path)  # resta fra le più recenti
+		elif not _is_broken(path):
 			_todo.append(path)
-	set_process(_queue.active != null or not _rows.is_empty() or not _todo.is_empty() or _detail_path != "")
+	set_process(_queue.active != null or not _rows.is_empty() or not _todo.is_empty())
 
 
 func browse(slot: int, info: BeatmapInfo, from_slider: bool) -> void:
@@ -200,35 +226,37 @@ func browse(slot: int, info: BeatmapInfo, from_slider: bool) -> void:
 
 
 func _process(_delta: float) -> void:
+	# Al massimo una copertina per fotogramma: anche la copia verso la scheda grafica ha un costo.
 	var job: Job = _queue.poll()
-	if job != null and (_wanted.has(job.path) or _rows.has(job.path)):
-		var texture := ImageTexture.create_from_image(job.image) if job.image != null else null
-		var target := _detail if job.edge > THUMB else _cache
-		target.put(job.path, texture, job.image.get_data_size() if texture != null else 0)
-		_todo.erase(job.path)
-		if _rows.has(job.path):
-			_rows.erase(job.path)
-			thumbnail_ready.emit()
-		if _detail_path == job.path and (texture == null or job.edge > THUMB):
-			_detail_path = ""
-		if texture == null and job.edge <= THUMB:
-			_plan(_candidate if _candidate >= 0 else index)  # subentra la copertina del set
-		if _selected != null:
-			_reveal(_cover_path(_selected))  # può essere subentrata la copertina del set
-		queue_redraw()
+	if job != null:
+		_store(job)
 	if _queue.active != null:
 		return
-	if _detail_path != "" and _cache.has(_detail_path) and _cache.get_value(_detail_path) == null:
-		_detail_path = ""
-	if _detail_path != "" and Time.get_ticks_usec() >= _due and (_cache.has(_detail_path) or _todo.is_empty()):
-		_queue.submit(Job.new(_detail_path, _detail_edge()))
-		_detail_path = ""
-	elif not _todo.is_empty():
-		_queue.submit(Job.new(_todo.pop_front(), THUMB))
+	if not _todo.is_empty():
+		_queue.submit(Job.new(_todo.pop_front(), _edge, true))
 	elif not _rows.is_empty():
-		_queue.submit(Job.new(_rows.front(), THUMB))
-	elif _detail_path == "":
+		_queue.submit(Job.new(_rows.front(), THUMB, true))
+	else:
 		set_process(false)
+
+
+func _store(job: Job) -> void:
+	var sharp: bool = job.edge > THUMB
+	if sharp and job.edge < _edge:
+		return  # il riquadro è cresciuto nel frattempo: _check_edge l'ha già rimessa in coda
+	_todo.erase(job.path)
+	if job.image == null:
+		_cache.put(job.path, null)
+	else:
+		(_detail if sharp else _cache).put(job.path, ImageTexture.create_from_image(job.image), job.image.get_data_size())
+	if _rows.has(job.path):
+		_rows.erase(job.path)
+		thumbnail_ready.emit()
+	if job.image == null and artwork and count() > 0:
+		_plan(_candidate if _candidate >= 0 else index)  # subentra la copertina del set
+	if _selected != null:
+		_reveal(_cover_path(_selected))
+	queue_redraw()
 
 
 func _exit_tree() -> void:
@@ -396,7 +424,7 @@ func _draw_cover(rect: Rect2, i: int, weight: float) -> void:
 	if tex == null:
 		if leaving != null:
 			pass
-		elif path.is_empty() or _cache.has(path):
+		elif path.is_empty() or _is_broken(path):
 			_draw_placeholder(rect, info, light)
 		else:
 			draw_rect(rect, Color(Palette.NIGHT, 0.32))

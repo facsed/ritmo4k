@@ -11,7 +11,8 @@
 - [x] 1.7 Orologio: riaggancio rapido alla ripresa; verificare con un test che fallisce col filtro precedente (fino a 20 ms di scarto, ora sotto 5 da mezzo secondo in poi)
 - [x] 1.8 Ora dei tocchi in nanosecondi da Android 14 e tempi di disegno CPU/GPU nel contatore
 - [x] 1.9 MSAA spento sul telefono e oscuramento dello sfondo in un solo strato (GPU in partita da 5,0 a 2,5 ms)
-- [ ] 1.10 `GameThread`: priorità e suggerimenti ad Android; da confermare sul telefono con la riga «Scatti»
+- [x] 1.10 `GameThread`: priorità e suggerimenti ad Android; sul Nothing Phone 3 scatti in partita da 48 a 2 su 300 (b7 → b8, insieme al ritorno di Swappy)
+- [ ] 1.11 Copertine nitide durante lo scorrimento e riapertura rapida della home; da confermare sul telefono
 
 ## 2. Verifica
 

@@ -324,7 +324,8 @@ func _warm_next() -> void:
 	if _warm_paths.is_empty():
 		set_process(false)
 		return
-	_warm_job = Thumbnail.new(_warm_paths.pop_back(), 256)
+	# La stessa grandezza che userà il carosello: 704 è quella di un telefono da 1260 pixel.
+	_warm_job = Thumbnail.new(_warm_paths.pop_back(), Thumbnail.strip_edge if Thumbnail.strip_edge > 0 else 704, true)
 	_warm_job.start()
 
 

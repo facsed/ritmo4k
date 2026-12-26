@@ -16,6 +16,8 @@ const BLINK_SEC := 0.22
 ## Celle della griglia su cui hub_layers calcola i movimenti: circa 21 punti della tavola l'una.
 const GRID := Vector2i(64, 36)
 static var _grid: ArrayMesh
+## Livelli già decodificati. Rileggerli a ogni ritorno in home bloccava il gioco per centinaia di ms.
+static var _layers: Dictionary = {}
 const GALAXY := preload("res://src/ui/widgets/void_galaxy.gdshader")
 
 var home: bool = true
@@ -70,9 +72,9 @@ func _apply_theme(t: HubTheme) -> void:
 	stars.tint = t.glow
 	stars.queue_redraw()
 	if home:
-		_art = load(HubTheme.LAYERS + "fondo.webp") as Texture2D
+		_art = _layer("fondo")
 		for key: String in LAYERS:
-			_scene.set_shader_parameter(key, load(HubTheme.LAYERS + str(LAYERS[key]) + ".webp"))
+			_scene.set_shader_parameter(key, _layer(str(LAYERS[key])))
 		_scene.set_shader_parameter("night", _rgb(t.night))
 		_scene.set_shader_parameter("glow", _rgb(t.glow))
 	else:
@@ -81,6 +83,12 @@ func _apply_theme(t: HubTheme) -> void:
 		_scene.set_shader_parameter("core_tint", _rgb(t.sky_core))
 		_scene.set_shader_parameter("ink", _rgb(t.night) * 0.3)
 	_render_board()
+
+
+static func _layer(file: String) -> Texture2D:
+	if not _layers.has(file):
+		_layers[file] = load(HubTheme.LAYERS + file + ".webp")
+	return _layers[file] as Texture2D
 
 
 ## Accende o spegne ogni movimento; da spento la tavola torna ferma nella sua inquadratura.
