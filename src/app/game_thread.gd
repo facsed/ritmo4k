@@ -12,6 +12,10 @@ extends Node
 
 ## Process.THREAD_PRIORITY_URGENT_DISPLAY.
 const PRIORITY := -8
+## Process.THREAD_PRIORITY_URGENT_AUDIO: la stessa del mixer.
+const CLOCK_PRIORITY := -19
+## Thread di Swappy che dà il via a ogni fotogramma (Filter0). Lavora microsecondi.
+const CLOCK_THREAD := "Filter"
 ## Quota del fotogramma lasciata alla CPU: il resto serve alla scheda grafica e da margine.
 const CPU_SHARE := 1.0 / 3.0
 const NSEC := 1.0e9
@@ -90,6 +94,42 @@ func _on_logic_done() -> void:
 	if _cpu_before < 0.0:
 		_session.reportActualWorkDuration(maxi(1, (now - _start_usec) * 1000))
 	_start_usec = 0
+
+
+## Alza la priorità del thread che dà il via ai fotogrammi. Swappy lo lega all'ultimo core, dove spesso
+## finisce anche il mixer: col correttore del tono restava in coda fino a 13 ms, e il gioco con lui.
+## Da chiamare a inizio partita, perché Swappy può ricrearlo. Restituisce quanti thread ha trovato.
+static func raise_frame_clock() -> int:
+	if not OS.has_feature("android"):
+		return 0
+	var process: JavaClass = JavaClassWrapper.wrap("android.os.Process")
+	var found: int = 0
+	for tid: int in threads_named(CLOCK_THREAD):
+		process.setThreadPriority(tid, CLOCK_PRIORITY)
+		found += 1
+	return found
+
+
+## Thread di questo processo il cui nome comincia con prefix. Solo Android.
+static func threads_named(prefix: String) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var file: JavaClass = JavaClassWrapper.wrap("java.io.File")
+	var files: JavaClass = JavaClassWrapper.wrap("java.nio.file.Files")
+	if file == null or files == null:
+		return out
+	var folder: JavaObject = file.call("File", "/proc/self/task")
+	var names: Variant = folder.list() if folder != null else null
+	if names == null:
+		return out
+	for tid: String in names:
+		var comm: JavaObject = file.call("File", "/proc/self/task/%s/comm" % tid)
+		# Un thread può finire fra l'elenco e la lettura.
+		if comm == null or not comm.exists():
+			continue
+		var bytes: Variant = files.readAllBytes(comm.toPath())
+		if bytes is PackedByteArray and (bytes as PackedByteArray).get_string_from_utf8().begins_with(prefix):
+			out.append(int(tid))
+	return out
 
 
 func _exit_tree() -> void:

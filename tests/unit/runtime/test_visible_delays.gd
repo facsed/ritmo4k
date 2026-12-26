@@ -20,6 +20,15 @@ func test_ritardi_che_restano() -> void:
 	assert_eq(d.count, 4, "uno da un periodo e uno da tre")
 
 
+func test_avvii_oscillanti_senza_fotogrammi_persi() -> void:
+	# Cinque avvii in ritardo di un periodo, poi il gioco recupera: lo schermo non ha saltato nulla.
+	var d := VisibleDelays.new()
+	for i in 1000:
+		var behind: float = PERIOD if i % 40 >= 20 and i % 40 < 25 else 0.0
+		d.push(int(1.0e6 + i * PERIOD + behind), PERIOD)
+	assert_eq(d.count, 0)
+
+
 func test_pausa() -> void:
 	var d := VisibleDelays.new()
 	d.push(1_000_000, PERIOD)

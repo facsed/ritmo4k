@@ -383,6 +383,7 @@ func _start_play() -> void:
 	_health.failed_now.connect(_on_failed)
 	_read_refresh()
 	HubBackdrop.release_layers()
+	GameThread.raise_frame_clock()
 	SlowLog.begin_play()
 	_first_ms = float(_map.first_object_time_ms())
 	_last_ms = float(_map.last_object_end_ms())

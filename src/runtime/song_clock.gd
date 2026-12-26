@@ -50,7 +50,7 @@ const PITCH_FFT_FAST := 2048
 const PITCH_FFT_SLOW := 4096
 const PITCH_OVERSAMPLING := 16
 ## Sul telefono metà del calcolo: con 16 un blocco costa 8,8 ms su un PC e su un core lento può non
-## finire nei 21 ms disponibili. Artefatti simulati a 1,05×: da −59 a −40 dB. Con 4 si sentirebbero.
+## finire nei 23 ms disponibili (1024 campioni a 44,1 kHz). Artefatti simulati a 1,05×: da −59 a −40 dB. Con 4 si sentirebbero.
 const PITCH_OVERSAMPLING_MOBILE := 8
 ## Dopo play() i primi campioni sono poco affidabili (il mixer non ha ancora girato): si ignorano.
 const SETTLE_USEC := 40_000
