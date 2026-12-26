@@ -40,7 +40,7 @@ const VISUAL_RANGE_MS := 300.0  # come le Impostazioni (un solo limite in tutto 
 ## Margine dopo l'ultimo battito prima di chiudere una fase a tocchi (copre i tocchi in ritardo).
 const END_MARGIN_MS := 600.0
 ## Ritocco fine della verifica: limite dell'offset audio (stessa escursione delle Impostazioni).
-const AUDIO_RANGE_MS := 300.0
+const AUDIO_RANGE_MS := 400.0
 
 var step: Step = Step.PROFILE
 ## Profilo audio scelto in fase 0 (OffsetConfig.PROFILE_*).
@@ -168,7 +168,7 @@ func add_listen_tap(raw_ms: float) -> int:
 ## Chiude la fase 1. Se la stima è affidabile diventa l'offset audio candidato (arrotondato al ms:
 ## è la risoluzione degli slider). Se non lo è, l'offset resta quello di prima.
 func finish_listen() -> CalibrationStats.Estimate:
-	listen_deltas = CalibrationStats.taps_to_deltas(listen_taps, tap_beats(), DISCARD_BEATS)
+	listen_deltas = CalibrationStats.latency_deltas(listen_taps, tap_beats(), DISCARD_BEATS)
 	listen_estimate = CalibrationStats.compute(listen_deltas)
 	if listen_estimate.is_reliable:
 		audio_offset_ms = clampf(roundf(listen_estimate.offset_ms), -AUDIO_RANGE_MS, AUDIO_RANGE_MS)

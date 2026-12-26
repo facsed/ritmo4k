@@ -48,6 +48,7 @@ var _mouse_down: bool = false
 ## Ora vera dei tocchi (Android) ed età di quello in consegna.
 var _times := TouchTimes.new()
 var _touch_age_usec: int = 0
+var _key_age_usec: int = 0
 var _input_mode := ImmediateInputMode.new()  # Input.use_accumulated_input = false finché siamo nell'albero
 
 
@@ -139,6 +140,9 @@ func _input(event: InputEvent) -> void:
 	var t := event as InputEventScreenTouch
 	if t != null and t.device != InputEvent.DEVICE_ID_EMULATION and not (t.pressed and t.long_press):
 		_touch_age_usec = _times.take(t.index, t.pressed, Time.get_ticks_usec())
+	var k := event as InputEventKey
+	if k != null and not k.echo:
+		_key_age_usec = _times.take(TouchTimes.KEY_INDEX + int(k.physical_keycode), k.pressed, Time.get_ticks_usec())
 
 
 ## Perché _unhandled_input e non _input: in _input il router vedeva gli eventi PRIMA dei pulsanti
@@ -189,10 +193,13 @@ func handle_event(event: InputEvent) -> bool:
 		var k := event as InputEventKey
 		if k.echo:
 			return false
+		# Oltre all'ora vera si toglie il ritardo proprio della tastiera (Impostazioni → Offset).
+		var key_age: int = _key_age_usec + roundi(Settings.keyboard_delay_ms * 1000.0)
+		_key_age_usec = 0
 		var lane: int = KeyLaneMap.lane_for(_key_lanes, int(k.keycode), int(k.physical_keycode))
 		if lane < 0:
 			return false
-		_emit(_tracker.key_down(lane) if k.pressed else _tracker.key_up(lane), _now())
+		_emit(_tracker.key_down(lane) if k.pressed else _tracker.key_up(lane), _now(key_age))
 		return true
 	if mouse_as_touch and event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton

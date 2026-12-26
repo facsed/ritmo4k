@@ -41,6 +41,8 @@ var _router: TouchInputRouter
 
 var _mania: ManiaPlayfield
 var _bg: TextureRect
+var _pacer := FramePacer.new()
+var _period_usec: float = 0.0
 var _dim: ColorRect
 var _hud: GameHud
 var _error_bar: HitErrorBar
@@ -121,6 +123,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	SlowLog.playing = false
 	MusicService.release_exclusive(MusicService.Owner.GAMEPLAY)
 	if _board_task >= 0:
 		WorkerThreadPool.wait_for_task_completion(_board_task)  # il thread legge la mappa: aspettarlo
@@ -378,6 +381,9 @@ func _start_play() -> void:
 	_health = HealthProcessor.create(_map, _settings, judgeable)
 	_ruleset.judged.connect(_on_judged)
 	_health.failed_now.connect(_on_failed)
+	_read_refresh()
+	HubBackdrop.release_layers()
+	SlowLog.begin_play()
 	_first_ms = float(_map.first_object_time_ms())
 	_last_ms = float(_map.last_object_end_ms())
 	_beats = BeatTracker.from_beatmap(_map)
@@ -440,6 +446,7 @@ func _process(delta: float) -> void:
 			_set_board_dimmed(false)
 		else:
 			_countdown.text = str(int(ceil(left / 1000000.0)))
+	SlowLog.playing = _state == PlayState.PLAYING
 	var t: float = _clock.time_ms()
 	_skip.visible = _state == PlayState.PLAYING and not _settings.practice and (Time.get_ticks_msec() < _skip_until or PlayfieldMath.intro_target(_first_ms, t, _rate) >= 0)
 	if _state == PlayState.PLAYING:
@@ -449,7 +456,7 @@ func _process(delta: float) -> void:
 		if _ruleset is ManiaRuleset:
 			holding = (_ruleset as ManiaRuleset).holding_count()
 		_health.update(t, holding)
-	_draw_frame(t)
+	_draw_frame(t, _pace_ms())
 	_update_leaderboard(t, delta)
 	_update_shader_globals(_clock.visual_time_at(t), delta)
 	if _state == PlayState.PLAYING:
@@ -469,8 +476,22 @@ func _update_shader_globals(vt: float, delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(KIAI_AMOUNT, _kiai_amount)
 
 
-func _draw_frame(t: float) -> void:
-	var vt: float = _clock.visual_time_at(t)  # tempo di giudizio − offset visivo × rate
+## Spostamento (ms di brano) che riporta il disegno sulla cadenza dello schermo. Solo su telefono.
+func _pace_ms() -> float:
+	if _state != PlayState.PLAYING or _period_usec <= 0.0:
+		_pacer.reset()
+		return 0.0
+	return _pacer.shift_usec(Time.get_ticks_usec(), _period_usec) * 0.001 * _rate
+
+
+## La frequenza si chiede ad Android solo qui, mai durante il gioco.
+func _read_refresh() -> void:
+	var hz: float = DisplayServer.screen_get_refresh_rate() if OS.has_feature("mobile") else 0.0
+	_period_usec = 1.0e6 / hz if is_finite(hz) and hz > 1.0 else 0.0
+
+
+func _draw_frame(t: float, pace_ms: float = 0.0) -> void:
+	var vt: float = _clock.visual_time_at(t) + pace_ms  # tempo di giudizio − offset visivo × rate
 	for l in 4:
 		_pressed[l] = _router.is_lane_down(l) if not _autoplay else _pressed[l]
 	_mania.states = _ruleset.states
@@ -515,10 +536,15 @@ func _check_end(t: float) -> void:
 
 func _finish() -> void:
 	_state = PlayState.DONE
+	SlowLog.playing = false
 	_router.enabled = false
 	_clock.stop()
+	var began: int = Time.get_ticks_usec()
 	Game.save_result(_score.build_result(_health))
+	SlowLog.add("salvataggio", began)
+	began = Time.get_ticks_usec()
 	MusicService.show_result(Game.selected_info)
+	SlowLog.add("musica dei risultati", began)
 	Router.goto(Router.RESULTS)
 
 

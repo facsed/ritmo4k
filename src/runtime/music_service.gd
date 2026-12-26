@@ -408,7 +408,9 @@ func _process(delta: float) -> void:
 			_unavailable()
 		else:
 			_record(current)
+			var began: int = Time.get_ticks_usec()
 			_start_on_new_deck(stream, _saved_pos_sec)
+			SlowLog.add("avvio musica", began)
 	if _resume_in >= 0.0:
 		_resume_in -= delta
 		if _resume_in < 0.0:

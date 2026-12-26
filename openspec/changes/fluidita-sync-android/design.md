@@ -18,6 +18,8 @@ Android 15 fa partire i giochi a 60 Hz (godot#104179). Swappy legge la frequenza
 - Sul telefono la tavola legge un livello intero delle immagini: un quarto dei dati, differenza non visibile.
 - Carosello con una sola grandezza: il quadrato centrale ai pixel veri dello schermo, precaricato attorno al centro e tenuto in memoria (48 MB sul telefono). Prima si scorreva con miniature da 288 pixel ingrandite a 680.
 - Livelli della home tenuti in memoria fra una visita e l'altra; l'entrata dei comandi aspetta tre fotogrammi regolari.
+- Ascolto: media circolare dei tocchi sul periodo di 500 ms, poi lettura fra −100 e +400 ms. Alternativa scartata: metronomo più lento, che rende il test più lungo e i tocchi meno precisi.
+- `FramePacer` torna, ma con Swappy acceso: nelle build 6 e 7 era stato provato solo con Swappy spento. Cambia solo il disegno, al massimo di un periodo.
 - Se un aggancio non riesce si torna al comportamento precedente.
 
 ## Risks / Trade-offs

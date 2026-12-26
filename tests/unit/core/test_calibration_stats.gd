@@ -103,6 +103,22 @@ func test_tocchi_associati_ai_battiti() -> void:
 	assert_eq(d, PackedFloat64Array([30.0, -240.0, 250.0, -20.0]))
 
 
+func test_ritardo_oltre_mezzo_battito() -> void:
+	# Sul telefono il ritardo può stare intorno a 250 ms, a metà fra due battiti da 500.
+	var beats: PackedFloat64Array = CalibrationFlow.tap_beats()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	for latency: float in [-60.0, 0.0, 45.0, 180.0, 240.0, 250.0, 260.0, 330.0]:
+		var taps := PackedFloat64Array()
+		for b in beats:
+			taps.append(b + latency + rng.randfn(0.0, 10.0))
+		taps[9] += 190.0  # un tocco sbagliato
+		var e := CalibrationStats.compute(CalibrationStats.latency_deltas(taps, beats))
+		assert_true(e.is_reliable, "%d ms: %s" % [roundi(latency), e.reason])
+		assert_almost(e.offset_ms, latency, 8.0, "ritardo di %d ms" % roundi(latency))
+	assert_eq(CalibrationStats.latency_deltas(PackedFloat64Array(), beats).size(), 0, "nessun tocco")
+
+
 func test_catena_completa_calibrazione_e_giudizio() -> void:
 	# Latenza audio 60 ms + latenza del tocco 15 ms: i tocchi arrivano 75 ms dopo i battiti.
 	# La stima deve dare 75 ± 0,5; usata come offset del dispositivo, lo scarto medio torna 0 ± 0,5.

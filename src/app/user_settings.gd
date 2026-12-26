@@ -75,7 +75,9 @@ var touch_mirrored: bool = true            ## editor: i confini esterni si muovo
 var touch_zone_top: float = 0.0            ## fascia in alto che non reagisce (frazione dell'altezza)
 var touch_zone_opacity: float = 0.5        ## visibilità delle zone in partita (0 = invisibili)
 
-# --- Tastiera (PC) ---
+# --- Tastiera ---
+## Ritardo dei tasti rispetto al tocco (ms reali): una tastiera USB sul telefono arriva più tardi.
+var keyboard_delay_ms: float = 0.0
 var keys_mania: PackedStringArray = PackedStringArray(["D", "F", "J", "K"])
 
 # --- Skin ---

@@ -98,6 +98,7 @@ func _build() -> void:
 	add_child(_clock)
 	_clock.finished.connect(_restart_preview)
 
+	HubBackdrop.prepare_layers()
 	_build_browser()
 	_build_drawer()
 	_build_difficulty()

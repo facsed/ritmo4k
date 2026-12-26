@@ -17,6 +17,11 @@
 - **Note lunghe su Android.** Un dito fermo per mezzo secondo non le spezza più.
 - **Ripresa dalla pausa.** Le prime note dopo la pausa sono subito a tempo.
 - **Contatore FPS, dettagli.** Mostra anche il tempo di disegno di processore e scheda grafica.
+- **Calibrazione con ritardi grandi.** L'ascolto misura correttamente i ritardi fino a 400 ms: oltre mezzo battito dava valori a caso, anche negativi. L'offset audio arriva a ±400 ms.
+- **Tastiera collegata al telefono.** Il tasto vale quando viene premuto, non quando il gioco lo riceve. «Ritardo della tastiera» in Impostazioni → Offset corregge il resto.
+- **Risultati più fluidi.** Il grafico degli scarti si disegna in una volta sola.
+- **Scorrimento delle note su telefono.** Ogni fotogramma cade sulla cadenza dello schermo.
+- **Contatore FPS, partita.** Nei risultati i dettagli riassumono gli scatti dell'intera partita e il momento del peggiore.
 - **Calibrazione.** Con tocchi irregolari la stima si può usare comunque e rifinire nella verifica.
 
 ## 0.9.0 · Eclissi Cremisi

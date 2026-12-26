@@ -36,6 +36,18 @@ func test_tocchi_vecchi_o_assenti() -> void:
 	assert_eq(t.take(0, true, 2_000_000), 0, "mai nel futuro")
 
 
+func test_tasti_separati_dalle_dita() -> void:
+	assert_eq(TouchTimes.godot_key(32), int(KEY_D))
+	assert_eq(TouchTimes.godot_key(39), int(KEY_K))
+	assert_eq(TouchTimes.godot_key(16), int(KEY_9))
+	assert_eq(TouchTimes.godot_key(4), 0, "Indietro non è un tasto di gioco")
+	var t := TouchTimes.new()
+	t.record(0, true, 1_000_000)
+	t.record(TouchTimes.KEY_INDEX + int(KEY_D), true, 1_004_000)
+	assert_eq(t.take(TouchTimes.KEY_INDEX + int(KEY_K), true, 1_010_000), 0, "altro tasto")
+	assert_eq(t.take(TouchTimes.KEY_INDEX + int(KEY_D), true, 1_010_000), 6_000)
+
+
 func test_fuori_da_android_non_si_aggancia() -> void:
 	assert_false(TouchTimes.new().attach(), "solo su Android")
 

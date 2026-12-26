@@ -13,6 +13,10 @@
 - [x] 1.9 MSAA spento sul telefono e oscuramento dello sfondo in un solo strato (GPU in partita da 5,0 a 2,5 ms)
 - [x] 1.10 `GameThread`: priorità e suggerimenti ad Android; sul Nothing Phone 3 scatti in partita da 48 a 2 su 300 (b7 → b8, insieme al ritorno di Swappy)
 - [ ] 1.11 Copertine nitide durante lo scorrimento e riapertura rapida della home; da confermare sul telefono
+- [x] 1.12 Ascolto della calibrazione con ritardi oltre mezzo battito (250 ms); verificare con test da −60 a 330 ms
+- [ ] 1.13 Ora vera dei tasti e «Ritardo della tastiera»; da confermare con la tastiera OTG (ritardo osservato: circa 25 ms)
+- [ ] 1.14 Grafico dei risultati in un disegno solo, illustrazione della home liberata durante la partita
+- [ ] 1.15 `FramePacer` insieme a Swappy e riepilogo degli scatti dell'intera partita; da confermare sul telefono
 
 ## 2. Verifica
 

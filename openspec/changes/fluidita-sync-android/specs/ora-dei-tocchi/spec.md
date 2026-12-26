@@ -13,6 +13,20 @@ Su Android il gioco SHALL giudicare pressioni e rilasci all'istante registrato d
 - **WHEN** un tocco viene consegnato 30 ms dopo che è avvenuto
 - **THEN** il giudizio usa il tempo della canzone di 30 ms prima, scalato per il rate
 
+### Requirement: Tastiera collegata
+Su Android il gioco SHALL giudicare i tasti all'istante registrato dal sistema e SHALL togliere il ritardo della tastiera impostato dal giocatore.
+
+#### Scenario: Ritardo impostato
+- **WHEN** «Ritardo della tastiera» vale 20 ms e un tasto viene consegnato 10 ms dopo la pressione
+- **THEN** il giudizio usa il tempo della canzone di 30 ms prima, mentre i tocchi restano invariati
+
+### Requirement: Ascolto con ritardi grandi
+La calibrazione SHALL misurare ritardi fra −100 e +400 ms senza confonderli con il battito vicino.
+
+#### Scenario: Ritardo oltre mezzo battito
+- **WHEN** i tocchi arrivano 260 ms dopo ogni battito, con battiti ogni 500 ms
+- **THEN** la stima è circa +260 ms e non −240
+
 ### Requirement: Pressione lunga
 Il gioco SHALL ignorare la seconda pressione che Android genera per un dito fermo.
 

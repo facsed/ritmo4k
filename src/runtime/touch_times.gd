@@ -21,6 +21,8 @@ const ACTION_DOWN := 0
 const ACTION_UP := 1
 const ACTION_POINTER_DOWN := 5
 const ACTION_POINTER_UP := 6
+## I tasti stanno nella stessa lista delle dita, con un indice che nessun dito può avere.
+const KEY_INDEX := 1000
 
 var _lock := Mutex.new()
 var _index := PackedInt32Array()
@@ -29,6 +31,7 @@ var _at := PackedInt64Array()
 
 var _view: JavaObject = null
 var _listener: JavaObject = null
+var _key_listener: JavaObject = null
 var _system_clock: JavaClass = null
 var _system: JavaClass = null  # solo se l'ora in nanosecondi è disponibile
 
@@ -99,13 +102,19 @@ func attach() -> bool:
 	if _listener == null:
 		return false
 	_view.setOnTouchListener(_listener)
+	_key_listener = JavaClassWrapper.create_sam_callback("android.view.View$OnKeyListener", _on_key)
+	if _key_listener != null:
+		_view.setOnKeyListener(_key_listener)
 	return true
 
 
 func detach() -> void:
 	if _view != null and _listener != null:
 		_view.setOnTouchListener(null)
+	if _view != null and _key_listener != null:
+		_view.setOnKeyListener(null)
 	_listener = null
+	_key_listener = null
 	_view = null
 	clear()
 
@@ -142,6 +151,36 @@ func _on_touch(_touched: JavaObject, event: JavaObject) -> bool:
 		age_usec = refine_age((int(_system.nanoTime()) - int(event.getEventTimeNanos())) / 1000, age_ms)
 	record(int(event.getPointerId(event.getActionIndex())), pressed, Time.get_ticks_usec() - age_usec)
 	return false
+
+
+## Come _on_touch, per la tastiera collegata al telefono. Le ripetizioni del tasto tenuto non contano.
+func _on_key(_focused: JavaObject, code: int, event: JavaObject) -> bool:
+	var key: int = godot_key(code)
+	if key == 0 or int(event.getRepeatCount()) > 0:
+		return false
+	var age_ms: int = maxi(0, int(_system_clock.uptimeMillis()) - int(event.getEventTime()))
+	record(KEY_INDEX + key, int(event.getAction()) == ACTION_DOWN, Time.get_ticks_usec() - age_ms * 1000)
+	return false
+
+
+## Tasto fisico di Godot per un codice di Android; 0 = non seguito (il tasto usa l'ora di consegna).
+static func godot_key(android_code: int) -> int:
+	if android_code >= 29 and android_code <= 54:
+		return KEY_A + android_code - 29
+	if android_code >= 7 and android_code <= 16:
+		return KEY_0 + android_code - 7
+	match android_code:
+		19: return KEY_UP
+		20: return KEY_DOWN
+		21: return KEY_LEFT
+		22: return KEY_RIGHT
+		55: return KEY_COMMA
+		56: return KEY_PERIOD
+		62: return KEY_SPACE
+		74: return KEY_SEMICOLON
+		75: return KEY_APOSTROPHE
+		76: return KEY_SLASH
+	return 0
 
 
 ## Età in microsecondi: quella precisa se concorda con quella in ms (che sbaglia fino a 1 ms per

@@ -110,6 +110,34 @@ static func taps_to_deltas(taps_ms: PackedFloat64Array, beats_ms: PackedFloat64A
 	return out
 
 
+## Ritardo più piccolo ammesso per la fase d'ascolto: chi segue un battito lo anticipa un po'.
+const LATENCY_MIN_MS := -100.0
+
+
+## Scarti della fase d'ascolto, quando il ritardo può superare mezzo battito.
+##
+## Con un battito ogni 500 ms un ritardo di 250 cade a metà fra due battiti: «il più vicino» diventa
+## un tiro a sorte e sopra 250 esce il valore meno 500 (260 diventava −240). Qui prima si trova la
+## fase comune dei tocchi con la media circolare, che non ha un punto di taglio; poi la si legge come
+## ritardo fra −100 e +400 ms, l'intervallo possibile per un telefono o delle cuffie Bluetooth.
+static func latency_deltas(taps_ms: PackedFloat64Array, beats_ms: PackedFloat64Array,
+		discard_beats: int = DEFAULT_DISCARD_BEATS) -> PackedFloat64Array:
+	var out := PackedFloat64Array()
+	if beats_ms.size() < 2 or taps_ms.is_empty():
+		return out
+	var period: float = beats_ms[1] - beats_ms[0]
+	var sum := Vector2.ZERO
+	for tap in taps_ms:
+		sum += Vector2.from_angle((tap - beats_ms[0]) / period * TAU)
+	var center: float = LATENCY_MIN_MS + fposmod(sum.angle() / TAU * period - LATENCY_MIN_MS, period)
+	var shifted := PackedFloat64Array()
+	for tap in taps_ms:
+		shifted.append(tap - center)
+	for d in taps_to_deltas(shifted, beats_ms, discard_beats):
+		out.append(d + center)
+	return out
+
+
 # ------------------------------------------------------------------ statistiche di base
 
 static func median(values: PackedFloat64Array) -> float:

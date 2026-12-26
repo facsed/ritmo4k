@@ -271,7 +271,7 @@ func _build_offset() -> void:
 	row.add_child(_profile)
 	col.add_child(row)
 	col.add_child(Menu.divider())
-	_audio_slider = UiLabeledSlider.new("Offset audio", -300, 300, 1, cfg.audio_offset_ms(), _fmt_ms)
+	_audio_slider = UiLabeledSlider.new("Offset audio", -CalibrationFlow.AUDIO_RANGE_MS, CalibrationFlow.AUDIO_RANGE_MS, 1, cfg.audio_offset_ms(), _fmt_ms)
 	_audio_slider.value_changed.connect(func(v: float) -> void: Settings.set_device_audio_offset(v))
 	col.add_child(_audio_slider)
 	col.add_child(Menu.divider())
@@ -281,6 +281,10 @@ func _build_offset() -> void:
 	var note := Ui.label("La guida comprende ascolto, allineamento e verifica. Un offset positivo ritarda i giudizi o la comparsa delle note.", "MutedLabel")
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(note)
+	_slider(col, "Ritardo della tastiera", "keyboard_delay_ms", -100, 100, 1, _fmt_ms)
+	var key_note := Ui.label("Si somma all'offset audio solo per i tasti. Se tocchi a tempo ma con la tastiera i Risultati segnano uno scarto medio di +20 ms, scrivi 20.", "SmallLabel")
+	key_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	col.add_child(key_note)
 	_section(col, "Profili e schermo")
 	if not OS.has_feature("mobile"):
 		_build_output_device_row(col)

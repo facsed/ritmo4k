@@ -84,10 +84,15 @@ func _build() -> void:
 	row.add_theme_constant_override("separation", int(UiTheme.GAP) + 4)
 	Ui.expand(row, true, true)
 	body.add_child(row)
+	var began: int = Time.get_ticks_usec()
 	_build_left(row)
+	SlowLog.add("risultati, voto", began)
+	began = Time.get_ticks_usec()
 	_split = Menu.vertical_line()
 	row.add_child(_split)
 	_build_right(row)
+	SlowLog.add("risultati, grafico", began)
+	HubBackdrop.prepare_layers()
 	_row = row
 	_fit_orientation()
 	if not resized.is_connected(_fit_orientation):

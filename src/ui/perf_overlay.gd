@@ -21,7 +21,7 @@ class_name PerfOverlay
 extends CanvasLayer
 
 ## Numero della build, uguale a version/code in export_presets.cfg: Android mostra solo «0.9.0».
-const BUILD := 9
+const BUILD := 10
 const OFF := "off"
 const FPS := "fps"
 const FULL := "full"
@@ -108,6 +108,15 @@ var _mark_usec: int = 0
 var logic_cpu := FrameRing.new()
 var _logic_cpu_ms: float = -1.0
 var _cpu_mark: float = -1.0
+
+## Riepilogo dell'ultima partita intera: gli ultimi 300 fotogrammi non bastano a trovare un blocco solo.
+var _play_id: int = 0
+var _play_began: int = 0
+var _play_frames: int = 0
+var _play_slow: int = 0
+var _play_worst: float = 0.0
+var _play_worst_text: String = ""
+var _period_ms: float = 1000.0 / 60.0
 
 var _label: Label
 var _panel: PanelContainer
@@ -197,6 +206,7 @@ func _on_frame_started() -> void:
 	logic.push(_logic_ms)
 	drawing.push(_drawing_ms)
 	logic_cpu.push(_logic_cpu_ms)
+	_track_play((now - _last_usec) / 1000.0, now)
 	_last_usec = now
 	_mark_usec = now
 	_logic_ms = 0.0
@@ -213,6 +223,32 @@ func _on_draw_started() -> void:
 
 func _on_draw_finished() -> void:
 	_drawing_ms = (Time.get_ticks_usec() - _mark_usec) / 1000.0
+
+
+## Aggiorna il riepilogo della partita. Il primo secondo, di caricamento, non conta.
+func _track_play(ms: float, now: int) -> void:
+	if SlowLog.play_id != _play_id:
+		_play_id = SlowLog.play_id
+		_play_began = now
+		_play_frames = 0
+		_play_slow = 0
+		_play_worst = 0.0
+	if not SlowLog.playing or now - _play_began < 1_000_000:
+		return
+	_play_frames += 1
+	if ms > _period_ms * 1.5:
+		_play_slow += 1
+	if ms > _play_worst:
+		_play_worst = ms
+		var cpu_part: String = " (CPU %.1f)" % _logic_cpu_ms if _logic_cpu_ms >= 0.0 else ""
+		_play_worst_text = "%.1f ms al secondo %d = logica %.1f%s + disegno %.1f + altro %.1f" % [ms,
+				roundi((now - _play_began) / 1.0e6), _logic_ms, cpu_part, _drawing_ms, maxf(0.0, ms - _logic_ms - _drawing_ms)]
+
+
+func play_text() -> String:
+	if _play_frames == 0:
+		return ""
+	return "Partita: scatti %d su %d · peggiore\n%s" % [_play_slow, _play_frames, _play_worst_text]
 
 
 ## Posizione del fotogramma più lento fra quelli misurati (-1 se non ce ne sono).
@@ -238,6 +274,7 @@ func stutter_text() -> String:
 		return "Scatti: —"
 	var hz: float = DisplayServer.screen_get_refresh_rate()
 	var period: float = 1000.0 / hz if is_finite(hz) and hz > 1.0 else 1000.0 / 60.0
+	_period_ms = period
 	var rest: float = maxf(0.0, frames.values[i] - logic.values[i] - drawing.values[i])
 	var cpu_part: String = " (CPU %.1f)" % logic_cpu.values[i] if logic_cpu.count > i and logic_cpu.values[i] >= 0.0 else ""
 	return "Scatti %d su %d · peggiore %.1f ms\n= logica %.1f%s + disegno %.1f + altro %.1f" % [
@@ -308,4 +345,12 @@ func fps_text() -> String:
 func summary_text() -> String:
 	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nPicco di ogni secondo: %.1f ms (max %.1f)\nDisegno: CPU %.2f ms, GPU %.2f ms (p99 %.2f, fondale %.2f)" % [
 		draw_calls, canvas_draw_calls, primitives, objects, canvas_items, video_mem_mb, texture_mem_mb,
-		cpu.mean(), cpu.max_value(), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99), gpu_sub.mean()] + "\n" + stutter_text()
+		cpu.mean(), cpu.max_value(), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99), gpu_sub.mean()] + "\n" + stutter_text() + _extra_text()
+
+
+func _extra_text() -> String:
+	var out: String = ""
+	for line: String in [play_text(), SlowLog.text()]:
+		if line != "":
+			out += "\n" + line
+	return out

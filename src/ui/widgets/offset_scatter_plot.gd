@@ -10,11 +10,19 @@ var events: Array[HitEvent] = []
 var bands: Array[Dictionary] = []
 var mean_ms: float = 0.0
 var _font: Font
+## Punto pieno (metà sinistra) e anello (metà destra): una sola immagine per tutti i colpi.
+static var _marks: ImageTexture
+const MARK := 32
+var _points := PackedVector2Array()
+var _colors := PackedColorArray()
+var _uvs := PackedVector2Array()
+var _order := PackedInt32Array()
 
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(240, 160)
 	_font = UiTheme.mono_font()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func setup(p_events: Array[HitEvent], p_bands: Array[Dictionary], p_mean: float) -> void:
@@ -67,23 +75,65 @@ func _draw() -> void:
 		t0 = minf(t0, _time_of(e))
 		t1 = maxf(t1, _time_of(e))
 	var span: float = maxf(1.0, t1 - t0)
+	_points.clear()
+	_colors.clear()
+	_uvs.clear()
+	_order.clear()
+	var misses := PackedVector2Array()
 	for e in events:
 		if not Judgement.is_basic(e.judgement):
 			continue
 		var x: float = plot.position.x + (_time_of(e) - t0) / span * plot.size.x
 		if e.judgement == Judgement.Type.MISS:
-			draw_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), Color(Palette.ACCENT_RED, 0.35), 1.0)
+			misses.append(Vector2(x, plot.position.y))
+			misses.append(Vector2(x, plot.end.y))
 			continue
 		if not e.has_offset():
 			continue
 		var y: float = mid - clampf(e.offset_ms, -yr, yr) * k
-		draw_circle(Vector2(x, y), 3.2 if e.is_tail else 2.2, Palette.judgement_color(e.judgement), not e.is_tail, 1.5 if e.is_tail else -1.0)
+		_add_mark(Vector2(x, y), e.is_tail, Palette.judgement_color(e.judgement))
+	if not misses.is_empty():
+		draw_multiline(misses, Color(Palette.ACCENT_RED, 0.35), 1.0)
+	# Tutti i colpi in un disegno solo: uno per uno erano 2.500 ordini alla scheda grafica a ogni
+	# fotogramma, e il telefono scendeva a 44 FPS.
+	if not _order.is_empty():
+		RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), _order, _points, _colors, _uvs,
+				PackedInt32Array(), PackedFloat32Array(), _mark_texture().get_rid())
 	# Scarto medio tratteggiato.
 	var ym: float = mid - clampf(mean_ms, -yr, yr) * k
 	var x0: float = plot.position.x
 	while x0 < plot.end.x:
 		draw_line(Vector2(x0, ym), Vector2(minf(x0 + 8.0, plot.end.x), ym), Palette.IVORY, 1.5)
 		x0 += 14.0
+
+
+func _add_mark(at: Vector2, ring: bool, color: Color) -> void:
+	# L'immagine ha un bordo vuoto: il segno ne occupa i tre quarti.
+	var r: float = (3.95 if ring else 2.2) / 0.75
+	var u: float = 0.5 if ring else 0.0
+	var i: int = _points.size()
+	_points.append_array([at + Vector2(-r, -r), at + Vector2(r, -r), at + Vector2(r, r), at + Vector2(-r, r)])
+	_uvs.append_array([Vector2(u, 0), Vector2(u + 0.5, 0), Vector2(u + 0.5, 1), Vector2(u, 1)])
+	_colors.append_array([color, color, color, color])
+	_order.append_array([i, i + 1, i + 2, i, i + 2, i + 3])
+
+
+static func _mark_texture() -> ImageTexture:
+	if _marks != null:
+		return _marks
+	var img := Image.create_empty(MARK * 2, MARK, false, Image.FORMAT_RGBA8)
+	var radius: float = MARK * 0.5 * 0.75
+	for y in MARK:
+		for x in MARK:
+			var d: float = Vector2(x + 0.5 - MARK * 0.5, y + 0.5 - MARK * 0.5).length()
+			var disc: float = clampf(radius - d + 0.5, 0.0, 1.0)
+			# Anello spesso 1,5 su un raggio esterno di 3,95.
+			var hole: float = clampf(radius * (1.0 - 1.5 / 3.95) - d + 0.5, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, disc))
+			img.set_pixel(x + MARK, y, Color(1, 1, 1, disc - hole))
+	img.generate_mipmaps()
+	_marks = ImageTexture.create_from_image(img)
+	return _marks
 
 
 static func _time_of(e: HitEvent) -> float:

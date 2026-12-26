@@ -171,6 +171,8 @@ Regole pure in `FullscreenPolicy` (src/app/fullscreen_policy.gd). Ignorata su mo
   `inlier_count`, `outlier_count`, `inliers`, `is_reliable` (inlier ≥ 12, σ_MAD ≤ 18, IC ≤ 10),
   `reason` (italiano). Outlier oltre max(2,5 σ_MAD, 15 ms).
   `taps_to_deltas(taps_ms, beats_ms, discard_beats=4)`: battito più vicino in (−250, +250], un tocco per battito.
+  `latency_deltas(...)`, usata dall'ascolto: come sopra, ma attorno alla fase comune dei tocchi letta
+  fra −100 e +400 ms. Il limite dell'offset audio è `CalibrationFlow.AUDIO_RANGE_MS` (400).
 - `CalibrationChart` (src/core/audio/calibration_chart.gd): `BPM`, `BEAT_INTERVAL_MS` (500),
   `FIRST_BEAT_MS` (1000), `DURATION_MS` (60000), `beat_times_ms(...)`,
   `make_beatmap(mode, duration_ms, interval_ms, first_ms, lanes=4, column=-1) -> BeatmapData`
@@ -277,6 +279,9 @@ Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tie
 - `GameHud.set_values()` va chiamata a ogni frame come prima: confronta valori quantizzati e non fa
   nulla se non cambia niente di visibile. `HitErrorBar` si ridisegna solo mentre le tacche sfumano.
 - `SongClock.time_ms_ago(age_usec)`: tempo di giudizio di qualche istante fa. `TouchInputRouter` lo usa con
-  `TouchTimes` (src/runtime/touch_times.gd), che su Android registra l'ora vera dei tocchi; altrove l'età è 0.
+  `TouchTimes` (src/runtime/touch_times.gd), che su Android registra l'ora vera di tocchi e tasti; altrove l'età è 0.
+- `Settings.keyboard_delay_ms` (ms reali, predefinito 0): il router lo toglie dal tempo dei soli tasti.
+- `FramePacer` (src/runtime/frame_pacer.gd): solo disegno e solo su telefono; il giudizio non lo usa.
+- `SlowLog` (src/runtime/slow_log.gd): operazioni oltre 8 ms, mostrate da `PerfOverlay` nei dettagli.
 - `DisplayRate` (src/app/display_rate.gd), creato da `Router`, chiede ad Android la frequenza dello schermo.
 - `GameThread` (src/app/game_thread.gd), creato da `Router`, chiede ad Android priorità e processore per il thread del gioco.

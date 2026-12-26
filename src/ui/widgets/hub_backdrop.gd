@@ -18,6 +18,8 @@ const GRID := Vector2i(64, 36)
 static var _grid: ArrayMesh
 ## Livelli già decodificati. Rileggerli a ogni ritorno in home bloccava il gioco per centinaia di ms.
 static var _layers: Dictionary = {}
+## Percorsi chiesti in sottofondo e non ancora ritirati.
+static var _asked: Dictionary = {}
 const GALAXY := preload("res://src/ui/widgets/void_galaxy.gdshader")
 
 var home: bool = true
@@ -87,8 +89,31 @@ func _apply_theme(t: HubTheme) -> void:
 
 static func _layer(file: String) -> Texture2D:
 	if not _layers.has(file):
-		_layers[file] = load(HubTheme.LAYERS + file + ".webp")
+		var path: String = _layer_path(file)
+		_layers[file] = ResourceLoader.load_threaded_get(path) if _asked.has(path) else load(path)
+		_asked.erase(path)
 	return _layers[file] as Texture2D
+
+
+static func _layer_path(file: String) -> String:
+	return HubTheme.LAYERS + file + ".webp"
+
+
+## Durante la partita l'illustrazione (circa 80 MB) non serve.
+static func release_layers() -> void:
+	# Una lettura non ritirata terrebbe le immagini in memoria per tutta la partita.
+	for path: String in _asked:
+		ResourceLoader.load_threaded_get(path)
+	_asked.clear()
+	_layers.clear()
+
+
+## La rilegge in sottofondo, così il ritorno in home non si ferma ad aspettarla.
+static func prepare_layers() -> void:
+	for file: String in ["fondo"] + LAYERS.values():
+		var path: String = _layer_path(file)
+		if not _layers.has(file) and not _asked.has(path) and ResourceLoader.load_threaded_request(path) == OK:
+			_asked[path] = true
 
 
 ## Accende o spegne ogni movimento; da spento la tavola torna ferma nella sua inquadratura.
