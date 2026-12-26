@@ -49,6 +49,9 @@ const PITCH_BUS := "MusicaPitch"
 const PITCH_FFT_FAST := 2048
 const PITCH_FFT_SLOW := 4096
 const PITCH_OVERSAMPLING := 16
+## Sul telefono metà del calcolo: con 16 un blocco costa 8,8 ms su un PC e su un core lento può non
+## finire nei 21 ms disponibili. Artefatti simulati a 1,05×: da −59 a −40 dB. Con 4 si sentirebbero.
+const PITCH_OVERSAMPLING_MOBILE := 8
 ## Dopo play() i primi campioni sono poco affidabili (il mixer non ha ancora girato): si ignorano.
 const SETTLE_USEC := 40_000
 ## Controllo del dispositivo audio ogni 0,5 s; cambio di latenza significativo oltre 10 ms.
@@ -57,6 +60,8 @@ const DEVICE_LATENCY_CHANGE_MS := 10.0
 
 var _player: AudioStreamPlayer
 var _smoother := ClockSmoother.new()
+var _reader := AudioPositionReader.new()
+var _sample := PackedFloat64Array([0.0, 0.0])
 var _rate: float = 1.0
 var _keep_pitch: bool = false
 var _running: bool = false          # l'orologio avanza (o è in pausa)
@@ -85,8 +90,13 @@ func _ready() -> void:
 	_device_latency_ms = AudioServer.get_output_latency() * 1000.0
 
 
+func _exit_tree() -> void:
+	_reader.close()
+
+
 func load_stream(stream: AudioStream) -> void:
 	_player.stop()
+	_reader.follow(null)
 	_player.stream = stream
 	_has_stream = stream != null
 	is_mp3 = stream is AudioStreamMP3
@@ -177,6 +187,7 @@ func seek(ms: float) -> void:
 
 func stop() -> void:
 	_smoother.freeze(Time.get_ticks_usec())
+	_reader.follow(null)
 	_running = false
 	_paused = false
 	_audio_started = false
@@ -270,16 +281,15 @@ func _process(_delta: float) -> void:
 		if not _audio_done:
 			_start_audio_if_due(_smoother.predicted_at(now))
 		return
-	if not _player.playing or now - _audio_start_usec < SETTLE_USEC:
+	if not _player.playing:
 		return
-	# Lettura "atomica": se tra le due letture del tempo dall'ultimo mix il mixer ha girato
-	# (il secondo valore è più piccolo), la posizione letta in mezzo può essere di un blocco
-	# diversa: si rilegge. Evita picchi di ±un blocco sempre nello stesso verso.
-	var since1: float = AudioServer.get_time_since_last_mix()
-	var pos_s: float = _player.get_playback_position()
-	var since2: float = AudioServer.get_time_since_last_mix()
-	if since2 < since1:
-		pos_s = _player.get_playback_position()
+	# La misura arriva da un altro thread, con il suo istante: qui non si aspetta mai il mixer.
+	var stamp: int = _reader.take(_sample)
+	if stamp - _audio_start_usec < SETTLE_USEC:
+		return
+	now = stamp
+	var pos_s: float = _sample[0]
+	var since2: float = _sample[1]
 	var latency_s: float = _total_latency_s()
 	# Posizione udibile: la posizione nello stream avanza a "rate", i tempi del mixer sono reali.
 	var audio_ms: float = (pos_s + (since2 - latency_s) * _rate) * 1000.0
@@ -325,11 +335,13 @@ func _start_audio_if_due(t: float) -> void:
 			_audio_done = true
 			return
 		_player.play(pos)
+		_reader.follow(_player.get_stream_playback())
 		_audio_started = true
 		_audio_start_usec = Time.get_ticks_usec()
 
 
 func _on_player_finished() -> void:
+	_reader.follow(null)
 	_audio_started = false
 	_audio_done = true
 	finished.emit()
@@ -363,6 +375,6 @@ static func ensure_pitch_bus() -> int:
 	AudioServer.set_bus_send(idx, "Master")
 	var fx := AudioEffectPitchShift.new()
 	fx.fft_size = AudioEffectPitchShift.FFT_SIZE_2048
-	fx.oversampling = PITCH_OVERSAMPLING
+	fx.oversampling = PITCH_OVERSAMPLING_MOBILE if OS.has_feature("mobile") else PITCH_OVERSAMPLING
 	AudioServer.add_bus_effect(idx, fx)
 	return idx

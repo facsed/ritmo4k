@@ -1064,6 +1064,7 @@ func _apply_loaded(info: BeatmapInfo) -> void:
 	_clock.play(start)
 	if _resume_paused:
 		_clock.pause()
+		_clock.seek(start)  # fra play e pausa il tempo era già avanzato di una frazione di ms
 	_resume_paused = false
 	_sync_pause()
 	if stream == null and info.audio_path != "":

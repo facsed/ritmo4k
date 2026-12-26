@@ -19,6 +19,7 @@
 - [ ] 1.15 `FramePacer` insieme a Swappy e riepilogo degli scatti dell'intera partita; da confermare sul telefono
 - [x] 1.16 Misure via USB sulla b10 (Nothing Phone 3): schermo regolare (4 ritardi su 5164) con 495 avvii lenti su 5064. `FramePacer` avanza di un passo per fotogramma; verificare con test che falliscono con la versione precedente
 - [ ] 1.17 Lavoro completo dichiarato a `PerformanceHintManager`, ritardi visibili nel contatore, viewport eliminati non più letti; da confermare via USB
+- [ ] 1.18 Posizione audio letta da un thread e correttore del tono dimezzato sul telefono. Su Linux a 1,05x il p99 di `SongClock` passa da 7,6 a 0,04 ms; da confermare via USB su Jumpstream a 1,05x (b11: 1598 ritardi stimati)
 
 ## 2. Verifica
 
