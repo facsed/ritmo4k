@@ -10,7 +10,8 @@
 - [x] 1.6 Home: movimenti calcolati su una griglia di vertici, letture nascoste saltate, disco e spettro in un elemento solo, alone e onda separati dal pulsante. Verificare con confronto a cinque istanti fissi (differenza media sotto 0,5 su 255) e draw call: da 151 a 91
 - [x] 1.7 Orologio: riaggancio rapido alla ripresa; verificare con un test che fallisce col filtro precedente (fino a 20 ms di scarto, ora sotto 5 da mezzo secondo in poi)
 - [x] 1.8 Ora dei tocchi in nanosecondi da Android 14 e tempi di disegno CPU/GPU nel contatore
-- [ ] 1.9 Frame pacing di Godot spento, cadenza del disegno regolare (`FramePacer`), MSAA spento sul telefono, oscuramento dello sfondo in un solo strato. Test su Linux passati; da confermare sul telefono
+- [x] 1.9 MSAA spento sul telefono e oscuramento dello sfondo in un solo strato (GPU in partita da 5,0 a 2,5 ms)
+- [ ] 1.10 `GameThread`: priorità e suggerimenti ad Android; da confermare sul telefono con la riga «Scatti»
 
 ## 2. Verifica
 

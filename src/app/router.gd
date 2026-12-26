@@ -28,6 +28,7 @@ func _ready() -> void:
 	_apply_orientation(false)
 	_update_perf()
 	add_child(DisplayRate.new())
+	add_child(GameThread.new())
 
 
 ## F11 vale in ogni schermata. In _input, così l'evento non arriva alla partita né ai pulsanti;

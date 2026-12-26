@@ -35,7 +35,7 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 window/handheld/orientation=4
 window/vsync/vsync_mode=1
-window/frame_pacing/android/enable_frame_pacing=false
+window/frame_pacing/android/swappy_mode=0
 
 [input_devices]
 

@@ -1,12 +1,11 @@
 ## Chiede ad Android la frequenza più alta dello schermo (90, 120, 144 Hz). La crea Router.
 ##
-## Da Android 15 i giochi partono a 60 Hz e devono chiedere di più con Surface.setFrameRate();
-## Godot 4.8 non lo fa (godot#104179).
-##
-## Il frame pacing di Godot (Swappy) è spento in project.godot. Leggeva la frequenza solo all'avvio
-## e la teneva bloccata; inoltre, se la GPU non ha finito il fotogramma precedente quando tocca al
-## successivo, aspetta un ciclo intero dello schermo: con 7 ms di lavoro su 8,3 i fotogrammi uscivano
-## irregolari e sotto i 100 FPS. La coda normale del vsync lascia un fotogramma di margine.
+## Due blocchi tenevano il gioco a 60 FPS anche con lo schermo a 120 Hz:
+##  1. da Android 15 i giochi partono a 60 Hz e devono chiedere di più con Surface.setFrameRate()
+##     (Godot 4.8 non lo fa: godot#104179);
+##  2. il frame pacing di Godot (Swappy) legge la frequenza solo quando crea la catena delle
+##     immagini, cioè all'avvio e quindi a 60, e da lì richiede lui stesso 60 al sistema.
+## Perciò si chiede la frequenza, si aspetta che lo schermo cambi e poi si fa ricreare la catena.
 ## Con risparmio energetico o telefono caldo Android può rifiutare: dopo qualche prova si smette.
 class_name DisplayRate
 extends Node
@@ -29,19 +28,12 @@ func _ready() -> void:
 	_timer.wait_time = CHECK_SEC
 	_timer.timeout.connect(_check)
 	add_child(_timer)
-	_restart()
-	get_window().size_changed.connect(_restart)
+	_timer.start()
 
 
-## Tornando nel gioco o ruotando lo schermo Android può creare una superficie nuova, che ha
-## dimenticato la richiesta.
+## Tornando nel gioco Android crea una superficie nuova, che ha dimenticato la richiesta.
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_RESUMED:
-		_restart()
-
-
-func _restart() -> void:
-	if _timer.is_inside_tree():
+	if what == NOTIFICATION_APPLICATION_RESUMED and _timer.is_inside_tree():
 		_checks = 0
 		_timer.start()
 
@@ -64,9 +56,11 @@ func _check() -> void:
 		_timer.stop()
 		return
 	var best: float = _best_of(display)
-	# Si chiede almeno una volta anche se è già alta: senza richiesta Android può abbassarla dopo.
-	var reached: bool = float(display.getRefreshRate()) >= best - TOLERANCE_HZ
-	if not _request(activity, best) or (reached and _checks > 1) or _checks > MAX_CHECKS:
+	if float(display.getRefreshRate()) >= best - TOLERANCE_HZ:
+		_timer.stop()
+		_rebuild_swapchain()
+		return
+	if _checks > MAX_CHECKS or not _request(activity, best):
 		_timer.stop()
 
 
@@ -92,3 +86,8 @@ static func _request(activity: JavaObject, rate: float) -> bool:
 	if surface.isValid():
 		surface.setFrameRate(rate, COMPATIBILITY_DEFAULT)
 	return true
+
+
+## Impostare il vsync, anche uguale a prima, fa ricreare a Godot la catena delle immagini.
+static func _rebuild_swapchain() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.window_get_vsync_mode())

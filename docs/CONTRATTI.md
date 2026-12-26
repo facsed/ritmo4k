@@ -279,3 +279,4 @@ Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tie
 - `SongClock.time_ms_ago(age_usec)`: tempo di giudizio di qualche istante fa. `TouchInputRouter` lo usa con
   `TouchTimes` (src/runtime/touch_times.gd), che su Android registra l'ora vera dei tocchi; altrove l'età è 0.
 - `DisplayRate` (src/app/display_rate.gd), creato da `Router`, chiede ad Android la frequenza dello schermo.
+- `GameThread` (src/app/game_thread.gd), creato da `Router`, chiede ad Android priorità e processore per il thread del gioco.

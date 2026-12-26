@@ -21,7 +21,7 @@ class_name PerfOverlay
 extends CanvasLayer
 
 ## Numero della build, uguale a version/code in export_presets.cfg: Android mostra solo «0.9.0».
-const BUILD := 7
+const BUILD := 8
 const OFF := "off"
 const FPS := "fps"
 const FULL := "full"
@@ -103,6 +103,11 @@ var drawing := FrameRing.new()
 var _logic_ms: float = 0.0
 var _drawing_ms: float = 0.0
 var _mark_usec: int = 0
+## Processore usato davvero durante la logica: se è molto meno della durata, il thread era fermo ad
+## aspettare. Solo Android (altrove -1).
+var logic_cpu := FrameRing.new()
+var _logic_cpu_ms: float = -1.0
+var _cpu_mark: float = -1.0
 
 var _label: Label
 var _panel: PanelContainer
@@ -191,15 +196,18 @@ func _on_frame_started() -> void:
 	frames.push((now - _last_usec) / 1000.0)
 	logic.push(_logic_ms)
 	drawing.push(_drawing_ms)
+	logic_cpu.push(_logic_cpu_ms)
 	_last_usec = now
 	_mark_usec = now
 	_logic_ms = 0.0
 	_drawing_ms = 0.0
+	_cpu_mark = GameThread.cpu_ms() if mode == FULL else -1.0
 
 
 func _on_draw_started() -> void:
 	var now: int = Time.get_ticks_usec()
 	_logic_ms = (now - _mark_usec) / 1000.0
+	_logic_cpu_ms = GameThread.cpu_ms() - _cpu_mark if _cpu_mark >= 0.0 else -1.0
 	_mark_usec = now
 
 
@@ -231,17 +239,21 @@ func stutter_text() -> String:
 	var hz: float = DisplayServer.screen_get_refresh_rate()
 	var period: float = 1000.0 / hz if is_finite(hz) and hz > 1.0 else 1000.0 / 60.0
 	var rest: float = maxf(0.0, frames.values[i] - logic.values[i] - drawing.values[i])
-	return "Scatti %d su %d · peggiore %.1f ms = logica %.1f + disegno %.1f + altro %.1f" % [
-			slow_count(frames, period), frames.count, frames.values[i], logic.values[i], drawing.values[i], rest]
+	var cpu_part: String = " (CPU %.1f)" % logic_cpu.values[i] if logic_cpu.count > i and logic_cpu.values[i] >= 0.0 else ""
+	return "Scatti %d su %d · peggiore %.1f ms\n= logica %.1f%s + disegno %.1f + altro %.1f" % [
+			slow_count(frames, period), frames.count, frames.values[i], logic.values[i], cpu_part, drawing.values[i], rest]
 
 
 func _process(_delta: float) -> void:
 	var now: int = Time.get_ticks_usec()
 	cpu.push(float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0)
-	_read_counters()
-	_read_draw_times()
+	draw_calls = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+	if mode == FULL:
+		_read_draw_times()
 	peak_draw_calls = maxi(peak_draw_calls, draw_calls)
 	if now >= _refresh_at:
+		if mode == FULL:
+			_read_counters()
 		_refresh_at = now + REFRESH_USEC
 		_measure_viewports()
 		_label.text = summary_text() if mode == FULL else fps_text()

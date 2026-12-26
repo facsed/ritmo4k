@@ -41,9 +41,6 @@ var _router: TouchInputRouter
 
 var _mania: ManiaPlayfield
 var _bg: TextureRect
-var _pacer := FramePacer.new()
-var _period_usec: float = 0.0
-var _next_period_check: int = 0
 var _dim: ColorRect
 var _hud: GameHud
 var _error_bar: HitErrorBar
@@ -452,7 +449,7 @@ func _process(delta: float) -> void:
 		if _ruleset is ManiaRuleset:
 			holding = (_ruleset as ManiaRuleset).holding_count()
 		_health.update(t, holding)
-	_draw_frame(t, _pace_ms())
+	_draw_frame(t)
 	_update_leaderboard(t, delta)
 	_update_shader_globals(_clock.visual_time_at(t), delta)
 	if _state == PlayState.PLAYING:
@@ -472,22 +469,8 @@ func _update_shader_globals(vt: float, delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(KIAI_AMOUNT, _kiai_amount)
 
 
-## Spostamento (ms di brano) che porta il disegno sulla cadenza dello schermo. Solo sul telefono, dove
-## il vsync è sempre acceso; sul PC gli FPS possono essere slegati dalla frequenza.
-func _pace_ms() -> float:
-	if _state != PlayState.PLAYING or not OS.has_feature("mobile"):
-		_pacer.reset()
-		return 0.0
-	var now: int = Time.get_ticks_usec()
-	if now >= _next_period_check:
-		_next_period_check = now + 1_000_000
-		var hz: float = DisplayServer.screen_get_refresh_rate()
-		_period_usec = 1.0e6 / hz if hz > 1.0 else 0.0
-	return _pacer.shift_usec(now, _period_usec) * 0.001 * _rate
-
-
-func _draw_frame(t: float, pace_ms: float = 0.0) -> void:
-	var vt: float = _clock.visual_time_at(t) + pace_ms  # tempo di giudizio − offset visivo × rate
+func _draw_frame(t: float) -> void:
+	var vt: float = _clock.visual_time_at(t)  # tempo di giudizio − offset visivo × rate
 	for l in 4:
 		_pressed[l] = _router.is_lane_down(l) if not _autoplay else _pressed[l]
 	_mania.states = _ruleset.states
