@@ -41,7 +41,7 @@ const SONG_ROOTS: Array[String] = ["res://songs", "user://songs"]
 const CACHE_PATH := "user://library_cache.bin"
 ## Cache della versione 0.2 (JSON): letta solo se manca quella binaria.
 const LEGACY_CACHE_PATH := "user://library_cache.json"
-const CACHE_VERSION := 5
+const CACHE_VERSION := 6
 ## Firma iniziale del file di cache binario.
 const CACHE_MAGIC := "R4KL"
 const LRU_SIZE := 15

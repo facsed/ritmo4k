@@ -445,7 +445,8 @@ static func _resolve_files(b: BeatmapData) -> void:
 		b.warnings.append("nessun file audio trovato")
 	elif ext in UNSUPPORTED_AUDIO:
 		b.warnings.append("audio .%s non supportato: converti in .ogg o .mp3" % ext)
-	elif not FileAccess.file_exists(b.audio_path()):
+	# Nel gioco esportato l'audio incluso (res://) è già convertito: resta solo il suo .import.
+	elif not FileAccess.file_exists(b.audio_path()) and not (b.audio_path().begins_with("res://") and FileAccess.file_exists(b.audio_path() + ".import")):
 		b.warnings.append("file audio mancante: " + b.audio_filename)
 	if b.background_filename != "" and lower.has(b.background_filename.to_lower()):
 		b.background_filename = lower[b.background_filename.to_lower()]

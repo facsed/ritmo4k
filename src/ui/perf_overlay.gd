@@ -8,7 +8,9 @@
 ## - durata del frame (intervallo fra due _process): media e 99° percentile sugli ultimi 300 frame,
 ##   più il fotogramma peggiore di ogni secondo secondo Godot (comprende l'attesa dello schermo);
 ## - tempo di disegno: preparazione sulla CPU e lavoro della scheda grafica (finestra e SubViewport
-##   in uso). Dice quale dei due tiene bassi gli FPS. Si misura solo in questa modalità.
+##   in uso). Dice quale dei due tiene bassi gli FPS. Si misura solo in questa modalità;
+## - scatti: quanti fotogrammi recenti superano una volta e mezza il periodo dello schermo e dove è
+##   andato il tempo del peggiore (logica degli script, disegno con l'attesa dello schermo, resto).
 ## Si sceglie in Impostazioni → Gioco → Grafica (Settings.perf_overlay). L'argomento "--perf" (dopo
 ## "--" sulla riga di comando) forza "full"; "--perf-log" stampa anche un riepilogo sulla console
 ## ogni 2 secondi, per misurare senza guardare lo schermo.
@@ -95,6 +97,12 @@ var gpu := FrameRing.new()
 ## Parte di gpu spesa nei SubViewport (tavola della home).
 var gpu_sub := FrameRing.new()
 var _measured: Array[RID] = []
+## Le tre parti di ogni fotogramma, nella stessa posizione del buffer frames.
+var logic := FrameRing.new()
+var drawing := FrameRing.new()
+var _logic_ms: float = 0.0
+var _drawing_ms: float = 0.0
+var _mark_usec: int = 0
 
 var _label: Label
 var _panel: PanelContainer
@@ -172,12 +180,63 @@ func _ready() -> void:
 	_last_usec = Time.get_ticks_usec()
 	_refresh_at = _last_usec + REFRESH_USEC
 	_log_at = _last_usec + LOG_USEC
+	get_tree().process_frame.connect(_on_frame_started)
+	RenderingServer.frame_pre_draw.connect(_on_draw_started)
+	RenderingServer.frame_post_draw.connect(_on_draw_finished)
+
+
+## Emesso prima di ogni _process: qui finisce il fotogramma precedente e ne comincia uno nuovo.
+func _on_frame_started() -> void:
+	var now: int = Time.get_ticks_usec()
+	frames.push((now - _last_usec) / 1000.0)
+	logic.push(_logic_ms)
+	drawing.push(_drawing_ms)
+	_last_usec = now
+	_mark_usec = now
+	_logic_ms = 0.0
+	_drawing_ms = 0.0
+
+
+func _on_draw_started() -> void:
+	var now: int = Time.get_ticks_usec()
+	_logic_ms = (now - _mark_usec) / 1000.0
+	_mark_usec = now
+
+
+func _on_draw_finished() -> void:
+	_drawing_ms = (Time.get_ticks_usec() - _mark_usec) / 1000.0
+
+
+## Posizione del fotogramma più lento fra quelli misurati (-1 se non ce ne sono).
+static func worst_index(ring: FrameRing) -> int:
+	var best: int = -1
+	for i in ring.count:
+		if best < 0 or ring.values[i] > ring.values[best]:
+			best = i
+	return best
+
+
+static func slow_count(ring: FrameRing, period_ms: float) -> int:
+	var n: int = 0
+	for i in ring.count:
+		if ring.values[i] > period_ms * 1.5:
+			n += 1
+	return n
+
+
+func stutter_text() -> String:
+	var i: int = worst_index(frames)
+	if i < 0:
+		return "Scatti: —"
+	var hz: float = DisplayServer.screen_get_refresh_rate()
+	var period: float = 1000.0 / hz if is_finite(hz) and hz > 1.0 else 1000.0 / 60.0
+	var rest: float = maxf(0.0, frames.values[i] - logic.values[i] - drawing.values[i])
+	return "Scatti %d su %d · peggiore %.1f ms = logica %.1f + disegno %.1f + altro %.1f" % [
+			slow_count(frames, period), frames.count, frames.values[i], logic.values[i], drawing.values[i], rest]
 
 
 func _process(_delta: float) -> void:
 	var now: int = Time.get_ticks_usec()
-	frames.push((now - _last_usec) / 1000.0)
-	_last_usec = now
 	cpu.push(float(Performance.get_monitor(Performance.TIME_PROCESS)) * 1000.0)
 	_read_counters()
 	_read_draw_times()
@@ -237,4 +296,4 @@ func fps_text() -> String:
 func summary_text() -> String:
 	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nPicco di ogni secondo: %.1f ms (max %.1f)\nDisegno: CPU %.2f ms, GPU %.2f ms (p99 %.2f, fondale %.2f)" % [
 		draw_calls, canvas_draw_calls, primitives, objects, canvas_items, video_mem_mb, texture_mem_mb,
-		cpu.mean(), cpu.max_value(), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99), gpu_sub.mean()]
+		cpu.mean(), cpu.max_value(), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99), gpu_sub.mean()] + "\n" + stutter_text()
