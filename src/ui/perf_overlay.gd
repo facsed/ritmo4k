@@ -6,7 +6,7 @@
 ##   per tutto il renderer, più i contatori "canvas" del viewport principale se il renderer li fornisce);
 ## - memoria video usata (totale e texture);
 ## - durata del frame (intervallo fra due _process): media e 99° percentile sugli ultimi 300 frame,
-##   più il tempo CPU di _process;
+##   più il fotogramma peggiore di ogni secondo secondo Godot (comprende l'attesa dello schermo);
 ## - tempo di disegno: preparazione sulla CPU e lavoro della scheda grafica (finestra e SubViewport
 ##   in uso). Dice quale dei due tiene bassi gli FPS. Si misura solo in questa modalità.
 ## Si sceglie in Impostazioni → Gioco → Grafica (Settings.perf_overlay). L'argomento "--perf" (dopo
@@ -18,6 +18,8 @@
 class_name PerfOverlay
 extends CanvasLayer
 
+## Numero della build, uguale a version/code in export_presets.cfg: Android mostra solo «0.9.0».
+const BUILD := 7
 const OFF := "off"
 const FPS := "fps"
 const FULL := "full"
@@ -227,12 +229,12 @@ func _read_counters() -> void:
 func fps_text() -> String:
 	var ms: float = frames.mean()
 	var hz: float = DisplayServer.screen_get_refresh_rate()
-	return "%d FPS · %s ms · p99 %s ms%s" % [roundi(1000.0 / maxf(0.001, ms)), UiFormat.decimal(ms, 1),
+	return "b%d · %d FPS · %s ms · p99 %s ms%s" % [BUILD, roundi(1000.0 / maxf(0.001, ms)), UiFormat.decimal(ms, 1),
 			UiFormat.decimal(frames.percentile(0.99), 1), " · %d Hz" % roundi(hz) if is_finite(hz) and hz > 0.0 else ""]
 
 
 ## Testo completo (crea stringhe: chiamarla di rado).
 func summary_text() -> String:
-	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nCPU _process %.2f ms medio, p99 %.2f ms\nDisegno: CPU %.2f ms, GPU %.2f ms (p99 %.2f, fondale %.2f)" % [
+	return fps_text() + "\ndraw call %d (2D %d)  primitive %d\noggetti %d (2D %d)\nVRAM %.1f MB (texture %.1f MB)\nPicco di ogni secondo: %.1f ms (max %.1f)\nDisegno: CPU %.2f ms, GPU %.2f ms (p99 %.2f, fondale %.2f)" % [
 		draw_calls, canvas_draw_calls, primitives, objects, canvas_items, video_mem_mb, texture_mem_mb,
-		cpu.mean(), cpu.percentile(0.99), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99), gpu_sub.mean()]
+		cpu.mean(), cpu.max_value(), draw_cpu.mean(), gpu.mean(), gpu.percentile(0.99), gpu_sub.mean()]
