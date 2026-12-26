@@ -20,7 +20,8 @@
 - [x] 1.16 Misure via USB sulla b10 (Nothing Phone 3): schermo regolare (4 ritardi su 5164) con 495 avvii lenti su 5064. `FramePacer` avanza di un passo per fotogramma; verificare con test che falliscono con la versione precedente
 - [ ] 1.17 Lavoro completo dichiarato a `PerformanceHintManager`, ritardi visibili nel contatore, viewport eliminati non più letti; da confermare via USB
 - [ ] 1.18 Posizione audio letta da un thread e correttore del tono dimezzato sul telefono. Su Linux a 1,05x il p99 di `SongClock` passa da 7,6 a 0,04 ms; da confermare via USB su Jumpstream a 1,05x (b11: 1598 ritardi stimati)
-- [ ] 1.19 Priorità a `Filter0` e `VisibleDelays` senza doppi conteggi. b12 a 1,05x: ritardi stimati da 1598 a 339; nel 96% delle attese lunghe il mixer occupa cpu7. Da confermare via USB
+- [x] 1.19 Priorità a `Filter0` e `VisibleDelays` senza doppi conteggi. b12 a 1,05x: ritardi stimati da 1598 a 339; nel 96% delle attese lunghe il mixer occupa cpu7. Sulla b13 le attese oltre 12,5 ms in 78 s passano da 181 a 3
+- [ ] 1.20 Mini tagli audio: `AudioPositionReader` chiede il tempo del mixer solo quando è fermo. Su Linux le attese sul blocco passano da 76 a 0 in 7 s circa di prova; da confermare via USB e all'ascolto
 
 ## 2. Verifica
 

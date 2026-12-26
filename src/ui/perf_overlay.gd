@@ -21,7 +21,7 @@ class_name PerfOverlay
 extends CanvasLayer
 
 ## Numero della build, uguale a version/code in export_presets.cfg: Android mostra solo «0.9.0».
-const BUILD := 13
+const BUILD := 14
 const OFF := "off"
 const FPS := "fps"
 const FULL := "full"

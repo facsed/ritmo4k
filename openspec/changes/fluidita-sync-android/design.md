@@ -24,6 +24,7 @@ Android 15 fa partire i giochi a 60 Hz (godot#104179). Swappy legge la frequenza
 - `FramePacer` prendeva un avvio in ritardo per un fotogramma saltato e muoveva le note di due passi, poi di uno. Ora i passi seguono la durata media dei fotogrammi.
 - Attese nella logica: `get_time_since_last_mix()` prende il blocco del mixer, che il correttore del tono tiene per tutta la trasformata. La lettura sta in un thread; la misura porta il suo istante, quindi il filtro non cambia. Alternativa scartata: leggere più di rado, che riduce le attese ma non le toglie.
 - Contesa su cpu7 (misure b12): Swappy lega `Filter0` all'ultimo core nel suo codice, senza opzioni, e Android ci porta anche il mixer. Da Godot si può agire solo sulle priorità: `Filter0` riceve quella del mixer. Se il mixer è in tempo reale non basta, e resta da preparare in anticipo la correzione del tono.
+- Tagli audio (misure b13): `_buffer_callback` usa `try_lock` e, se il blocco è preso, manda 23 ms di silenzio senza segnalare underrun. Il lettore guarda la posizione, che si legge senza blocco, e chiama `get_time_since_last_mix()` una volta per giro, a mixer fermo. Alternativa scartata: ricavare l'istante del mix solo dai cambi di posizione, che sposterebbe gli offset già calibrati.
 - Se un aggancio non riesce si torna al comportamento precedente.
 
 ## Risks / Trade-offs
