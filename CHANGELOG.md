@@ -21,6 +21,8 @@
 - **Tastiera collegata al telefono.** Il tasto vale quando viene premuto, non quando il gioco lo riceve. «Ritardo della tastiera» in Impostazioni → Offset corregge il resto.
 - **Risultati più fluidi.** Il grafico degli scarti si disegna in una volta sola.
 - **Velocità diverse da 1,00x più fluide.** Con «mantieni l'intonazione» il gioco non si ferma più ad aspettare l'audio, su PC e telefono.
+- **Offset automatico su Android.** Il gioco misura da solo il ritardo dell'audio del telefono e lo toglie, anche quando si collegano le cuffie. Gli offset già calibrati vengono adattati.
+- **Centra l'offset del telefono.** Nei Risultati, sul telefono, un pulsante corregge lo scarto medio per tutti i brani.
 - **Mini tagli nella musica su Android.** Il gioco non occupa più l'audio mentre il telefono lo sta preparando.
 - **Scorrimento delle note su telefono.** Ogni fotogramma cade sulla cadenza dello schermo.
 - **Contatore FPS, partita.** Nei risultati i dettagli riassumono gli scatti dell'intera partita e il momento del peggiore.

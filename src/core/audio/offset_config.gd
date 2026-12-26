@@ -75,6 +75,12 @@ func set_audio_offset_ms(ms: float, profile: String = "") -> void:
 		profile_offsets[id] = ms
 
 
+## Offset già salvato quando il ritardo dell'uscita comincia a essere tolto da solo: ne resta solo la
+## parte che il ritardo misurato non copre, così il totale non cambia. Chi era a 0 resta a 0.
+static func without_latency(saved_ms: float, latency_ms: float) -> float:
+	return roundf(saved_ms - latency_ms) if saved_ms != 0.0 else 0.0
+
+
 func set_active_profile(id: String) -> void:
 	if is_valid_profile(id):
 		active_profile = id

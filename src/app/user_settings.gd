@@ -40,6 +40,8 @@ var audio_device_profiles: Dictionary = {}
 var visual_offsets_by_hz: Dictionary = {}
 ## Offset aggiuntivo dei file .mp3 (ms di brano, default 0: Godot decodifica gli mp3 senza ritardo).
 var mp3_offset_ms: float = 0.0
+## Profili il cui offset non contiene più il ritardo dell'uscita, tolto da DeviceLatency (Android).
+var latency_free_profiles: Array = []
 ## Versione del modello degli offset salvato (0 = v0.2, da migrare).
 var offset_model_version: int = 0
 
@@ -253,6 +255,20 @@ func set_device_audio_offset(ms: float, profile: String = "") -> void:
 	var c: OffsetConfig = offset_config()
 	c.set_audio_offset_ms(ms, profile)
 	store_offset_config(c, "audio_offset_ms")
+
+
+## Prima misura del ritardo su Android: l'offset trovato a mano lo comprendeva, quindi va tolto una volta.
+func adopt_measured_latency(ms: float) -> void:
+	if audio_profile in latency_free_profiles:
+		return
+	latency_free_profiles.append(audio_profile)
+	set_device_audio_offset(OffsetConfig.without_latency(device_audio_offset_ms(), ms))
+
+
+## Sposta l'offset audio dello scarto medio di una partita (ms reali). Restituisce quello nuovo.
+func shift_device_audio_offset(mean_ms: float) -> float:
+	set_device_audio_offset(clampf(roundf(device_audio_offset_ms() + mean_ms), -CalibrationFlow.AUDIO_RANGE_MS, CalibrationFlow.AUDIO_RANGE_MS))
+	return device_audio_offset_ms()
 
 
 ## Imposta l'offset visivo per una frequenza (≤ 0 = frequenza attuale).

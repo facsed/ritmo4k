@@ -283,6 +283,7 @@ Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tie
 - `Settings.keyboard_delay_ms` (ms reali, predefinito 0): il router lo toglie dal tempo dei soli tasti.
 - `FramePacer` (src/runtime/frame_pacer.gd): solo disegno e solo su telefono; il giudizio non lo usa.
 - `GameThread.raise_frame_clock()`: a inizio partita, priorità al thread di Swappy che dà il via ai fotogrammi.
+- `DeviceLatency` (src/runtime/device_latency.gd): misura il ritardo dell'uscita su Android, dove `AudioServer.get_output_latency()` vale 0. Per il totale usare `DeviceLatency.output_latency_s()`. `Settings.latency_free_profiles` elenca i profili il cui offset non lo comprende più.
 - `AudioPositionReader` (src/runtime/audio_position_reader.gd): thread di `SongClock` che legge la posizione audio. `AudioServer.get_time_since_last_mix()` attende il mixer: non chiamarla da `_process` in partita.
 - `VisibleDelays` (src/runtime/visible_delays.gd): stima dei ritardi che la coda dei fotogrammi non recupera.
 - `SlowLog` (src/runtime/slow_log.gd): operazioni oltre 8 ms, mostrate da `PerfOverlay` nei dettagli.

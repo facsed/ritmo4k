@@ -87,7 +87,7 @@ func _ready() -> void:
 	add_child(_player)
 	_apply_bus()
 	_device_name = AudioServer.output_device
-	_device_latency_ms = AudioServer.get_output_latency() * 1000.0
+	_device_latency_ms = DeviceLatency.output_latency_s() * 1000.0
 
 
 func _exit_tree() -> void:
@@ -301,7 +301,7 @@ func _process(_delta: float) -> void:
 
 func _check_device() -> void:
 	var name: String = AudioServer.output_device
-	var lat: float = AudioServer.get_output_latency() * 1000.0
+	var lat: float = DeviceLatency.output_latency_s() * 1000.0
 	if _device_latency_ms < 0.0:
 		_device_name = name
 		_device_latency_ms = lat
@@ -318,7 +318,7 @@ static func device_change_detected(old_name: String, old_latency_ms: float, new_
 
 
 func _total_latency_s() -> float:
-	var lat: float = AudioServer.get_output_latency()
+	var lat: float = DeviceLatency.output_latency_s()
 	if _keep_pitch:
 		lat += pitch_shift_latency_s(AudioServer.get_mix_rate(), _rate)
 	return lat

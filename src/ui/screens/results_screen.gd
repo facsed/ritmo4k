@@ -27,9 +27,13 @@ class GradeBadge extends Control:
 		draw_string(f, Vector2(c.x - ts.x * 0.5, base_y), grade, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, color)
 
 
+## Con pochi tocchi lo scarto medio dice poco del telefono.
+const MIN_DEVICE_TAPS := 50
+
 var historical: PlayResult
 var _result: PlayResult
 var _apply_button: Button
+var _device_button: Button
 var _row: BoxContainer
 var _split: Control
 ## Scarto medio / UR dei soli tocchi (CalibrationMath.press_offset_stats).
@@ -201,6 +205,7 @@ func _stat(grid: GridContainer, name: String, value: String) -> void:
 func _build_right(row: BoxContainer) -> void:
 	_apply_button = Ui.button("Applica lo scarto medio all'offset della mappa", _on_apply_offset, "", 64)
 	var col := _column(row, 1.0, _apply_button)
+	_device_button = Ui.button("Centra l'offset del telefono", _on_center_device, "", 64)
 	col.add_child(Menu.heading("Giudizi", 26))
 	var bars := JudgementBars.new()
 	bars.setup(_judgement_rows())
@@ -241,6 +246,11 @@ func _build_right(row: BoxContainer) -> void:
 	stats.add_child(Ui.mono(UiFormat.signed_ms(shown_mean), 20,
 			Palette.ACCENT_GOLD if absf(shown_mean) >= 3.0 else Palette.TEXT_PRIMARY))
 	_apply_button.tooltip_text = "Positivo = tocchi in ritardo: l'offset della mappa aumenta (in ms di brano: scarto × rate)."
+	# Lo stesso scarto in ogni brano dipende dal telefono: correggerlo mappa per mappa non finisce mai.
+	_device_button.visible = historical == null and OS.has_feature("mobile")
+	_device_button.disabled = absf(mean_ms) < 0.5 or int(_press_stats["count"]) < MIN_DEVICE_TAPS
+	_device_button.tooltip_text = "Vale per tutti i brani. Servono almeno %d tocchi." % MIN_DEVICE_TAPS
+	col.add_child(_device_button)
 	_apply_button.disabled = _result.osu_path == "" or absf(mean_ms) < 0.5 or int(_press_stats["count"]) == 0
 
 
@@ -291,8 +301,17 @@ func _on_apply_offset() -> void:
 	var new_offset: float = CalibrationMath.map_offset_after_results(Settings.map_offset(path), _events, _result.rate)
 	Settings.set_map_offset(path, new_offset)
 	_apply_button.disabled = true
+	_device_button.disabled = true
 	_apply_button.text = "Offset della mappa: " + UiFormat.signed_ms(new_offset, 0)
 	UiToast.show_on(self, "Offset della mappa salvato: " + UiFormat.signed_ms(new_offset, 0))
+
+
+## Uno solo dei due pulsanti: insieme correggerebbero due volte lo stesso scarto.
+func _on_center_device() -> void:
+	var ms: float = Settings.shift_device_audio_offset(float(_press_stats["mean"]))
+	_device_button.disabled = true
+	_apply_button.disabled = true
+	UiToast.show_on(self, "Offset audio del telefono: " + UiFormat.signed_ms(ms, 0))
 
 
 func _on_retry() -> void:

@@ -285,6 +285,10 @@ func _build_offset() -> void:
 	var key_note := Ui.label("Si somma all'offset audio solo per i tasti. Se tocchi a tempo ma con la tastiera i Risultati segnano uno scarto medio di +20 ms, scrivi 20.", "SmallLabel")
 	key_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(key_note)
+	if DeviceLatency.current_ms > 0.0:
+		var lat := Ui.label("Ritardo dell'audio misurato su questo telefono: %d ms, già tolto dal gioco. L'offset audio corregge solo quello che resta." % roundi(DeviceLatency.current_ms), "SmallLabel")
+		lat.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		col.add_child(lat)
 	_section(col, "Profili e schermo")
 	if not OS.has_feature("mobile"):
 		_build_output_device_row(col)

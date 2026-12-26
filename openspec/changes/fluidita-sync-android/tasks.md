@@ -24,6 +24,7 @@
 - [x] 1.20 Mini tagli audio: `AudioPositionReader` chiede il tempo del mixer solo quando è fermo. Su Linux le attese sul blocco passano da 76 a 0 in 7 s circa di prova; confermato sul Nothing Phone 3 con la b14: 0 tagli all'ascolto in un brano intero a 1,05x (in Automatico) e nessun blocco mancante dimostrabile
 - [ ] 1.21 Controllare su un telefono economico la durata di un passo del mixer: sul Nothing arriva a 8,6 ms e il lettore ne presume meno di 10
 - [ ] 1.22 `VisibleDelays` stima ancora circa il doppio dei ritardi reali (34 contro 18)
+- [ ] 1.23 Ritardo dell'uscita misurato con una traccia muta (`DeviceLatency`) e tolto da `SongClock`; offset salvati adattati una volta per profilo; «Centra l'offset del telefono» nei Risultati. Da confermare su telefoni veri, con altoparlanti e Bluetooth
 
 ## 2. Verifica
 

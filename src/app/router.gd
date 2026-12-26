@@ -29,6 +29,9 @@ func _ready() -> void:
 	_update_perf()
 	add_child(DisplayRate.new())
 	add_child(GameThread.new())
+	var latency := DeviceLatency.new()
+	latency.measured.connect(Settings.adopt_measured_latency)
+	add_child(latency)
 
 
 ## F11 vale in ogni schermata. In _input, così l'evento non arriva alla partita né ai pulsanti;

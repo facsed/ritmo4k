@@ -40,3 +40,14 @@ Dopo una pausa l'orologio SHALL riagganciarsi all'audio entro mezzo secondo.
 #### Scenario: Audio spostato di un blocco
 - **WHEN** alla ripresa l'audio è spostato di 23 ms rispetto alla stima
 - **THEN** dopo mezzo secondo lo scarto è sotto 5 ms
+
+### Requirement: Ritardo dell'audio misurato
+Su Android il gioco SHALL misurare il ritardo dell'uscita audio all'avvio e a ogni cambio di uscita, e toglierlo dal tempo di giudizio senza intervento del giocatore.
+
+#### Scenario: Offset già calibrato
+- **WHEN** un profilo con offset salvato diverso da 0 riceve la prima misura
+- **THEN** dall'offset si toglie il ritardo misurato, una volta sola, e il totale resta invariato
+
+#### Scenario: Misura non credibile
+- **WHEN** i campioni sono pochi, troppo sparsi o fuori scala
+- **THEN** il ritardo non cambia e l'offset salvato resta com'è
