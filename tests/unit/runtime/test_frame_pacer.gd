@@ -24,10 +24,40 @@ func test_passi_regolari_con_partenze_irregolari() -> void:
 	assert_true(worst < 600.0, "con la regolazione: %.0f us" % worst)
 
 
-func test_fotogramma_saltato_vale_due_passi() -> void:
+func test_partenza_tardiva_assorbita_dalla_coda() -> void:
+	# Come sul telefono: un avvio 8 ms in ritardo e il successivo di nuovo puntuale.
 	var p := FramePacer.new()
-	p.shift_usec(1_000_000, PERIOD)
-	assert_almost(p.shift_usec(int(1_000_000 + PERIOD * 2.0), PERIOD), 0.0, 1.0, "nessun rallentamento")
+	var before: float = 0.0
+	for i in 600:
+		var now: int = int(1.0e6 + i * PERIOD + (8000.0 if i % 10 == 9 else 0.0))
+		var drawn: float = now + p.shift_usec(now, PERIOD)
+		if i > 60:
+			assert_true(absf(drawn - before - PERIOD) < 600.0, "passo di %.0f us al fotogramma %d" % [drawn - before, i])
+		before = drawn
+
+
+func test_ritardo_vero_recuperato_senza_salti() -> void:
+	var p := FramePacer.new()
+	var before: float = 0.0
+	var shift: float = 0.0
+	for i in 400:
+		var now: int = int(1.0e6 + (i + (1 if i >= 200 else 0)) * PERIOD)
+		shift = p.shift_usec(now, PERIOD)
+		if i > 0:
+			assert_true(absf(now + shift - before - PERIOD) < 600.0, "nessun salto al fotogramma %d" % i)
+		before = now + shift
+	assert_almost(shift, 0.0, 50.0, "riallineato")
+
+
+func test_sessanta_fps_su_schermo_a_120() -> void:
+	var p := FramePacer.new()
+	var before: float = 0.0
+	for i in 400:
+		var now: int = int(1.0e6 + i * PERIOD * 2.0)
+		var drawn: float = now + p.shift_usec(now, PERIOD)
+		if i > 100:
+			assert_almost(drawn - before, PERIOD * 2.0, 100.0, "due periodi per fotogramma")
+		before = drawn
 
 
 func test_resta_vicino_al_tempo_vero() -> void:
@@ -35,6 +65,6 @@ func test_resta_vicino_al_tempo_vero() -> void:
 	var p := FramePacer.new()
 	for i in 500:
 		var now: int = int(1.0e6 + i * PERIOD)
-		assert_true(absf(p.shift_usec(now, PERIOD * 2.0)) <= PERIOD * 2.0, "mai oltre un periodo")
+		assert_true(absf(p.shift_usec(now, PERIOD * 2.0)) <= PERIOD * 2.0 * FramePacer.MAX_PERIODS, "scarto limitato")
 	assert_almost(p.shift_usec(90_000_000, PERIOD), 0.0, 0.001, "dopo un blocco riparte dal tempo vero")
 	assert_almost(p.shift_usec(90_000_100, 0.0), 0.0, 0.001, "frequenza ignota: nessuna regolazione")

@@ -20,6 +20,8 @@ Android 15 fa partire i giochi a 60 Hz (godot#104179). Swappy legge la frequenza
 - Livelli della home tenuti in memoria fra una visita e l'altra; l'entrata dei comandi aspetta tre fotogrammi regolari.
 - Ascolto: media circolare dei tocchi sul periodo di 500 ms, poi lettura fra −100 e +400 ms. Alternativa scartata: metronomo più lento, che rende il test più lungo e i tocchi meno precisi.
 - `FramePacer` torna, ma con Swappy acceso: nelle build 6 e 7 era stato provato solo con Swappy spento. Cambia solo il disegno, al massimo di un periodo.
+- Misure del 26/12 sulla b10: il thread non aspetta un core libero (p99 0,36 ms), quindi l'ipotesi sopra non è confermata. Gira spesso su un core lento, con le frequenze limitate dal servizio energetico di Qualcomm. Al gestore dei suggerimenti si dichiara ora il tempo di processore dell'intero fotogramma. `setPreferPowerEfficiency(false)` non si usa: la documentazione lo descrive solo come consenso al risparmio, che il gioco non dà mai.
+- `FramePacer` prendeva un avvio in ritardo per un fotogramma saltato e muoveva le note di due passi, poi di uno. Ora i passi seguono la durata media dei fotogrammi.
 - Se un aggancio non riesce si torna al comportamento precedente.
 
 ## Risks / Trade-offs

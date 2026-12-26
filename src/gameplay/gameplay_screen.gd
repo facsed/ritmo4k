@@ -447,6 +447,8 @@ func _process(delta: float) -> void:
 		else:
 			_countdown.text = str(int(ceil(left / 1000000.0)))
 	SlowLog.playing = _state == PlayState.PLAYING
+	# Letto insieme a t: la durata della logica non deve finire nella cadenza del disegno.
+	var now_usec: int = Time.get_ticks_usec()
 	var t: float = _clock.time_ms()
 	_skip.visible = _state == PlayState.PLAYING and not _settings.practice and (Time.get_ticks_msec() < _skip_until or PlayfieldMath.intro_target(_first_ms, t, _rate) >= 0)
 	if _state == PlayState.PLAYING:
@@ -456,7 +458,7 @@ func _process(delta: float) -> void:
 		if _ruleset is ManiaRuleset:
 			holding = (_ruleset as ManiaRuleset).holding_count()
 		_health.update(t, holding)
-	_draw_frame(t, _pace_ms())
+	_draw_frame(t, _pace_ms(now_usec))
 	_update_leaderboard(t, delta)
 	_update_shader_globals(_clock.visual_time_at(t), delta)
 	if _state == PlayState.PLAYING:
@@ -477,11 +479,11 @@ func _update_shader_globals(vt: float, delta: float) -> void:
 
 
 ## Spostamento (ms di brano) che riporta il disegno sulla cadenza dello schermo. Solo su telefono.
-func _pace_ms() -> float:
+func _pace_ms(now_usec: int) -> float:
 	if _state != PlayState.PLAYING or _period_usec <= 0.0:
 		_pacer.reset()
 		return 0.0
-	return _pacer.shift_usec(Time.get_ticks_usec(), _period_usec) * 0.001 * _rate
+	return _pacer.shift_usec(now_usec, _period_usec) * 0.001 * _rate
 
 
 ## La frequenza si chiede ad Android solo qui, mai durante il gioco.

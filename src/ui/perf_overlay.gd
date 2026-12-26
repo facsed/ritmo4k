@@ -21,7 +21,7 @@ class_name PerfOverlay
 extends CanvasLayer
 
 ## Numero della build, uguale a version/code in export_presets.cfg: Android mostra solo «0.9.0».
-const BUILD := 10
+const BUILD := 11
 const OFF := "off"
 const FPS := "fps"
 const FULL := "full"
@@ -97,6 +97,8 @@ var gpu := FrameRing.new()
 ## Parte di gpu spesa nei SubViewport (tavola della home).
 var gpu_sub := FrameRing.new()
 var _measured: Array[RID] = []
+## Nodi dei viewport misurati: al cambio di schermata il RID non esiste più prima del nuovo elenco.
+var _measured_nodes := PackedInt64Array()
 ## Le tre parti di ogni fotogramma, nella stessa posizione del buffer frames.
 var logic := FrameRing.new()
 var drawing := FrameRing.new()
@@ -114,6 +116,7 @@ var _play_id: int = 0
 var _play_began: int = 0
 var _play_frames: int = 0
 var _play_slow: int = 0
+var _delays := VisibleDelays.new()
 var _play_worst: float = 0.0
 var _play_worst_text: String = ""
 var _period_ms: float = 1000.0 / 60.0
@@ -145,28 +148,35 @@ func _exit_tree() -> void:
 ## La misura ha un costo: si accende solo per i viewport presenti quando si mostrano i dettagli.
 func _measure_viewports() -> void:
 	var found: Array[RID] = []
+	var nodes := PackedInt64Array()
 	if mode == FULL and is_inside_tree():
 		found.append(get_viewport().get_viewport_rid())
+		nodes.append(get_viewport().get_instance_id())
 		var scene: Node = get_tree().current_scene
 		if scene != null:
 			for v: Node in scene.find_children("*", "SubViewport", true, false):
 				found.append((v as SubViewport).get_viewport_rid())
+				nodes.append(v.get_instance_id())
 	for rid: RID in found:
 		if rid not in _measured:
 			RenderingServer.viewport_set_measure_render_time(rid, true)
 	if mode != FULL and get_viewport() != null:
 		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), false)
 	_measured = found
+	_measured_nodes = nodes
 
 
 func _read_draw_times() -> void:
 	var work: float = 0.0
 	var sub: float = 0.0
 	var setup: float = RenderingServer.get_frame_setup_time_cpu()
-	for rid: RID in _measured:
+	for i in _measured.size():
+		if not is_instance_id_valid(_measured_nodes[i]):
+			continue
+		var rid: RID = _measured[i]
 		var one: float = RenderingServer.viewport_get_measured_render_time_gpu(rid)
 		work += one
-		sub += one if rid != _measured[0] else 0.0
+		sub += one if i > 0 else 0.0
 		setup += RenderingServer.viewport_get_measured_render_time_cpu(rid)
 	gpu.push(work)
 	gpu_sub.push(sub)
@@ -233,8 +243,11 @@ func _track_play(ms: float, now: int) -> void:
 		_play_frames = 0
 		_play_slow = 0
 		_play_worst = 0.0
+		_delays.reset()
 	if not SlowLog.playing or now - _play_began < 1_000_000:
+		_delays.pause()
 		return
+	_delays.push(now, _period_ms * 1000.0)
 	_play_frames += 1
 	if ms > _period_ms * 1.5:
 		_play_slow += 1
@@ -248,7 +261,7 @@ func _track_play(ms: float, now: int) -> void:
 func play_text() -> String:
 	if _play_frames == 0:
 		return ""
-	return "Partita: scatti %d su %d · peggiore\n%s" % [_play_slow, _play_frames, _play_worst_text]
+	return "Partita: ritardi visibili %d (stima) · avvii irregolari %d su %d\npeggiore %s" % [_delays.count, _play_slow, _play_frames, _play_worst_text]
 
 
 ## Posizione del fotogramma più lento fra quelli misurati (-1 se non ce ne sono).

@@ -20,6 +20,8 @@ static var _debug: JavaClass = null
 
 var _session: JavaObject = null
 var _start_usec: int = 0
+## Processore usato dal thread all'inizio del fotogramma precedente (ms).
+var _cpu_before: float = -1.0
 var _target_hz: float = 0.0
 var _next_check_usec: int = 0
 
@@ -66,6 +68,12 @@ static func _screen_hz() -> float:
 
 func _on_frame_started() -> void:
 	_start_usec = Time.get_ticks_usec()
+	# Tutto il lavoro del fotogramma appena finito, disegno compreso. La sola logica ne vale meno di
+	# metà: dichiarando quella, il gioco risultava in anticipo e Android lo spostava sui core lenti.
+	var cpu: float = cpu_ms()
+	if _cpu_before >= 0.0 and cpu > _cpu_before:
+		_session.reportActualWorkDuration(int((cpu - _cpu_before) * 1.0e6))
+	_cpu_before = cpu
 
 
 func _on_logic_done() -> void:
@@ -79,9 +87,8 @@ func _on_logic_done() -> void:
 		if absf(hz - _target_hz) > 1.0:
 			_target_hz = hz
 			_session.updateTargetWorkDuration(target_nsec(hz))
-	# Il disegno del fotogramma precedente fa parte del lavoro della CPU.
-	var work_ms: float = (now - _start_usec) / 1000.0 + RenderingServer.get_frame_setup_time_cpu()
-	_session.reportActualWorkDuration(maxi(1, int(work_ms * 1.0e6)))
+	if _cpu_before < 0.0:
+		_session.reportActualWorkDuration(maxi(1, (now - _start_usec) * 1000))
 	_start_usec = 0
 
 

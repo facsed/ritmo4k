@@ -282,6 +282,7 @@ Gli oggetti di `beatmap.hit_objects` sono ordinati per `time_ms`; il ruleset tie
   `TouchTimes` (src/runtime/touch_times.gd), che su Android registra l'ora vera di tocchi e tasti; altrove l'età è 0.
 - `Settings.keyboard_delay_ms` (ms reali, predefinito 0): il router lo toglie dal tempo dei soli tasti.
 - `FramePacer` (src/runtime/frame_pacer.gd): solo disegno e solo su telefono; il giudizio non lo usa.
+- `VisibleDelays` (src/runtime/visible_delays.gd): stima dei ritardi che la coda dei fotogrammi non recupera.
 - `SlowLog` (src/runtime/slow_log.gd): operazioni oltre 8 ms, mostrate da `PerfOverlay` nei dettagli.
 - `DisplayRate` (src/app/display_rate.gd), creato da `Router`, chiede ad Android la frequenza dello schermo.
 - `GameThread` (src/app/game_thread.gd), creato da `Router`, chiede ad Android priorità e processore per il thread del gioco.
